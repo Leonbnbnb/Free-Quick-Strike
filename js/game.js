@@ -4146,9 +4146,11 @@ function forEachSoldierAll(fn) {
 }
 
 // 造一名「队友」玩家（槽位 1）。两个入口共用：
-//   · 联机开局时由房主调用（netHostBegin）—— 客机的整套状态就挂在这里；
+//   · 联机开局时由房主调用（netHostGo）—— 客机的整套状态就挂在这里；
 //   · 回归台 / 调试里直接调用，用于在不联机的情况下验证「两名玩家各自独立」。
-function coopSpawnLocalAlly() {
+// `loadout` = 这名队友的**局外配置**（客机上报过来的那份，见 buildLoadout / sanitizeLoadout）；
+//   不传就用房主自己那份（回归台与「队友没上报」时的兜底，等价于 V1.37 之前的行为）。
+function coopSpawnLocalAlly(loadout) {
   if (players.length > 1) return players[1];
   const p2 = makePlayer(1);
   p2.squad = {
@@ -4157,16 +4159,147 @@ function coopSpawnLocalAlly() {
   };
   p2.skills = { slow: { owned: false, cd: 0, cdMax: SKILL_DEFS.slow.cd, duration: SKILL_DEFS.slow.duration } };
   players.push(p2);
-  // 在 P2 自己的上下文里造小兵与武器 —— owner / build 才会落在它身上
+  // 在 P2 自己的上下文里落地它的局外配置、再造小兵 ——
+  //   顺序不能反：`stats.maxHp` 是血池上限的来源（`soldierMaxHp()`），先造兵的话兵是按默认血池生出来的。
   const prev = activePlayer;
   switchTo(p2);
   try {
+    applyLoadout(loadout || buildLoadout());
     for (let i = 0; i < CFG.soldierCount; i++) addSoldier();
-    addWeapon(meta.equipped.weapon);
   } finally {
     switchTo(prev);
   }
   return p2;
+}
+
+// ==================== 局外配置（装备 · 武器词条 · 宠物）的落地与传递（V1.37） ====================
+// 为什么要有这一层：装备（主属性 + 随机词条）、出战武器的专属词条、宠物养成，原本都直接读**本机**的
+//   `meta`，且只在 `reset()` 里写给本机玩家。双人局的队友槽位是房主现造的 —— 客机不带一份自己的配置
+//   上来，它这一局就只有房主那把裸武器：没有词条、没有宠物（实测只有房主约 71% 的输出，而「双人难度
+//   放大」那个 2.0 倍是按双方对等定的）。
+//
+// 传的是**算好的结果**（`gearBuff()` / `weaponBuff()` / `petBonus()` 的产物），不是装备 id 列表：
+//   · 房主不必重跑那三套逻辑 —— 它们都直接读全局 `meta`，替别人算就得临时换掉全局 `meta`，风险更大；
+//   · 宠物的养成数据顺带整个带过来，房主不必伪造一份 `meta.petDev[...]`（`petDev()` 会在房主的存档里
+//     凭空建一条记录，那是实打实的副作用）。
+// 代价是远端那份要**按白名单核对**（`sanitizeLoadout()`）—— 一条畸形广播不能把房主那局打崩。
+const LOADOUT_WB_TPL = { dmg: 0, rate: 0, speed: 0, range: 0, pierce: 0, count: 0 };
+const LOADOUT_PB_TPL = {
+  star: 1, lv: 1, dmgMul: 1, rateMul: 1, extraShots: 0, rangeMul: 1, hitHeal: 0, killShield: 0,
+  burnMul: 1, burnTimeMul: 1, igniteSpread: false, skillCdMul: 1, stunMul: 1, slowTimeMul: 1, freezeTimeMul: 1,
+};
+
+// 本机侧：把「我现在的局外配置」算成一份纯数据（可 JSON 序列化）
+function buildLoadout() {
+  const petId = (meta.equipped.pet && meta.equipped.pet !== 'none') ? meta.equipped.pet : null;
+  if (!petId) return { weapon: meta.equipped.weapon, gb: gearBuff(), wb: weaponBuff(), pet: null };
+  const d = petDev(petId);
+  return {
+    weapon: meta.equipped.weapon, gb: gearBuff(), wb: weaponBuff(),
+    pet: Object.assign({ type: petId, star: d.star, lv: d.lv }, petBonus(petId)),
+  };
+}
+
+// 把一份局外配置落地到**当前上下文**（stats / dmgBonus / dmgBase / weapons / pet）。
+// `reset()` 与 `coopSpawnLocalAlly()` 共用它 —— 单人局走的就是原来那段代码，行为一行没变。
+function applyLoadout(lo) {
+  const gb = lo.gb;
+  const gm = gb.dmgMul;
+  dmgBonus = { bullet: 0, ele: 0, summon: 0, pet: 0 };
+  dmgBase = {
+    bullet: gb.damageDealt * (1 + gm.bullet),
+    ele:    gb.damageDealt * (1 + gm.ele),
+    summon: gb.damageDealt * (1 + gm.summon),
+    pet:    gb.damageDealt * (1 + gm.pet),
+  };
+  recalcDamage();
+  stats.damageTaken = gb.damageTaken;
+  stats.shieldDamageTaken = gb.shieldDamageTaken;   // 「有护盾时受伤 ×0.6」这类主属性
+  stats.bloodOrb = gb.bloodOrb;                     // 血珠
+  stats.regen = gb.regen;                           // 回血宝珠 + 「再生」词条
+  stats.maxHp = gb.maxHp;                           // 生命药剂 / 布衣 / 龙鳞甲 + 「健壮」词条
+  stats.moveSpeed = gb.moveSpeed;
+  stats.pickupRange = gb.pickupRange;
+  stats.invulnDuration = gb.invulnDuration;         // 急救包 + 「坚韧」词条
+  stats.lifesteal = gb.lifesteal;                   // 嗜血符 + 「吸血」词条
+  stats.vuln = 0;
+  stats.vulnGear = gb.vulnGear;        // 「破甲」词条：独立乘区
+  stats.sunder = gb.sunder;            // 「裂甲」词条：对带护盾的敌人加伤
+  stats.thorns = gb.thorns;            // 「荆棘」词条 / 荆棘图腾：受伤时反伤
+  gearXpMul = gb.xpMul;
+  gearCoinMul = gb.coinMul;
+  gearRerollBonus = gb.reroll;
+  squad.shieldMax += gb.shieldMax;                              // 守护徽记 / 铁甲 + 「壁垒」词条
+  squad.shield = squad.shieldMax;
+
+  // 携带武器 + 武器专属词条（V1.31：伤害 / 射速 / 弹速 / 射程 / 穿透 / 弹丸，都只作用在这把武器上）
+  // 注意取的是**刚加进来的这一把**（`weapons[len - 1]`），不是 `weapons[0]` —— 队友槽位可能是复用来的。
+  if (lo.weapon) {
+    addWeapon(lo.weapon);
+    const w0 = weapons[weapons.length - 1];
+    const wb = lo.wb;
+    if (w0) {
+      w0.dmgMul *= 1 + wb.dmg;
+      w0.rateMul *= 1 + wb.rate;
+      w0.speedMul *= 1 + wb.speed;
+      w0.rangeMul = (w0.rangeMul || 1) * (1 + wb.range);
+      w0.pierce = (w0.pierce || 0) + wb.pierce;
+      w0.extraCount = (w0.extraCount || 0) + wb.count;
+    }
+  }
+  if (gb.pierce) weapons.forEach(w => { w.pierce = (w.pierce || 0) + gb.pierce; });   // 「破势」词条：子弹穿透 +1
+
+  // 宠物（唯一）：把局外养成（等级 / 升星 / 天赋树 / 词条）折算成局内基础值
+  if (lo.pet) {
+    const pb = lo.pet;
+    const sk = {};
+    Object.entries(pb.skills || {}).forEach(([id, s]) => { sk[id] = { lv: s.lv, cdMul: s.cdMul, power: s.power, cd: 1.5 }; });
+    pet = {
+      type: pb.type, dmgMul: pb.dmgMul, dmgAdd: 0, rateMul: pb.rateMul, shootCd: 0,
+      baseMul: pb.dmgMul, baseRate: pb.rateMul, extraShots: pb.extraShots, rangeMul: pb.rangeMul,
+      hitHeal: pb.hitHeal, killShield: pb.killShield, burnMul: pb.burnMul, burnTimeMul: pb.burnTimeMul,
+      igniteSpread: pb.igniteSpread, skills: sk, skillMods: {}, energy: 0,
+      skillPick: null, skillName: '',        // V1.29：技能本体由局内三选一决定（见 buildUpgradePool）
+      stunMul: pb.stunMul, slowTimeMul: pb.slowTimeMul, freezeTimeMul: pb.freezeTimeMul,
+      star: pb.star, lv: pb.lv, flashT: 0,
+    };
+  } else {
+    pet = null;
+  }
+  petRunExp = 0;
+}
+
+// 网络边界：按模板递归重建远端数据 —— 数字取数字、布尔取布尔、对象按模板的键逐个过，
+// 类型不对一律退回模板值（多出来的键直接丢掉）。畸形数据不会漏进 `applyLoadout()`。
+function mergeShape(tpl, raw) {
+  if (typeof tpl === 'boolean') return !!raw;
+  if (tpl && typeof tpl === 'object') {
+    const out = {};
+    Object.keys(tpl).forEach(k => { out[k] = mergeShape(tpl[k], (raw && typeof raw === 'object') ? raw[k] : undefined); });
+    return out;
+  }
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : tpl;
+}
+
+// 队友上报的局外配置（`netPeerLoadout`）。返回 null = 这份数据不能用，调用方退回「用房主自己的配置」。
+function sanitizeLoadout(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const body = raw.pet && typeof raw.pet === 'object' ? raw.pet : null;
+  const petType = (body && PET_DEFS[body.type]) ? body.type : null;
+  let pet = null;
+  if (petType) {
+    const tpl = Object.assign({ skills: {} }, LOADOUT_PB_TPL);
+    (PET_SKILLS[petType] || []).forEach(sk => { tpl.skills[sk.id] = { lv: 0, cdMul: 1, power: 1 }; });
+    pet = mergeShape(tpl, body);
+    pet.type = petType;                    // `type` 是字符串、不进 mergeShape（它只核对数字 / 布尔 / 对象）
+  }
+  return {
+    weapon: WEAPON_DEFS[raw.weapon] ? raw.weapon : null,
+    gb: mergeShape(blankGearBuff(), raw.gb),
+    wb: mergeShape(LOADOUT_WB_TPL, raw.wb),
+    pet,
+  };
 }
 
 function reset(seed) {
@@ -4234,78 +4367,17 @@ function reset(seed) {
   P1.pendingPick = null;    // 新对局不留上一局的待选（P1 是复用对象，会跨局带过来）
   P1.dmgDealt = 0; P1.killsCount = 0;   // 战绩同样清零（客机那条 P2 是新 makePlayer 造的，本来就是 0）
 
-  // 应用局外装备（V1.31：武器 / 护甲 / 饰品 ×2 的**主属性** + **随机词条**）
-  // gearBuff() 已经把「主属性」与「词条」叠进同一份累加器（见 MAIN_STAT_KEYS），这里只是把它写进 stats。
-  // 词条里的数值类（弹道 / 元素 / 召唤 / 兽伴 + 破甲）走**独立乘区**，不与局内卡的加算区相加，
-  // 所以「子弹伤害 +8%」就是实打实的 +8%；饰品主属性 damageDealt 也是**四类伤害通吃**的独立乘区。
-  const gb = gearBuff();
-  const gm = gb.dmgMul;
-  dmgBonus = { bullet: 0, ele: 0, summon: 0, pet: 0 };
-  dmgBase = {
-    bullet: gb.damageDealt * (1 + gm.bullet),
-    ele:    gb.damageDealt * (1 + gm.ele),
-    summon: gb.damageDealt * (1 + gm.summon),
-    pet:    gb.damageDealt * (1 + gm.pet),
-  };
+  // 应用局外装备（V1.31：武器 / 护甲 / 饰品 ×2 的**主属性** + **随机词条**）+ 宠物。
+  // 这一段与「队友槽位」共用 `applyLoadout()`（见上）—— 双人局里客机那份是自己的配置，
+  // 单人局就是本机这份，行为与改动前完全一致。
   pickCount = {};
-  recalcDamage();
-  stats.damageTaken = gb.damageTaken;
-  stats.shieldDamageTaken = gb.shieldDamageTaken;   // 「有护盾时受伤 ×0.6」这类主属性
-  stats.bloodOrb = gb.bloodOrb;                     // 血珠
-  stats.regen = gb.regen;                           // 回血宝珠 + 「再生」词条
-  stats.maxHp = gb.maxHp;                           // 生命药剂 / 布衣 / 龙鳞甲 + 「健壮」词条
-  stats.moveSpeed = gb.moveSpeed;
-  stats.pickupRange = gb.pickupRange;
-  stats.invulnDuration = gb.invulnDuration;         // 急救包 + 「坚韧」词条
-  stats.lifesteal = gb.lifesteal;                   // 嗜血符 + 「吸血」词条
-  stats.vuln = 0;
-  stats.vulnGear = gb.vulnGear;        // 「破甲」词条：独立乘区
-  stats.sunder = gb.sunder;            // 「裂甲」词条：对带护盾的敌人加伤
-  stats.thorns = gb.thorns;            // 「荆棘」词条 / 荆棘图腾：受伤时反伤
-  gearXpMul = gb.xpMul;
-  gearCoinMul = gb.coinMul;
-  gearRerollBonus = gb.reroll;
-  squad.shieldMax += gb.shieldMax;                              // 守护徽记 / 铁甲 + 「壁垒」词条
-  squad.shield = squad.shieldMax;
+  applyLoadout(buildLoadout());
 
   dividers = [];
   const dn = 2 + Math.floor(rngWorld() * 2);
   for (let i = 0; i < dn; i++) dividers.push(rngWorld() * WORLD.h);
 
   for (let i = 0; i < CFG.soldierCount; i++) addSoldier();
-
-  // 携带武器 + 武器专属词条（V1.31：伤害 / 射速 / 弹速 / 射程 / 穿透 / 弹丸，都只作用在这把武器上）
-  addWeapon(meta.equipped.weapon);
-  const wb = weaponBuff();
-  const w0 = weapons[0];
-  if (w0) {
-    w0.dmgMul *= 1 + wb.dmg;
-    w0.rateMul *= 1 + wb.rate;
-    w0.speedMul *= 1 + wb.speed;
-    w0.rangeMul = (w0.rangeMul || 1) * (1 + wb.range);
-    w0.pierce = (w0.pierce || 0) + wb.pierce;
-    w0.extraCount = (w0.extraCount || 0) + wb.count;
-  }
-  if (gb.pierce) weapons.forEach(w => { w.pierce = (w.pierce || 0) + gb.pierce; });   // 「破势」词条：子弹穿透 +1
-
-  // 宠物（唯一）：把局外养成（等级 / 升星 / 天赋树 / 词条）折算成局内基础值
-  if (meta.equipped.pet && meta.equipped.pet !== 'none') {
-    const pb = petBonus(meta.equipped.pet);
-    const skills = {};
-    Object.entries(pb.skills).forEach(([id, s]) => { skills[id] = { lv: s.lv, cdMul: s.cdMul, power: s.power, cd: 1.5 }; });
-    pet = {
-      type: meta.equipped.pet, dmgMul: pb.dmgMul, dmgAdd: 0, rateMul: pb.rateMul, shootCd: 0,
-      baseMul: pb.dmgMul, baseRate: pb.rateMul, extraShots: pb.extraShots, rangeMul: pb.rangeMul,
-      hitHeal: pb.hitHeal, killShield: pb.killShield, burnMul: pb.burnMul, burnTimeMul: pb.burnTimeMul,
-      igniteSpread: pb.igniteSpread, skills, skillMods: {}, energy: 0,
-      skillPick: null, skillName: '',        // V1.29：技能本体由局内三选一决定（见 buildUpgradePool）
-      stunMul: pb.stunMul, slowTimeMul: pb.slowTimeMul, freezeTimeMul: pb.freezeTimeMul,
-      star: petDev(meta.equipped.pet).star, lv: petDev(meta.equipped.pet).lv, flashT: 0,
-    };
-  } else {
-    pet = null;
-  }
-  petRunExp = 0;
 
   initDecorations();
   initObstacles();
@@ -12143,6 +12215,7 @@ function coopFail(err, fallback) {
 
 function applyRoom(room) {
   coopRoom = room || null;
+  if (!coopRoom) netPeerLoadout = null;   // 离开房间：队友那份局外配置也就不作数了（下次开局会重新要）
   renderCoop();
 }
 
@@ -12420,6 +12493,10 @@ let remoteInput = { x: 0, y: 0 };   // 房主：客机的移动意图
 let netFxQueue = [];                // 房主：待下发的打击反馈（伤害数字 / 浮动文字）
 let netSfxQueue = [];               // 房主：待下发的打击音效 key（去重后最多 NET_SFX_MAX 条）
 let netHitStopPulse = 0;            // 房主：这一拍触发过的顿帧时长（**脉冲**，不是剩余时长 —— 见 triggerHitStop）
+let netPeerLoadout = null;         // 房主：队友上报的局外配置（装备 / 武器词条 / 宠物，已 sanitize）
+let netLoadoutPending = false;     // 房主：正在等队友那份配置（等到了 / 超时了都会转成 false）
+let netLoadoutTimer = null;
+const NET_LOADOUT_WAIT = 1200;      // 等队友上报配置的上限；超时就用「房主自己的那份」开局，不卡开局
 const NET_HB_MS = 25000;
 const NET_JOIN_TIMEOUT = 9000;
 const NET_SNAP_MS = 55;             // 约 18Hz：世界快照 + 打击反馈都挂在这个节拍上
@@ -12461,6 +12538,8 @@ function netClose(reason) {
   if (netHbTimer) { clearInterval(netHbTimer); netHbTimer = null; }
   if (netJoinTimer) { clearTimeout(netJoinTimer); netJoinTimer = null; }
   if (netSnapTimer) { clearInterval(netSnapTimer); netSnapTimer = null; }
+  if (netLoadoutTimer) { clearTimeout(netLoadoutTimer); netLoadoutTimer = null; }
+  netLoadoutPending = false;        // 通道关了就别再等着开局了（否则那个 1.2 秒的兜底会去开一局）
   if (netSocket) {
     const s = netSocket;
     netSocket = null;
@@ -12572,6 +12651,13 @@ function netOn(event, p) {
   if (event === 'in') { remoteInput.x = Number(p.x) || 0; remoteInput.y = Number(p.y) || 0; return; }
   if (event === 'snap') { netSnap = p; netSnapAt = performance.now(); return; }
   if (event === 'fx') { netGuestFx(p); return; }   // 打击反馈（纯表现）
+  // 局外配置（V1.37）：房主开局前先要一份，好按队友自己的装备 / 宠物造槽位 1（见 netHostBegin）。
+  //   两条都**只在对应角色上生效**，避免万一收到自己那条广播时来回应答。
+  if (event === 'loadout:req') { if (netRole === 'guest') netSend('loadout', buildLoadout()); return; }
+  if (event === 'loadout') {
+    if (netRole === 'host') { netPeerLoadout = sanitizeLoadout(p); netHostGo(); }   // 没在等就是过期的，netHostGo 自己会跳过
+    return;
+  }
   // 各自选卡（V1.37）：房主把给客机抽好的候选发过来 / 客机把选择回给房主
   if (event === 'pick') { netGuestPick(p); return; }
   if (event === 'pick:choose') { resolvePick(players[1], p.id); return; }
@@ -12611,16 +12697,33 @@ function netOnEnd(p) {
 
 // ==================== 房主侧 ====================
 
-// 开局演出：生成世界 -> 建客机槽位 -> 广播 run:start
+// 开局（第一步）：先跟队友要它的**局外配置**（装备 / 武器词条 / 宠物）。
+//   为什么必须先要：队友槽位要按**它自己**的配置来造（见 coopSpawnLocalAlly / applyLoadout），
+//   而 `reset()` 里那套装备逻辑读的是**房主自己**的 `meta` —— 不等这份数据，客机这一局就只有
+//   房主那把裸武器（没有词条、没有宠物）。拿到就立刻开局；队友没回（不在 / 消息丢了）也照常开局，
+//   只是退回「用房主自己的配置」= V1.37 之前的行为，**绝不卡住开局**。
 function netHostBegin() {
   if (!coopRoom || coopRoom.host !== currentUser) return;
   if (!coopRoom.guest) { coopStatusSet('等好友进房才能开局'); return; }
   netPeer = coopRoom.guest;
+  netLoadoutPending = true;
+  coopStatusSet(`正在同步 ${netPeer} 的装备…`);
+  netSend('loadout:req', {});
+  clearTimeout(netLoadoutTimer);
+  netLoadoutTimer = setTimeout(() => netHostGo(), NET_LOADOUT_WAIT);
+}
+
+// 开局（第二步）：生成世界 -> 按队友的局外配置建槽位 1 -> 广播 run:start
+function netHostGo() {
+  if (!netLoadoutPending) return;          // 已经开过了（超时那一支跑过、或队友回了两条）
+  netLoadoutPending = false;
+  clearTimeout(netLoadoutTimer);
+  if (!coopRoom || coopRoom.host !== currentUser) return;   // 等配置的这 1.2 秒里退了房 / 解散了房间
   const code = coopRoom.code;
   coopStatusSet('正在建立联机通道…');
   startGame();                                  // 房主先按正常流程开一局（世界在这里生成）
   const seed = runSeed, mode = runMode;
-  coopSpawnLocalAlly();                         // 槽位 1 = 客机
+  coopSpawnLocalAlly(netPeerLoadout);            // 槽位 1 = 客机（按它自己的局外配置）
   players[1].name = netPeer;
   players[0].name = currentUser;
   netConnect(code, 'host').then(ok => {

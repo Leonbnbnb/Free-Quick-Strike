@@ -544,6 +544,82 @@ async function visualChecks() {
     players = [P1]; activePlayer = P1; captureCtx(P1);
     enemies = []; bullets = []; enemyBullets = [];
     state = 'menu';
+    // V1.37：局外配置（装备 · 武器词条 · 宠物）随开局带进双人局 —— 客机此前是「零装备」：
+    //   装备 / 宠物都直接读**本机**的 meta，而队友槽位是房主 makePlayer(1) 现造的（实测只有房主约 71% 输出）。
+    visualSetup(); startGame(); state = 'playing';
+    const hostLo = buildLoadout();
+    assert(WEAPON_DEFS[hostLo.weapon] && typeof hostLo.gb.damageDealt === 'number' && 'dmg' in hostLo.wb,
+      'buildLoadout 产出一份局外配置（武器 id + 装备 buff + 武器词条 buff）');
+    assert(JSON.stringify(JSON.parse(JSON.stringify(hostLo))) === JSON.stringify(hostLo),
+      '这份配置能原样 JSON 往返（要随消息发给对面）');
+    // 单人局的开局就是「本机这份配置」—— reset() 换成 applyLoadout 之后行为不变
+    assert(pet === null || pet.type === meta.equipped.pet,
+      '单人局开局仍是本机那份配置（reset 走 applyLoadout，行为不变）');
+    // 队友槽位按**它上报的那份**造：武器 / 武器词条 / 装备主属性 / 宠物都要落在它身上
+    coopSpawnLocalAlly({
+      weapon: 'sniper',
+      gb: Object.assign(blankGearBuff(), { damageDealt: 2.5, maxHp: 4 }),
+      wb: { dmg: 0.5, rate: 0, speed: 0, range: 0, pierce: 1, count: 0 },
+      pet: Object.assign({ type: 'dragon', star: 3, lv: 7 }, petBonus('dragon')),
+    });
+    assert(players[1].weapons[0].type === 'sniper' && Math.abs(players[1].weapons[0].dmgMul - 1.5) < 1e-9,
+      '队友槽位用的是它上报的那把武器（武器专属词条也一起生效）', 'dmgMul=' + players[1].weapons[0].dmgMul);
+    assert(players[1].dmgBase.bullet > players[0].dmgBase.bullet,
+      '队友的四类伤害乘区按它的装备主属性算（不再是房主那份）',
+      '队友 ' + players[1].dmgBase.bullet + ' vs 房主 ' + players[0].dmgBase.bullet);
+    assert(players[1].pet && players[1].pet.type === 'dragon' && players[1].pet.star === 3,
+      '队友槽位带上了它自己的宠物（等级 / 星级也在）');
+    assert(players[1].hpMax > players[0].hpMax,
+      '队友的血池按它的装备主属性算（配置要在造小兵之前落地）',
+      '队友 ' + players[1].hpMax + ' vs 房主 ' + players[0].hpMax);
+    // 远端那份是**不可信数据**：一律按模板重建，畸形字段不能漏进 applyLoadout
+    assert(sanitizeLoadout(null) === null && sanitizeLoadout('x') === null && sanitizeLoadout(undefined) === null,
+      'sanitizeLoadout 对「根本不是对象」的输入返回 null（调用方退回本机配置）');
+    const bad = sanitizeLoadout({ weapon: '不存在的枪', gb: { damageDealt: 'abc', maxHp: '2' }, wb: { dmg: 'zz' }, pet: { type: '不存在的宠' }, 多余的键: 1 });
+    assert(bad.weapon === null && bad.pet === null && bad.gb.damageDealt === 1 && bad.gb.maxHp === 2
+      && bad.wb.dmg === 0 && !('多余的键' in bad),
+      'sanitizeLoadout 按模板重建：数字取数字、非数字退回默认，非法武器 / 宠物退回空');
+    // 房主开局：先要一份队友配置，拿到才开局；队友没回（超时那一支）也照常开局，改用本机那份兜底
+    players = [P1]; activePlayer = P1; captureCtx(P1); enemies = []; state = 'menu';   // 回到「还没开局」
+    const savedSend2 = netSend, savedRoom2 = coopRoom, savedAvail2 = coopAvailable, savedInfo2 = netInfo;
+    const reqMsgs = [];
+    netSend = (ev, pl) => { reqMsgs.push([ev, pl]); return true; };
+    coopAvailable = () => false;                 // 别真去连频道
+    coopRoom = { code: 'TSTAAA', host: currentUser, guest: '队友乙', ready: {} };
+    netRole = 'host';
+    netHostBegin();
+    assert(reqMsgs.length === 1 && reqMsgs[0][0] === 'loadout:req' && players.length === 1 && state === 'menu',
+      '房主开局前先向队友要一份局外配置（这一步没有立刻开局）');
+    netOn('loadout', { weapon: 'laser', gb: blankGearBuff(), wb: {}, pet: null });
+    assert(players.length === 2 && players[1].weapons[0].type === 'laser' && players[1].name === '队友乙'
+      && state === 'playing',
+      '拿到队友上报的配置后立刻开局，槽位 1 按它上报的武器造');
+    netBackToLobby();
+    netPeerLoadout = null;
+    reqMsgs.length = 0;
+    netRole = 'host';
+    netHostBegin();
+    assert(reqMsgs.length === 1 && players.length === 1, '再开一局会重新要一份配置（不是复用上一局那份）');
+    netHostGo();                                  // 模拟那 1.2 秒的超时兜底
+    assert(players.length === 2 && players[1].weapons[0].type === buildLoadout().weapon,
+      '队友没回配置时也照常开局（退回房主自己那份，不卡住开局）');
+    // 客机侧：收到「要配置」就回一份自己的；房主侧收到同样的消息不回应（免得自问自答）
+    reqMsgs.length = 0;
+    netRole = 'guest';
+    netOn('loadout:req', {});
+    assert(reqMsgs.length === 1 && reqMsgs[0][0] === 'loadout' && WEAPON_DEFS[reqMsgs[0][1].weapon]
+      && reqMsgs[0][1].gb && reqMsgs[0][1].wb,
+      '客机收到要配置的请求就回一份自己的局外配置（武器 + 装备 buff + 武器词条 buff）');
+    reqMsgs.length = 0;
+    netRole = 'host';
+    netOn('loadout:req', {});
+    assert(reqMsgs.length === 0, '房主收到「要配置」不回应（避免自问自答）');
+    netSend = savedSend2; coopRoom = savedRoom2; coopAvailable = savedAvail2; netInfo = savedInfo2;
+    netRole = null; netPeer = '';
+    netPeerLoadout = null;
+    players = [P1]; activePlayer = P1; captureCtx(P1);
+    enemies = []; bullets = []; enemyBullets = [];
+    state = 'menu';
     // 上面 visualCombat() 重掷了世界，terrainCache 因此失效；紧随其后的「主题不改变地形」断言
     // 会读 terrainCache，所以这里先渲染一帧把它重建出来（这不是游戏行为，只是补齐测试前置）。
     render();
