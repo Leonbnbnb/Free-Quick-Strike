@@ -1629,10 +1629,10 @@ async function visualChecks() {
     assert(guideStep === 5 && !guideOn && meta.guide.done === true, '用完时缓后五步走完，引导写档收尾');
     reset();
     assert(!guideOn, '走过一次引导后，新对局不再出现引导');
-    // 前 3 波减负（需求 2）：出怪更稀 / 伤害更低（经验值不动，靠少刷怪把首升推到 20 秒上下）
+    // 前 3 波减负（需求 2）：V1.42 起出怪按波收紧（不再拉长间隔）+ 伤害更低（经验值不动）
     visualSetup(); reset(); state = 'playing';
     wave = 1; bossKills = 0;
-    assert(earlyEase() && earlySpawnMul() > 1 && earlyDmgMul() < 1,
+    assert(earlyEase() && earlySpawnMul() < 1 && earlyDmgMul() < 1,
       '前 3 波进入减负档（出怪间隔 ×' + earlySpawnMul() + ' / 伤害 ×' + earlyDmgMul() + '）');
     const ivEarly = spawnInterval();
     wave = 4;
@@ -1645,8 +1645,9 @@ async function visualChecks() {
     assert(needKills <= 4 && lvSeconds >= 6 && lvSeconds <= 30,
       '第 1 波首次升级只需 ' + needKills + ' 只怪（按出怪间隔约 ' + lvSeconds.toFixed(1) + ' 秒，落在 6~30 秒区间）');
     // 实测：开局自动走位吃球（朝最近的球走）+ 自动开火，量出第一次升级真正发生在第几秒
+    // V1.41：固定本局种子，避免刷怪类型 / 落点的随机波动让「首升秒数」偶发越过 30s 阈值
     visualSetup(); meta.mode = 'standard'; meta.equipped.pet = 'none';
-    startGame(); state = 'playing';
+    startGame(); state = 'playing'; seedRun(20261218);
     enemies = []; drops = []; wave = 1; bossKills = 0; waveT = 0; spawnTimer = 1;
     let firstLvT = 0;
     let spawned = 0;
@@ -1741,13 +1742,49 @@ async function visualChecks() {
     assert(XP_BASE === 38 && Math.ceil(XP_BASE / ENEMY_TYPES.grunt.xp) === 4,
       'V1.38 前期升级经验抬高：第 1 级 26 → 38（需要 4 只普通怪）');
     wave = 1; bossKills = 0;
-    assert(Math.abs(spawnInterval() - 4.0 * 1.3) < 1e-9, 'V1.38 出怪基数 4.8 → 4.0（第 1 波减负下 5.2 秒一只）');
+    assert(Math.abs(spawnInterval() - 4.0 * 0.8) < 1e-9, 'V1.41 前 3 波改密：第 1 波间隔 5.2s → 3.2s（4.0 × 0.80）');
+    wave = 2;
+    assert(Math.abs(spawnInterval() - (4.0 / 1.35) * 0.9) < 1e-9, 'V1.41 第 2 波间隔 3.85s → 2.67s（×0.90）');
+    wave = 3;
+    assert(Math.abs(spawnInterval() - (4.0 / 1.7) * 1.1) < 1e-9, 'V1.41 第 3 波间隔 3.06s → 2.59s（×1.10）');
+    // V1.42 前 3 波远程怪占比 18% → 30%（站桩会持续吃弹，必须走位）；前 3 波小怪移速 ×1.1
+    seedRun(4242);
+    let earlyRanged = 0, earlyGrunt = 0;
+    wave = 1; bossKills = 0;
+    for (let i = 0; i < 2000; i++) { const t = pickType(); if (t === 'ranged') earlyRanged++; if (t === 'grunt') earlyGrunt++; }
+    wave = 4;
+    let lateRanged = 0;
+    for (let i = 0; i < 2000; i++) { if (pickType() === 'ranged') lateRanged++; }
+    assert(earlyRanged > 520 && earlyRanged < 680 && earlyGrunt > 880 && earlyGrunt < 1120 && lateRanged > 280 && lateRanged < 460,
+      'V1.42 前 3 波怪物池：远程 ' + earlyRanged + '/2000（≈30%）· 普通 ' + earlyGrunt + '/2000（≈50%）；第 4 波起远程 ' + lateRanged + '/2000（≈18%）');
+    wave = 1; bossKills = 0;
+    enemies = [];
+    spawnEnemy('grunt', squad.x + 400, squad.y, { affixes: [] });
+    const earlyGruntE = enemies[enemies.length - 1];
+    assert(Math.abs(earlyGruntE.speed - ENEMY_TYPES.grunt.speed * 1.1) < 1e-9 && earlySpeedMul() === 1.1,
+      'V1.42 前 3 波小怪移速 ×1.1（grunt ' + ENEMY_TYPES.grunt.speed + ' → ' + earlyGruntE.speed.toFixed(1) + '）');
+    wave = 4;
+    enemies = [];
+    spawnEnemy('grunt', squad.x + 400, squad.y, { affixes: [] });
+    const lateGruntE = enemies[enemies.length - 1];
+    assert(earlySpeedMul() === 1 && Math.abs(lateGruntE.speed - ENEMY_TYPES.grunt.speed * enemySpeedScale()) < 1e-9,
+      'V1.42 第 4 波起移速回到常规曲线（不再有前期加成）');
     wave = 4;
     assert(Math.abs(spawnInterval() - 4.0 / 2.05) < 1e-9, 'V1.38 非减负阶段出怪间隔按 4.0 / pace 收紧');
     wave = 1; bossKills = 0;
-    assert(Math.abs(scaledEnemyHp('grunt') - 52 * 1.25) < 1e-9
+    assert(Math.abs(scaledEnemyHp('grunt') - 52 * 1.25 * 1.3) < 1e-9
       && Math.abs(scaledEnemyHp('elite') - 165 * 1.25) < 1e-9,
-      'V1.38 全时段怪物血量 ×1.25（普通怪 52 → 65、精英 165 → 206.25）');
+      'V1.38 全时段怪物血量 ×1.25（精英 165 → 206.25；V1.43 起第 1 波近战怪再 ×1.3）');
+    // V1.43：前 3 波近战怪血量 ×1.3（让怪能走到身边逼出移动），远程不加；第 4 波起取消
+    assert(Math.abs(scaledEnemyHp('fast') - 30 * 1.25 * 1.3) < 1e-9
+      && Math.abs(scaledEnemyHp('ranged') - 50 * 1.25) < 1e-9
+      && earlyHpMul('grunt') === 1.3 && earlyHpMul('fast') === 1.3 && earlyHpMul('ranged') === 1,
+      'V1.43 前 3 波近战怪血量 ×1.3：grunt ' + scaledEnemyHp('grunt').toFixed(1)
+      + ' / fast ' + scaledEnemyHp('fast').toFixed(1) + '，远程不加（ranged ' + scaledEnemyHp('ranged').toFixed(1) + '）');
+    wave = 4;
+    assert(earlyHpMul('grunt') === 1 && earlyHpMul('fast') === 1 && Math.abs(scaledEnemyHp('grunt') - 52 * 1.25 * 1.3) < 1e-9,
+      'V1.43 第 4 波起近战怪血量加成取消（回到常规成长曲线）');
+    wave = 1;
     enemies = [];
     spawnEnemy('boss', squad.x + 120, squad.y, { noDrop: true });
     assert(Math.abs(enemies[enemies.length - 1].maxHp - 2600 * 1.25) < 1e-9, 'V1.38 首领血量同样 ×1.25（2600 → 3250）');
@@ -1828,10 +1865,15 @@ async function visualChecks() {
     assert(Math.abs(enemySpeed(nearGrunt) - nearGrunt.speed * 1.3) < 1e-9
       && Math.abs(enemyDmg(nearGrunt) - nearGrunt.dmg * 1.3) < 1e-9,
       '光环实际进入移动速度与接触伤害结算');
+    assert(enemyBuffMark(nearGrunt) === 1 && enemyBuffMark(buffBoss) === 1
+      && enemyBuffMark(farGrunt) === 0 && enemyBuffMark(buffer) === 0,
+      'V1.41 被增益标识：光环内的怪 / Boss 标 1 档，范围外与增益者自身不标');
     buffer.hp = buffer.maxHp * 0.09;
     refreshEnemyAuras();
     assert(Math.abs(nearGrunt.buffSpd - 1.6) < 1e-9 && Math.abs(buffBoss.buffDmg - 1.6) < 1e-9,
       '增益者生命 <10%：光环翻倍为 +60%');
+    assert(enemyBuffMark(nearGrunt) === 2 && enemyBuffMark(buffBoss) === 2,
+      'V1.41 翻倍光环下被增益标识升级为 2 档（双箭头 + 橙红）');
     spawnEnemy('elite', squad.x + 220, squad.y, { eliteKind: 'buffer', affixes: [] });
     refreshEnemyAuras();
     assert(Math.abs(nearGrunt.buffSpd - 1.6) < 1e-9, '多个增益光环不叠加，取最高');

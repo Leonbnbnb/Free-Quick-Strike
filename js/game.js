@@ -7105,6 +7105,13 @@ function refreshEnemyAuras() {
   }
 }
 
+// 被增益标识（V1.41）：0 = 未被增益；1 = 被 +30% 增益；2 = 被低血增益者加倍（+60%）。渲染层只读它。
+function enemyBuffMark(e) {
+  const m = Math.max(e.buffSpd || 1, e.buffDmg || 1);
+  if (m <= 1.001) return 0;
+  return m >= 1 + ELITE_BUFFER.speed * 2 - 0.001 ? 2 : 1;
+}
+
 function updateEnemies(dt) {
   refreshEnemyAuras();
   for (const e of enemies) {
@@ -7594,12 +7601,21 @@ function enemyHpScale() { return 1 + ENEMY_GROWTH.hp * enemyWave(); }
 function enemyDmgScale() { return 1 + ENEMY_GROWTH.dmg * enemyWave(); }
 function enemySpeedScale() { return Math.min(1.6, 1 + ENEMY_GROWTH.speed * enemyWave()); }
 
-// 新手阶段减负（V1.35 第二阶段需求 2）：**前 3 波**出怪更稀、伤害更低。
-//   V1.39 起成长曲线本身是纯线性的，这里只保留前 3 波的独立减负档（不改成长公式）。
+// 新手阶段（V1.35 第二阶段需求 2）：**前 3 波**小怪接触伤害更低。
+//   V1.41：原先前 3 波出怪间隔统一 ×1.3（波 1 要 5.2s 一只），清完一只就空场等刷怪；
+//   改为按波略密：波 1 ×0.80（3.2s）/ 波 2 ×0.90（2.67s）/ 波 3 ×1.10（2.59s），第 4 波起为 1。
+//   V1.42：不再继续加密度，改为「逼走位」——前 3 波远程怪占比 18% → 30%（见 pickType）、小怪移速 ×1.1。
+//   V1.43：前 3 波近战怪（grunt / fast）血量 ×1.3 —— 让它们没那么快被秒、能真正走到玩家身边逼出移动；
+//     远程怪不加（远程本来就不贴脸），避免「又肉又在远处射」把新手直接打穿。
 const EARLY_WAVES = 3;
+const EARLY_SPAWN_MUL = [0.80, 0.90, 1.10];
+const EARLY_SPEED_MUL = 1.1;
+const EARLY_MELEE_HP_MUL = 1.3;
 function earlyEase() { return wave <= EARLY_WAVES && bossKills === 0; }
-function earlySpawnMul() { return earlyEase() ? 1.3 : 1; }
+function earlySpawnMul() { return earlyEase() ? (EARLY_SPAWN_MUL[wave - 1] ?? 1) : 1; }
 function earlyDmgMul() { return earlyEase() ? 0.7 : 1; }
+function earlySpeedMul() { return earlyEase() ? EARLY_SPEED_MUL : 1; }
+function earlyHpMul(t) { return earlyEase() && (t === 'grunt' || t === 'fast') ? EARLY_MELEE_HP_MUL : 1; }
 // 出怪倍率：每个 Boss +12%；第一个 Boss 后基础值再抬一档，并随波次持续增长
 function spawnScale() {
   let s = 1 + 0.12 * bossKills;
@@ -7620,11 +7636,12 @@ function coopHpMul() { return 1 + COOP_HP * coopExtra(); }
 function coopSpawnMul() { return 1 + COOP_SPAWN * coopExtra(); }
 // 首领血量倍率（V1.11 大幅加强）：第 1 个首领为基准，之后每个 +100%（后期血量是旧版的数倍）
 function bossHpScale() { return 1 + bossKills; }
-// 单只小怪的最终基础血量（精英 / 树怪走折半曲线，见 HEAVY_HP_CURVE；V1.38 再乘全时段上调 ENEMY_HP_MUL）
+// 单只小怪的最终基础血量（精英 / 树怪走折半曲线，见 HEAVY_HP_CURVE；V1.38 再乘全时段上调 ENEMY_HP_MUL；
+// V1.43 前 3 波近战怪再乘 earlyHpMul）
 function scaledEnemyHp(t) {
   const s = enemyHpScale();
   const heavy = HEAVY_HP_CURVE[t];
-  return ENEMY_TYPES[t].hp * (heavy ? 1 + (s - 1) * heavy : s) * ENEMY_HP_MUL;
+  return ENEMY_TYPES[t].hp * (heavy ? 1 + (s - 1) * heavy : s) * ENEMY_HP_MUL * earlyHpMul(t);
 }
 
 function collectXp(v) {
@@ -7669,8 +7686,10 @@ function waveEta(sec) { return Number.isFinite(sec) ? fmtTime(sec) : '—'; }
 
 // 出怪间隔：随波次线性收紧（`4.0 / pace`），`spawnScale()`（Boss 数）再乘一档加速（封顶 2 倍）；
 // 双人再按 `coopSpawnMul()` 收一档（×1.25 出怪量）；下限 0.10s。
-// V1.38：基数 4.8 → 4.0（全时段出怪量约 +20%）：波 1 ≈ 4 只（前 3 波减负下仍约 4 只）、
-//   波 10 ≈ 21、波 20 ≈ 66、波 30 ≈ 112、波 50 ≈ 182（同屏上限 180 兜底）。
+// V1.38：基数 4.8 → 4.0（全时段出怪量约 +20%）。
+// V1.41：前 3 波不再 ×1.3 拉长（改为 ×0.80 / ×0.90 / ×1.10），波 1 出怪 4 → 7 只（5.2s → 3.2s 一只）、
+//   波 2 5 → 7 只、波 3 7 → 7 只（间隔 3.06s → 2.59s）；波 10 ≈ 21、波 20 ≈ 66、波 30 ≈ 112、波 50 ≈ 182（同屏上限 180 兜底）。
+// V1.42 不再改密度，改的是前 3 波怪物池（远程 18% → 30%）与移速（×1.1）。
 function spawnInterval() {
   const pace = (1 + 0.35 * (wave - 1)) * Math.min(2.0, spawnScale()) * coopSpawnMul();
   return Math.max(0.10, (4.0 / pace) * earlySpawnMul());
@@ -7749,7 +7768,7 @@ function spawnEnemy(type, px, py, opts = {}) {
 
   const e = {
     x, y, hp, maxHp: hp,
-    speed: (bossDef ? bossDef.speed : def.speed) * enemySpeedScale(),
+    speed: (bossDef ? bossDef.speed : def.speed) * enemySpeedScale() * earlySpeedMul(),
     r: def.r,
     // V1.39：接触伤害统一走线性成长（首领 / 小怪同一条曲线；小怪额外吃前 3 波减负档）
     dmg: def.dmg * enemyDmgScale() * earlyDmgMul(),
@@ -7969,7 +7988,8 @@ function spawnMinionsAround(e, type, n) {
 
 // 特殊敌人随「击败 Boss 数」逐步开放：打完第一个 Boss 开始出现新怪物
 function pickType() {
-  const table = [['grunt', 62], ['fast', 20], ['ranged', 18]];
+  // V1.42：前 3 波把远程怪占比 18% → 30%（grunt 62→50），让「站着不动」会持续吃弹、必须走位
+  const table = earlyEase() ? [['grunt', 50], ['fast', 20], ['ranged', 30]] : [['grunt', 62], ['fast', 20], ['ranged', 18]];
   if (bossKills >= 1) table.push(['bomber', 12]);
   if (bossKills >= 2) table.push(['hunter', 10]);
   if (bossKills >= 3) table.push(['healer', 8]);
@@ -10145,6 +10165,36 @@ function drawEnemies() {
     drawBar(e.x, barY, e.r * 2, 4, e.hp / e.maxHp, '#f66');
     if (e.shieldMax > 0) {
       drawBar(e.x, barY - 5, e.r * 2, 3, e.shield / e.shieldMax, '#7fd8ff');
+    }
+
+    // 被增益者光环覆盖的敌人（V1.41）：身周金色细环 + 头顶金色「▲」；光环翻倍（+60%）时转橙红并叠双箭头
+    const buffMark = enemyBuffMark(e);
+    if (buffMark) {
+      const strong = buffMark === 2;
+      const buffCol = strong ? 'rgba(255,138,76,' : 'rgba(255,211,90,';
+      const pulse = 0.78 + 0.22 * Math.abs(Math.sin(gameTime * 7 + e.x * 0.05));
+      ctx.save();
+      ctx.strokeStyle = buffCol + (strong ? 0.58 : 0.42) + ')';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 3, 0, Math.PI * 2); ctx.stroke();
+      const by = barY - (e.type === 'elite' && e.affixes && e.affixes.length ? 24 : 15);
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = buffCol + '0.22)';
+      ctx.beginPath(); ctx.arc(e.x, by, 8.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = strong ? '#ff8a4c' : '#ffd35a';
+      ctx.strokeStyle = '#2a1a06';
+      ctx.lineWidth = 1;
+      const tri = (cx, cy, s) => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - s);
+        ctx.lineTo(cx + s * 0.9, cy + s * 0.7);
+        ctx.lineTo(cx - s * 0.9, cy + s * 0.7);
+        ctx.closePath();
+        ctx.fill(); ctx.stroke();
+      };
+      if (strong) { tri(e.x, by - 1.6, 4.4); tri(e.x, by + 3.2, 3.8); }
+      else tri(e.x, by + 0.8, 4.6);
+      ctx.restore();
     }
   });
 }
