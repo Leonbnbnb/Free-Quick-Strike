@@ -1153,7 +1153,7 @@ async function visualChecks() {
     squad.invulnT = 0; squad.shield = 0; squadHp = squadMaxHp;
     damageSoldier(soldiers[0], 20);
     assert(thornFoe.hp <= thornHp - 10 || thornFoe.dead, '「荆棘」受伤时对周围敌人反伤');
-    assert(WEAPON_DEFS.sniper.dmg === 34, '狙击枪单发伤害已下调到 34');
+    assert(WEAPON_DEFS.sniper.dmg === 34, '狙击枪单发伤害回调为 34（V1.39）');
     // 旧存档迁移：旧「装备」槽按 id 分流到 护甲 / 饰品，旧纯 id 词条数组升级为新结构
     const migrated = normalizeMeta({ coins: 0, unlocked: { weapons: ['rifle'], equipment: ['none', 'leather', 'charm'], items: ['none'] }, equipped: { weapon: 'rifle', equipment: 'charm', item: 'none' } });
     assert(migrated.unlocked.armor.includes('leather') && migrated.unlocked.trinket.includes('charm'), '旧「装备」解锁项分流到护甲 / 饰品');
@@ -1638,10 +1638,11 @@ async function visualChecks() {
     wave = 4;
     assert(!earlyEase() && spawnInterval() < ivEarly, '第 4 波起恢复正常出怪节奏');
     // 首次升级的节奏保证：第 1 波按出怪间隔推算，最早也要 6 秒、最晚不超过 30 秒
+    // V1.38：XP_BASE 26 → 38（第 1 级需 4 只普通怪，出怪基数 4.8 → 4.0 后约 16.6 秒）
     wave = 1; bossKills = 0; waveT = 0;
     const needKills = Math.ceil(XP_BASE / ENEMY_TYPES.grunt.xp);
     const lvSeconds = 1 + (needKills - 1) * spawnInterval();
-    assert(needKills <= 3 && lvSeconds >= 6 && lvSeconds <= 30,
+    assert(needKills <= 4 && lvSeconds >= 6 && lvSeconds <= 30,
       '第 1 波首次升级只需 ' + needKills + ' 只怪（按出怪间隔约 ' + lvSeconds.toFixed(1) + ' 秒，落在 6~30 秒区间）');
     // 实测：开局自动走位吃球（朝最近的球走）+ 自动开火，量出第一次升级真正发生在第几秒
     visualSetup(); meta.mode = 'standard'; meta.equipped.pet = 'none';
@@ -1734,6 +1735,163 @@ async function visualChecks() {
     // 同理：负 dt 不再让计时器倒着走（长任务后 rAF 时间戳可能早于 last）
     assert(frameDt(-500) === 0 && Math.abs(frameDt(1e9) - 0.05) < 1e-12 && Math.abs(frameDt(16) - 0.016) < 1e-9,
       '单帧 dt 被钳在 [0, 0.05] 秒（负帧间隔不会倒着走计时器）');
+    // ==================== V1.38：难度上调 + 两种新精英 + 机枪狂暴 ====================
+    // 经验 / 血量 / 出怪 / 精英频率
+    visualSetup(); reset(); state = 'playing';
+    assert(XP_BASE === 38 && Math.ceil(XP_BASE / ENEMY_TYPES.grunt.xp) === 4,
+      'V1.38 前期升级经验抬高：第 1 级 26 → 38（需要 4 只普通怪）');
+    wave = 1; bossKills = 0;
+    assert(Math.abs(spawnInterval() - 4.0 * 1.3) < 1e-9, 'V1.38 出怪基数 4.8 → 4.0（第 1 波减负下 5.2 秒一只）');
+    wave = 4;
+    assert(Math.abs(spawnInterval() - 4.0 / 2.05) < 1e-9, 'V1.38 非减负阶段出怪间隔按 4.0 / pace 收紧');
+    wave = 1; bossKills = 0;
+    assert(Math.abs(scaledEnemyHp('grunt') - 52 * 1.25) < 1e-9
+      && Math.abs(scaledEnemyHp('elite') - 165 * 1.25) < 1e-9,
+      'V1.38 全时段怪物血量 ×1.25（普通怪 52 → 65、精英 165 → 206.25）');
+    enemies = [];
+    spawnEnemy('boss', squad.x + 120, squad.y, { noDrop: true });
+    assert(Math.abs(enemies[enemies.length - 1].maxHp - 2600 * 1.25) < 1e-9, 'V1.38 首领血量同样 ×1.25（2600 → 3250）');
+    wave = 5; let gElite = waveGoalInfo();
+    assert(gElite.eliteWave === 10 && gElite.bossWave === 10, 'V1.38 精英频率提高为每 5 波（第 10 波首领与精英同场）');
+    reset(); state = 'playing'; enemies = []; wave = 5; eliteIntroDone = false;
+    spawnEliteGroup(2);
+    assert(enemies.length === 2 && enemies.every(e => e.type === 'elite')
+      && enemies.some(e => e.eliteKind === 'net' || e.eliteKind === 'buffer'),
+      '每群精英至少包含 1 只特殊精英（织网者 / 增益者）');
+    // 攻速卡削弱（只动攻速：射速 +25% → +12%、飞剑 / 镰刀 / 宠物 +20% → +10%、进化机枪 +80% → +40%）
+    visualSetup(); reset(); state = 'playing'; enemies = [];
+    weapons[0].rateMul = 1;
+    const rateCard = buildUpgradePool().find(c => c.id === `${weapons[0].type}-rate`);
+    assert(rateCard && rateCard.name.includes('+12%'), '武器射速卡文案：+25% → +12%');
+    rateCard.apply(); assert(Math.abs(weapons[0].rateMul - 1.12) < 1e-9, '武器射速卡实际倍率 1.12');
+    addSummon('sword'); addSummon('scythe');
+    const swCard = buildUpgradePool().find(c => c.id === 'sword-cd');
+    const scCard = buildUpgradePool().find(c => c.id === 'scythe-speed');
+    swCard.apply(); scCard.apply();
+    assert(Math.abs(getSummon('sword').rateMul - 1.1) < 1e-9 && Math.abs(getSummon('scythe').rateMul - 1.1) < 1e-9,
+      '飞剑攻速 / 镰刀转速卡：+20% → +10%');
+    // 机枪狂暴：不再永久扣移速 / 伤害，改为开火时 15% 概率 3s 狂暴（射速 ×1.5）
+    visualSetup(); reset(); state = 'playing'; enemies = []; weapons = []; addWeapon('laser');
+    const laserCard = buildUpgradePool().find(c => c.id === 'laser-special');
+    assert(!!laserCard && laserCard.desc.includes('15%') && !laserCard.desc.includes('移速 -15%'),
+      '机枪狂暴改为开火概率触发（去掉永久移速 / 伤害惩罚）');
+    laserCard.apply();
+    const lw = weapons[0];
+    assert(lw.berserk === true && stats.moveSpeed === 1 && lw.dmgMul === 1,
+      '机枪狂暴卡不再永久改移速与伤害');
+    spawnEnemy('grunt', squad.x + 120, squad.y, { affixes: [] });
+    const laserDummy = enemies[0]; laserDummy.hp = laserDummy.maxHp = 1e9; laserDummy.devStatic = true; laserDummy.devPeaceful = true;
+    let proc = false;
+    for (let i = 0; i < 3600 && !proc; i++) { squadHp = squadMaxHp; update(1 / 60); if (lw.berserkT > 0) proc = true; }
+    assert(proc && Math.abs(effectiveWeaponRate(lw) - 1.5) < 1e-9 && Math.abs(lw.cd - (WEAPON_DEFS.laser.reload / 1.5)) < 1e-6,
+      '机枪开火概率触发狂暴：射速倍率 1 → 1.5（冷却按 1.5 倍射速重算）');
+    // 织网者：0.55s 蓄力 → 投网 → 命中禁锢 1.5s；网结束后 3s 内免疫
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    spawnEnemy('elite', squad.x + 200, squad.y, { eliteKind: 'net', affixes: [] });
+    const netter = enemies[0];
+    netter.hp = netter.maxHp = 1e5; netter.netCd = 0;
+    assert(netter.eliteKind === 'net' && eliteColorOf(netter) === ELITE_NET.color, '织网者为绿色精英变体');
+    let sawWarn = false, sawNet = false, rooted = false;
+    for (let i = 0; i < 240 && !rooted; i++) {
+      squadHp = squadMaxHp;
+      update(1 / 60);
+      if (netter.warnT > 0) sawWarn = true;
+      if (enemyBullets.some(b => b.net)) sawNet = true;
+      if (squadRootedT > 0) rooted = true;
+    }
+    assert(sawWarn && sawNet && rooted && Math.abs(squadRootedT - ELITE_NET.root) < 0.05 && (squad.netT || 0) > 0,
+      '织网者 0.55s 蓄力后投网，命中禁锢 1.5s（并显示网）');
+    squadRootedT = 0; squad.netT = 0;
+    assert((squad.rootImmuneT || 0) > 0, '被网结束后进入免疫窗口');
+    applyNetRoot(soldiers[0]);
+    assert(squadRootedT === 0, '免疫窗口内再次命中不会续上禁锢');
+    squad.rootImmuneT = 0; applyNetRoot(soldiers[0]);
+    assert(Math.abs(squadRootedT - ELITE_NET.root) < 1e-9, '免疫窗口结束后可以再次被网住');
+    // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; obstacles = [];
+    spawnEnemy('elite', squad.x + 200, squad.y, { eliteKind: 'buffer', affixes: [] });
+    const buffer = enemies[0];
+    spawnEnemy('grunt', squad.x + 300, squad.y, { affixes: [] });
+    const nearGrunt = enemies[enemies.length - 1];
+    spawnEnemy('grunt', squad.x + 600, squad.y, { affixes: [] });
+    const farGrunt = enemies[enemies.length - 1];
+    spawnEnemy('boss', squad.x + 260, squad.y, { noDrop: true });
+    const buffBoss = enemies[enemies.length - 1];
+    nearGrunt.devStatic = farGrunt.devStatic = true;
+    assert(buffer.eliteKind === 'buffer' && eliteColorOf(buffer) === ELITE_BUFFER.color, '增益者为金色精英变体');
+    refreshEnemyAuras();
+    assert(Math.abs(nearGrunt.buffSpd - 1.3) < 1e-9 && Math.abs(nearGrunt.buffDmg - 1.3) < 1e-9
+      && farGrunt.buffSpd === 1 && Math.abs(buffBoss.buffDmg - 1.3) < 1e-9 && buffer.buffSpd === 1,
+      '增益光环：半径内普通怪 +30% 移速 / 伤害、Boss 同样生效、范围外与自身不受益');
+    assert(Math.abs(enemySpeed(nearGrunt) - nearGrunt.speed * 1.3) < 1e-9
+      && Math.abs(enemyDmg(nearGrunt) - nearGrunt.dmg * 1.3) < 1e-9,
+      '光环实际进入移动速度与接触伤害结算');
+    buffer.hp = buffer.maxHp * 0.09;
+    refreshEnemyAuras();
+    assert(Math.abs(nearGrunt.buffSpd - 1.6) < 1e-9 && Math.abs(buffBoss.buffDmg - 1.6) < 1e-9,
+      '增益者生命 <10%：光环翻倍为 +60%');
+    spawnEnemy('elite', squad.x + 220, squad.y, { eliteKind: 'buffer', affixes: [] });
+    refreshEnemyAuras();
+    assert(Math.abs(nearGrunt.buffSpd - 1.6) < 1e-9, '多个增益光环不叠加，取最高');
+    enemies = [buffer, nearGrunt, farGrunt, buffBoss];
+    let variantRenderThrew = false;
+    try { render(); render(); } catch (err) { variantRenderThrew = true; }
+    assert(!variantRenderThrew, '织网者 / 增益者与新光环渲染不抛错');
+
+    // ==================== V1.39：武器初始数值微调 + 怪物成长线性化 ====================
+    assert(WEAPON_DEFS.rifle.dmg === 16 && WEAPON_DEFS.rifle.speed === 610 && WEAPON_DEFS.rifle.reload === 1.0
+      && WEAPON_DEFS.shotgun.dmg === 7 && WEAPON_DEFS.shotgun.speed === 560 && WEAPON_DEFS.shotgun.reload === 1.5
+      && WEAPON_DEFS.laser.dmg === 7.5 && WEAPON_DEFS.laser.speed === 800 && WEAPON_DEFS.laser.reload === 0.4
+      && WEAPON_DEFS.sniper.dmg === 34 && WEAPON_DEFS.sniper.speed === 1090 && WEAPON_DEFS.sniper.reload === 2.2,
+      'V1.39 武器初始值：步枪下调、散弹回调 7/560、狙击伤害回调 34/间隔 2.2、机枪伤害再降至 7.5/弹速 800/间隔 0.4');
+    visualSetup(); reset(); state = 'playing';
+    wave = 1; bossKills = 0;
+    assert(Math.abs(enemyHpScale() - 1) < 1e-9 && Math.abs(enemyDmgScale() - 1) < 1e-9 && Math.abs(xpScale() - 1) < 1e-9,
+      'V1.39 第 1 波血量 / 伤害 / 经验倍率均为 1');
+    wave = 11; bossKills = 0;
+    const h0 = scaledEnemyHp('grunt'), d0 = enemyDmgScale(), x0 = xpScale();
+    assert(Math.abs(enemyHpScale() - 2.0) < 1e-9 && Math.abs(enemyDmgScale() - 1.4) < 1e-9 && Math.abs(xpScale() - 1.2) < 1e-9,
+      'V1.39 线性成长：第 11 波血量 ×2.0 / 伤害 ×1.4 / 经验 ×1.2（每波 +10% / +4% / +2%）');
+    bossKills = 2;
+    assert(scaledEnemyHp('grunt') === h0 && enemyDmgScale() === d0 && xpScale() === x0,
+      'V1.39 击杀首领不再让血量 / 伤害 / 经验发生阶跃（不再读取 bossKills）');
+    wave = 20; bossKills = 0;
+    assert(Math.abs(enemyHpScale() - 2.9) < 1e-9 && Math.abs(enemyDmgScale() - 1.76) < 1e-9 && Math.abs(xpScale() - 1.38) < 1e-9,
+      'V1.39 第 20 波：血量 ×2.9 / 伤害 ×1.76 / 经验 ×1.38');
+    wave = 50; bossKills = 0;
+    assert(Math.abs(enemyHpScale() - 5.9) < 1e-9 && Math.abs(enemyDmgScale() - 2.96) < 1e-9 && Math.abs(xpScale() - 1.98) < 1e-9,
+      'V1.39 第 50 波：血量 ×5.9 / 伤害 ×2.96 / 经验 ×1.98（后期不再二次爆炸）');
+    assert(Math.abs(enemySpeedScale() - 1.49) < 1e-9, 'V1.39 移速也改为线性：第 50 波 ×1.49（封顶 ×1.6）');
+    // 实测接触伤害 / 首领血量与线性公式一致
+    wave = 11; bossKills = 0; enemies = [];
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    const g11 = enemies[enemies.length - 1];
+    assert(Math.abs(g11.dmg - 11 * 1.4 * 1.0) < 1e-9,
+      'V1.39 第 11 波普通怪接触伤害 = 基础 11 × 1.4 = 15.4（前期减负已过）');
+    spawnEnemy('boss', squad.x + 80, squad.y, { noDrop: true });
+    const b11 = enemies[enemies.length - 1];
+    assert(Math.abs(b11.dmg - 30 * 1.4) < 1e-9, 'V1.39 首领接触伤害也走同一条线性伤害曲线');
+
+    // ==================== V1.40：退出 / 切后台自动保存对局 ====================
+    visualSetup(); reset(); state = 'playing'; meta.run = null; lastRunAutosaveAt = -1e9;
+    window.dispatchEvent(new Event('pagehide'));
+    assert(!!meta.run && meta.run.wave === wave && Array.isArray(meta.run.enemies) && meta.run.soldiers.length > 0,
+      'V1.40 pagehide（关闭 / 刷新 / 离开页面）自动把当前对局写进 meta.run');
+    meta.run = null; state = 'upgrade'; lastRunAutosaveAt = -1e9;
+    autosaveRun(true);
+    assert(!meta.run, '升级选卡等冻结状态不保存半截快照');
+    meta.run = null; state = 'playing'; lastRunAutosaveAt = performance.now();
+    assert(autosaveRun(false) === false && !meta.run, '周期性自动保存 20 秒内被节流');
+    lastRunAutosaveAt = performance.now() - RUN_AUTOSAVE_MS - 1;
+    assert(autosaveRun(false) === true && !!meta.run && meta.run.soldiers.length > 0,
+      '对局进行中每 20 秒自动保存一次（离开后可从 meta.run 继续）');
+    const savedWave = meta.run.wave;
+    wave = 999;
+    assert(restoreRun(meta.run) && wave === savedWave, '自动保存的 meta.run 能读回同一波进度');
+    meta.run = null; state = 'playing';
+
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
     //   平时靠 loop() 里的 devTickHud（非对局态自动收起）兜底，但**同一页面里连着跑两遍**时，

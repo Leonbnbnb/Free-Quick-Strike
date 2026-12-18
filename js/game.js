@@ -1147,6 +1147,9 @@ const ENEMY_TYPES = {
 // 这里把它们的曲线折半（倍率 = 1 + (全场倍率 - 1) × 系数），保留前期的基数优势。
 const HEAVY_HP_CURVE = { elite: 0.5, treant: 0.5 };
 
+// V1.38：全时段怪物血量整体上调（含小怪 / 精英 / 首领 / 树怪，乘在基础血量与成长曲线之后）
+const ENEMY_HP_MUL = 1.25;
+
 // ---- 自爆怪（V1.31 重做）----
 // 三条行为：① 靠近玩家到「引信距离」立刻点燃引信（短暂蓄爆后炸）；② 被击杀改为**延迟引信**爆炸
 //          （留出拉开距离的窗口）；③ 爆炸**敌我不分**，对范围内的小兵与其它怪物都造成伤害。
@@ -1163,7 +1166,7 @@ const BOMBER_FUSE = {
 const ELITE_AFFIX_TWO_WAVE = 25;      // 从这一波起，精英带 2 个词缀
 const ELITE_SPLIT_HP = 0.35;          // 分裂出的子精英血量倍率
 const ELITE_BOOM_R = 95;              // 殉爆半径
-const ELITE_BOOM_DMG = 22;            // 殉爆伤害（基础值，实伤再乘 difficulty）
+const ELITE_BOOM_DMG = 22;            // 殉爆伤害（基础值，实伤再乘 enemyDmgScale()）
 const ELITE_WARD_R = 200;             // 守卫光环半径
 const ELITE_WARD_AMOUNT = 15;         // 守卫每次给出的护盾
 const ELITE_WARD_INTERVAL = 3;        // 守卫施放间隔（秒）
@@ -1176,6 +1179,26 @@ const AFFIX_DEFS = {
   volatile: { name: '殉爆', color: '#ff9d3b', desc: '死亡时原地爆炸', apply(e) { e.affixVolatile = true; } },
   ward:     { name: '守卫', color: '#5fb0d0', desc: '周期给附近小怪套护盾', apply(e) { e.affixWard = true; e.wardCd = ELITE_WARD_INTERVAL; } },
 };
+
+// ---- 精英变体（V1.38）----
+// 普通精英仍是紫色；另两种用 eliteKind 区分（不另开 ENEMY_TYPES，复用精英的全部词缀与判定）：
+//   net    织网者（绿色）：中距离 0.55s 蓄力后投网，命中禁锢 1.5s；禁锢结束后同一玩家 3s 内免疫再次被网
+//   buffer 增益者（金色）：半径 220 光环内其他敌人（含精英与首领）移速 / 伤害 +30%；
+//                          自身血量 < 10% 时增益翻倍为 +60%；多个光环不叠加，取最高
+const ELITE_NET = {
+  color: '#3ecf6e', name: '织网者',
+  range: 300, keep: 170, cd: 5, speed: 280, root: 1.5, immune: 3, bulletR: 9,
+};
+const ELITE_BUFFER = {
+  color: '#e8b33a', name: '增益者',
+  radius: 220, speed: 0.30, dmg: 0.30, lowHp: 0.10,
+};
+function eliteColorOf(e) {
+  if (e.type !== 'elite') return (ENEMY_TYPES[e.type] || {}).color || '#b05fe0';
+  if (e.eliteKind === 'net') return ELITE_NET.color;
+  if (e.eliteKind === 'buffer') return ELITE_BUFFER.color;
+  return ENEMY_TYPES.elite.color;
+}
 
 // 随机抽取 n 个不重复词缀（n 由当前波次决定）
 function rollAffixes() {
@@ -1225,7 +1248,7 @@ const BOSS_ORDER = ['charge', 'barrage', 'summoner', 'splitter'];
 const BOSS_DROP = {
   wind: 2.6,       // 预警读秒时长（秒）
   r: 190,          // 落地范围伤害半径
-  dmg: 45,         // 落地基础伤害（再乘 difficulty）
+  dmg: 45,         // 落地基础伤害（固定值；只在本局第一只 Boss 时触发一次）
   from: 560,       // 从多高的「天上」砸下来（表现用）
 };
 let bossDrop = null;         // { x, y, t, maxT, pending } —— pending 是已构造好、等落地才入场的首领
@@ -1266,11 +1289,15 @@ const ENEMY_WARN_SHOT = 0.55;
 // V1.31：武器也进入装备体系 —— `cost` / `desc` 供装备页展示，`affixCount` = 词条条数上限，
 //        武器词条走**专属池** WEAPON_AFFIXES，伤害落在该武器自己的独立乘区 w.dmgMul。
 const WEAPON_DEFS = {
-  rifle:  { name: '步枪', cost: 0, desc: '单发直射', affixCount: 3, dmg: 17, reload: 0.9, speed: 640, range: 380, color: '#ffe066', baseCount: 1 },
-  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸', affixCount: 3, dmg: 7,  reload: 1.4, speed: 560, range: 300, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）
-  laser:  { name: '机枪', cost: 900, desc: '高速连射', affixCount: 3, dmg: 9,  reload: 0.35, speed: 900, range: 420, color: '#ff4d8d', baseCount: 1 },
-  sniper: { name: '狙击枪', cost: 1200, desc: '高额单发伤害 · 自带穿透 · 射速很慢', affixCount: 3, dmg: 34, reload: 2.0, speed: 1150, range: 520, color: '#c8b3ff', baseCount: 1, pierce: 1, tracer: true },
+  // V1.39：步枪弹伤/弹速下调约 5%；散弹回调 7×6 / 560；狙击枪伤害回调 34；机枪伤害再次下调至 7.5；弹速与射速仍为下调后的值
+  rifle:  { name: '步枪', cost: 0, desc: '单发直射', affixCount: 3, dmg: 16, reload: 1.0, speed: 610, range: 380, color: '#ffe066', baseCount: 1 },
+  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸', affixCount: 3, dmg: 7, reload: 1.5, speed: 560, range: 300, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）
+  laser:  { name: '机枪', cost: 900, desc: '高速连射', affixCount: 3, dmg: 7.5, reload: 0.4, speed: 800, range: 420, color: '#ff4d8d', baseCount: 1 },
+  sniper: { name: '狙击枪', cost: 1200, desc: '高额单发伤害 · 自带穿透 · 射速很慢', affixCount: 3, dmg: 34, reload: 2.2, speed: 1090, range: 520, color: '#c8b3ff', baseCount: 1, pierce: 1, tracer: true },
 };
+
+// 机枪「狂暴」（V1.38）：开火时 15% 概率进入 3s 狂暴，期间射速 +50%；狂暴期间不重复触发 / 不刷新
+const LASER_BERZERK = { chance: 0.15, time: 3, rate: 1.5 };
 
 // 元素类（局内获得，走「元素伤害」乘区，不吃召唤物加成）
 const ELEMENT_DEFS = {
@@ -1818,10 +1845,10 @@ const EVOLUTIONS = [
     apply() { getWeapon('shotgun').closeGuard = true; },
   },
   {
-    id: 'evo-laser', name: '进化 · 死亡射线', desc: '机枪：攻速 +80%、穿透 +2',
+    id: 'evo-laser', name: '进化 · 死亡射线', desc: '机枪：攻速 +40%、穿透 +2',
     route: 'laser', need: 3,
     req: () => !!getWeapon('laser') && appliedIds.has('laser-special'),
-    apply() { const w = getWeapon('laser'); if (w) { w.rateMul = (w.rateMul || 1) * 1.8; w.pierce = (w.pierce || 0) + 2; } },
+    apply() { const w = getWeapon('laser'); if (w) { w.rateMul = (w.rateMul || 1) * 1.4; w.pierce = (w.pierce || 0) + 2; } },
   },
   {
     id: 'evo-sniper', name: '进化 · 湮灭狙击', desc: '狙击枪：穿透 +3、伤害 +70%、弹速 +30%',
@@ -2169,15 +2196,15 @@ let wave = 1;
 let kills = 0;
 let level = 1;
 let xp = 0;
-// 升级所需经验（V1.35 重调曲线）：基础值 22 → 26、成长系数 1.32 / +6 → 1.23 / +6。
-//   目的：**前期略微抬高**（1 级 22 → 26），**后期明显放缓**（10 级 465 → 293），避免后期卡等级。
-// 递增序列：26 / 37 / 51 / 68 / 89 / 115 / 147 / 186 / 234 / 293 …（V1.11 旧序列 22 / 35 / 52 / 74 / 103 / 141 / 192 / 259 / 348 / 465）
-const XP_BASE = 26;
+// 升级所需经验（V1.38 再调前期）：基础值 26 → 38、成长系数 1.23 → 1.20（+6 不变）。
+//   目的：**前期再多要一轮小怪**（第 1 级 26 → 38，需 4 只普通怪；V1.35 时 26 也是 3 只），
+//   后期与 V1.35 基本持平（10 级 293 → 316）。
+// 递增序列：38 / 51 / 67 / 86 / 109 / 137 / 170 / 210 / 258 / 316 …（V1.35 旧序列 26 / 37 / 51 / 68 / 89 / 115 / 147 / 186 / 234 / 293）
+const XP_BASE = 38;
 let xpToNext = XP_BASE;
 let choiceCount = 3;
 let gameTime = 0;
-let difficulty = 1;
-let bossKills = 0;   // 已击败 Boss 数（决定世界成长：新怪物 / 出怪量 / 经验加成）
+let bossKills = 0;   // 已击败 Boss 数（决定首领血量倍率 / 出怪节奏 / 怪物解锁）
 let dividers = [];   // 世界内的随机分块虚线
 
 let spawnTimer = 1;
@@ -2805,8 +2832,8 @@ function setSaveFailHint() {
 }
 
 // 同步存档到后端；失败按 0.8s / 1.6s 退避重试两次，仍失败就提示（本机镜像已存好）
-function pushMeta(username, nextMeta, attempt) {
-  patchMeta(username, nextMeta)
+function pushMeta(username, nextMeta, attempt, opts) {
+  patchMeta(username, nextMeta, attempt === 0 ? opts : null)
     .then(() => setSyncHint(false))
     .catch(err => {
       if (err && err.status === 401) { sessionExpired(); return; }
@@ -2835,20 +2862,20 @@ function registerAccount(user) {
 
 // HTTP 通道：只提交存档（需令牌），不带密码。
 // V1.34：连同 `avatar` 一起提交 —— 它是存档里 meta.avatar 的**公开副本**，只放渲染头像要用的字段。
-function patchMeta(username, nextMeta) {
+// opts.keepalive：离开页面时传 true，让 fetch 有机会在页面卸载后继续发出（浏览器限制 64KB，超过就不设）。
+function patchMeta(username, nextMeta, opts) {
   const headers = { 'Content-Type': 'application/json' };
   const t = token();
   if (t) headers.Authorization = `Bearer ${t}`;
-  return fetch('/api/users', {
-    method: 'PATCH',
-    headers,
-    body: JSON.stringify({ username, meta: nextMeta, avatar: (nextMeta && nextMeta.avatar) || null }),
-  }).then(r => (r.ok ? true : apiFail(r).then(e => Promise.reject(e))));
+  const body = JSON.stringify({ username, meta: nextMeta, avatar: (nextMeta && nextMeta.avatar) || null });
+  const init = { method: 'PATCH', headers, body };
+  if (opts && opts.keepalive && body.length < 60000) init.keepalive = true;
+  return fetch('/api/users', init).then(r => (r.ok ? true : apiFail(r).then(e => Promise.reject(e))));
 }
 
 // 存档：先写本机镜像（原子写 + 回读校验），成功后再同步到后端。
 // V1.32：写之前把「上一份好档」留成备份；写失败保留旧档并提示，绝不产生半写状态的存档。
-function saveMeta() {
+function saveMeta(opts) {
   if (!currentUser) return false;
   meta.schemaVersion = META_SCHEMA;    // 每次保存都盖当前结构版本号（配合 migrateMeta 的逐步迁移）
   meta.savedAt = Date.now();
@@ -2861,7 +2888,7 @@ function saveMeta() {
   if (prev) { try { localStorage.setItem(metaBackupKey(), prev); } catch (e) {} }
   const u = users.find(x => x.username === currentUser);
   if (u) u.meta = meta;
-  if (usesHttpStore()) pushMeta(currentUser, meta, 0);
+  if (usesHttpStore()) pushMeta(currentUser, meta, 0, opts);
   else saveUsers();
   return true;
 }
@@ -3062,7 +3089,7 @@ function moveSpeed() {
 function pickupRange() { return CFG.pickupBase * stats.pickupRange; }
 
 // ==================== 武器 / 召唤物工具 ====================
-function makeWeapon(type) { return { type, dmgMul: 1, extraCount: 0, rateMul: 1, speedMul: 1, spreadMul: 1, cd: 0, pierce: WEAPON_DEFS[type].pierce || 0 }; }
+function makeWeapon(type) { return { type, dmgMul: 1, extraCount: 0, rateMul: 1, speedMul: 1, spreadMul: 1, cd: 0, pierce: WEAPON_DEFS[type].pierce || 0, berserk: false, berserkT: 0 }; }
 function addWeapon(type) { weapons.push(makeWeapon(type)); }
 function getWeapon(type) { return weapons.find(w => w.type === type); }
 function weaponMul(type, mul) { const w = getWeapon(type); if (w) w.dmgMul *= mul; }
@@ -3227,7 +3254,7 @@ function buildUpgradePool() {
   const poolWtypes = devForcePool ? Object.keys(WEAPON_DEFS) : weapons.map(w => w.type);
   poolWtypes.forEach(wtype => {
     const def = WEAPON_DEFS[wtype];
-    pool.push({ id: `${wtype}-rate`, name: `${def.name}：射速 +25%`, desc: '攻击速度提升', weight: W_NORM, route: wtype, apply() { weaponRate(wtype, 1.25); } });
+    pool.push({ id: `${wtype}-rate`, name: `${def.name}：射速 +12%`, desc: '攻击速度提升', weight: W_NORM, route: wtype, apply() { weaponRate(wtype, 1.12); } });
     // 弹丸 +1 组：多射出一组原弹丸（数量 = def.baseCount，如散弹 6 发），代价是子弹伤害 ×0.9（独立乘区，不与其它子弹加成互抵）
     if (canPick(`${wtype}-pellet`, 4)) {
       pool.push({ id: `${wtype}-pellet`, name: `${def.name}：弹丸 +${def.baseCount}`, desc: `每次攻击多射出一组弹丸（${def.baseCount} 发），子弹伤害 ×0.9（独立乘算，最多 4 次）`, weight: W_NORM, route: wtype, apply() { markPick(`${wtype}-pellet`); getWeapon(wtype).extraCount += def.baseCount; weaponMul(wtype, 0.9); } });
@@ -3258,9 +3285,9 @@ function buildUpgradePool() {
     }
   }
   if (devW('laser')) {
-    // 狂暴：高风险高攻速，全局只出现一次
+    // 狂暴（V1.38）：改为开火时概率进入短时狂暴，不再永久牺牲移速与伤害
     if (!appliedIds.has('laser-special')) {
-      pool.push({ id: 'laser-special', name: '机枪：狂暴', desc: '射速 +50%、移速 -15%、伤害 -30%（仅一次）', weight: 0.3, route: 'laser', apply() { weaponRate('laser', 1.5); stats.moveSpeed *= 0.85; weaponMul('laser', 0.7); } });
+      pool.push({ id: 'laser-special', name: '机枪：狂暴', desc: '开火时 15% 概率进入狂暴 3 秒：射速 +50%（狂暴期间不可再次触发，仅一次）', weight: 0.3, route: 'laser', apply() { const w = getWeapon('laser'); if (w) w.berserk = true; } });
     }
   }
   if (devW('sniper')) {
@@ -3351,7 +3378,7 @@ function buildUpgradePool() {
     if (canPick('scythe-more', 4)) {
       pool.push({ id: 'scythe-more', name: '镰刀数量 +1', desc: '多一把环绕的镰刀（额外刀刃只扩大覆盖面，不降低伤害，最多 4 次）', weight: W_NORM, route: 'scythe', apply() { markPick('scythe-more'); getSummon('scythe').extraCount += 1; } });
     }
-    pool.push({ id: 'scythe-speed', name: '镰刀飞行速度 +20%', desc: '镰刀转得更快', weight: W_NORM, route: 'scythe', apply() { summonRate('scythe', 1.2); } });
+    pool.push({ id: 'scythe-speed', name: '镰刀飞行速度 +10%', desc: '镰刀转得更快', weight: W_NORM, route: 'scythe', apply() { summonRate('scythe', 1.1); } });
     pool.push({ id: 'scythe-dmg', name: '镰刀伤害 +30%', desc: '镰刀伤害提升（同类相加）', weight: W_NORM, route: 'scythe', apply() { summonMul('scythe', 1.3); } });
     pool.push({ id: 'scythe-size', name: '镰刀变大', desc: '刀刃体积与判定 +30%（环半径不变，更容易扫到贴身敌人）', weight: W_NORM, route: 'scythe', apply() { getSummon('scythe').sizeMul = (getSummon('scythe').sizeMul || 1) * 1.3; } });
     if (poolGate((sc.lifesteal || 0) < 0.20)) {
@@ -3414,7 +3441,7 @@ function buildUpgradePool() {
   if (poolGate(hasSummon('sword'))) {
     const sw = getSummon('sword') || {};
     pool.push({ id: 'sword-dmg', name: '飞剑伤害 +30%', desc: '飞剑伤害提升（同类相加）', weight: W_NORM, route: 'sword', apply() { summonMul('sword', 1.3); } });
-    pool.push({ id: 'sword-cd', name: '飞剑攻速 +20%', desc: '穿梭斩击更频繁', weight: W_NORM, route: 'sword', apply() { summonRate('sword', 1.2); } });
+    pool.push({ id: 'sword-cd', name: '飞剑攻速 +10%', desc: '穿梭斩击更频繁', weight: W_NORM, route: 'sword', apply() { summonRate('sword', 1.1); } });
     if (canPick('sword-more', 4)) {
       pool.push({ id: 'sword-more', name: '飞剑 +1', desc: '多一柄飞剑同时穿梭，飞剑伤害 ×0.9（独立乘算，最多 4 次）', weight: W_NORM, route: 'sword', apply() { markPick('sword-more'); getSummon('sword').extraCount += 1; summonMore('sword', 0.9); } });
     }
@@ -3472,7 +3499,7 @@ function buildUpgradePool() {
   if (pet) {
     const pd = PET_DEFS[pet.type];
     pool.push({ id: 'pet-dmg', name: `${pd.name}伤害 +30%`, desc: `${pd.name}伤害提升（同类相加）`, weight: W_NORM, apply() { pet.dmgAdd = (pet.dmgAdd || 0) + 0.3; pet.dmgMul = (pet.baseMul || 1) * (1 + pet.dmgAdd); } });
-    pool.push({ id: 'pet-speed', name: `${pd.name}攻速 +20%`, desc: `${pd.name}攻击更快`, weight: W_NORM, apply() { pet.rateMul *= 1.2; } });
+    pool.push({ id: 'pet-speed', name: `${pd.name}攻速 +10%`, desc: `${pd.name}攻击更快`, weight: W_NORM, apply() { pet.rateMul *= 1.1; } });
     // 技能三选一（V1.29）：携带宠物的 3 个技能各出一张**互斥**卡，选一张才能释放（且只能选一个）
     const skills = PET_SKILLS[pet.type] || [];
     if (!pet.skillPick) {
@@ -3803,7 +3830,7 @@ function snapshotRun() {
     routePicks,
     squadRootedT, enemySlowT, squadHp, squadMaxHp,
     wave, kills, runCoins, level, xp, xpToNext, choiceCount, gameTime,
-    difficulty, bossKills, spawnTimer, waveT,
+    bossKills, spawnTimer, waveT,
     dividers, decorations,
     // 本局随机种子 + 三条流已取用的次数（V1.32）：读出这份存档就能复现同一张地图与同一套战斗判定
     seed: runSeed,
@@ -3812,14 +3839,40 @@ function snapshotRun() {
   };
 }
 
-function saveRun() {
+function saveRun(opts) {
   try {
     meta.run = JSON.parse(JSON.stringify(snapshotRun()));
   } catch (e) {
-    meta.run = null;
+    // 序列化失败时保留上一份好快照，不要用 null 把它抹掉
+    console.warn('[save] 对局快照序列化失败：' + ((e && e.message) || e));
+    saveMeta(opts);
+    return;
   }
-  saveMeta();
+  saveMeta(opts);
 }
+
+// 自动保存（V1.40）：只在单人对局进行中 / 暂停时写 meta.run。
+//   · 每 20 秒存一次（防浏览器崩溃 / 手机后台杀进程丢进度）；
+//   · 页面隐藏 / 关闭时立即存一份（visibilitychange hidden + pagehide）。
+//   · 升级 / 首领奖励等冻结面板不存 —— 避免把「已升级但还没选卡」的半截状态存进去。
+const RUN_AUTOSAVE_MS = 20000;
+let lastRunAutosaveAt = 0;
+function canAutosaveRun() {
+  return !!currentUser && !netRole && soldiers.length > 0 && (state === 'playing' || state === 'paused');
+}
+function autosaveRun(force) {
+  if (!canAutosaveRun()) return false;
+  const now = performance.now();
+  const gap = force ? 800 : RUN_AUTOSAVE_MS;   // 同一轮关闭流程里的 hidden + pagehide 只写一次
+  if (now - lastRunAutosaveAt < gap) return false;
+  lastRunAutosaveAt = now;
+  saveRun(force ? { keepalive: true } : undefined);
+  return true;
+}
+window.addEventListener('pagehide', () => autosaveRun(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') autosaveRun(true);
+});
 
 function restoreRun(s) {
   if (!s || !s.squad || !Array.isArray(s.obstacles)) return false;
@@ -3896,6 +3949,11 @@ function restoreRun(s) {
     if (appliedIds.delete('buff-ele-mastery')) appliedIds.add('buff-ele-affinity');  // 元素专精 → 元素亲和
     if (appliedIds.delete('buff-reload100')) appliedIds.add('buff-rage');            // 射速 +100% → 狂暴
     routePicks = s.routePicks || {};
+    // V1.38：旧快照没有狂暴计时 / 标记，读档时按已获得卡补齐（否则旧档的机枪狂暴失效）
+    weapons.forEach(w => {
+      if (w.berserkT === undefined) w.berserkT = 0;
+      if (w.type === 'laser' && appliedIds.has('laser-special')) w.berserk = true;
+    });
     squadRootedT = s.squadRootedT || 0;
     enemySlowT = s.enemySlowT || 0;
     squadHp = s.squadHp || 0;
@@ -3904,6 +3962,8 @@ function restoreRun(s) {
     if (!(squadHp > 0)) squadHp = squadMaxHp;
     if (!squad.invulnT) squad.invulnT = 0;
     if (!squad.invulnCdT) squad.invulnCdT = 0;
+    if (!squad.netT) squad.netT = 0;                 // V1.38：旧快照补默认值
+    if (!squad.rootImmuneT) squad.rootImmuneT = 0;
     wave = s.wave || 1;
     kills = s.kills || 0;
     runCoins = s.runCoins || 0;
@@ -3912,7 +3972,6 @@ function restoreRun(s) {
     xpToNext = s.xpToNext || XP_BASE;
     choiceCount = s.choiceCount || 3;
     gameTime = s.gameTime || 0;
-    difficulty = s.difficulty || 1;
     bossKills = s.bossKills || 0;
     spawnTimer = s.spawnTimer || 1;
     waveT = s.waveT || 0;
@@ -4305,7 +4364,7 @@ function sanitizeLoadout(raw) {
 function reset(seed) {
   seedRun(seed);      // 新对局：重掷本局种子（随机流从零开始，种子随存档写进 meta.run.seed）；传 seed 可复现同一局
   runMode = modeSelectable(meta.mode) ? meta.mode : 'standard';   // V1.32：本局模式（未解锁的无尽模式一律退回标准）
-  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2 };
+  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0 };
   soldiers = [];
   squadHp = 0;
   squadMaxHp = 0;
@@ -4341,7 +4400,6 @@ function reset(seed) {
   xpToNext = XP_BASE;
   choiceCount = 3;
   gameTime = 0;
-  difficulty = 1;
   bossKills = 0;
   spawnTimer = 1;
   waveT = 0;
@@ -4390,6 +4448,7 @@ function reset(seed) {
   appliedIds = new Set();
   routePicks = {};
   rerollLeft = 3 + (gearRerollBonus || 0);   // 基础 3 次 + 装备「灵巧」词条
+  lastRunAutosaveAt = performance.now();     // 新局先等满一个自动保存周期
   updateCamera();
 
   // 开局这一通全局写入之后，把 P1 的槽位同步一次（P1 的存储就是这些全局变量的镜像）
@@ -4512,6 +4571,8 @@ function joyVec() {
 
 function updateSquad(dt) {
   if (squadRootedT > 0) squadRootedT = Math.max(0, squadRootedT - dt);
+  if ((squad.netT || 0) > 0) squad.netT = Math.max(0, squad.netT - dt);
+  if ((squad.rootImmuneT || 0) > 0) squad.rootImmuneT = Math.max(0, squad.rootImmuneT - dt);
 
   // 输入（V1.37）：槽位 0 是本机，读键盘 / 摇杆；其余槽位（联机时 = 客机）读 remoteInput，
   // 那份意图由联机通道下行（见 netOn 的 'in'）。
@@ -4523,7 +4584,7 @@ function updateSquad(dt) {
     mx = remoteInput.x; my = remoteInput.y;
   }
 
-  if (squadRootedT > 0) { mx = 0; my = 0; }   // 被藤蔓缠住时无法移动
+  if (squadRootedT > 0) { mx = 0; my = 0; }   // 被藤蔓 / 网缠住时无法移动
 
   if (mx || my) {
     const l = Math.hypot(mx, my);
@@ -4683,12 +4744,14 @@ function renderSkillButtons() {
 // 武器系统：攻击间隔作为 CD
 // 射速加成封顶 +100%（`WEAPON_RATE_CAP`）：超过上限的射速卡不再加速，但减益仍照常生效
 function weaponRateMul(w) { return Math.min(WEAPON_RATE_CAP, w.rateMul || 1); }
+// V1.38 机枪狂暴：狂暴状态在常规射速之上再给一档独立乘区（不占射速卡上限）
+function effectiveWeaponRate(w) { return weaponRateMul(w) * (w.berserkT > 0 ? LASER_BERZERK.rate : 1); }
 
 function updateWeapons(dt) {
   weapons.forEach(w => {
     const def = WEAPON_DEFS[w.type];
+    if (w.berserkT > 0) w.berserkT = Math.max(0, w.berserkT - dt);
     w.cd -= dt;
-    const reload = def.reload / weaponRateMul(w);
     if (w.cd <= 0) {
       // 自动攻击取目标统一走 pickTarget()：这样「最近 / 最强 / 首领优先 / 精英优先」对武器也生效
       const target = pickTarget(squad.x, squad.y, def.range * (w.rangeMul || 1));
@@ -4697,7 +4760,13 @@ function updateWeapons(dt) {
         // 于是「增援」提高的是总弹量，而不是闪电的判定次数
         const volleyTag = { spent: false };
         soldiers.forEach(s => fireWeapon(w, s.x, s.y, target, volleyTag));
-        w.cd = reload;
+        // V1.38 机枪狂暴：开火时概率进入狂暴 3s（狂暴期间不重复触发、不刷新）
+        if (w.berserk && w.berserkT <= 0 && rngCombat() < LASER_BERZERK.chance) {
+          w.berserkT = LASER_BERZERK.time;
+          spawnFloatText(squad.x, squad.y - 40, '狂暴！', '#ff7a52');
+          spawnParticles(squad.x, squad.y, '#ff7b52', 12);
+        }
+        w.cd = def.reload / effectiveWeaponRate(w);
       }
     }
   });
@@ -6422,7 +6491,6 @@ function killEnemy(e, byId) {
   statusDeathBurst(e);                           // 爆裂 / 凛冬：状态死亡爆炸
   if (e.type === 'boss') {
     bossKills++;
-    difficulty = Math.min(3, difficulty + 0.25);
     rerollLeft++;
     bossArena = null;                              // 首领阵亡：解除场地封锁
     // 世界变化：地图上长出树木与藤蔓，并提升经验与出怪
@@ -6479,7 +6547,7 @@ function bomberBlast(x, y, r, dmg, peaceful) {
 // 被击杀：不再立即爆炸，改为挂一个**延迟引信**（炸之前还会原地闪烁预警）
 function bomberFuseOnDeath(e) {
   const def = ENEMY_TYPES.bomber;
-  bombs.push({ x: e.x, y: e.y, t: BOMBER_FUSE.death, maxT: BOMBER_FUSE.death, r: def.boomR, dmg: def.boomDmg * difficulty, peaceful: e.devPeaceful });
+  bombs.push({ x: e.x, y: e.y, t: BOMBER_FUSE.death, maxT: BOMBER_FUSE.death, r: def.boomR, dmg: def.boomDmg * enemyDmgScale(), peaceful: e.devPeaceful });
 }
 // 引信推进：到点引爆。先把待处理表摘出来，避免爆炸炸死其它自爆怪时污染正在遍历的数组
 function updateBombs(dt) {
@@ -6508,13 +6576,17 @@ function drawBombs() {
   }
 }
 
+// 增益精英（V1.38）的光环倍率：移速 / 伤害分别走 buffSpd / buffDmg（各取最高光环，不叠加）
+function enemySpeed(e) { return e.speed * (e.buffSpd || 1); }
+function enemyDmg(e, base) { return (base === undefined ? e.dmg : base) * (e.buffDmg || 1); }
+
 function moveEnemy(e, target, dt) {
   if (e.devStatic) return;                                           // 调试：站桩敌人不移动
   if (e.freezeT > 0) return;                                        // 冰冻：完全无法移动
   const dx = target.x - e.x, dy = target.y - e.y;
   const len = Math.hypot(dx, dy) || 1;
   const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1);
-  const sp = e.speed * slow;
+  const sp = enemySpeed(e) * slow;
   e.x += (dx / len) * sp * dt;
   e.y += (dy / len) * sp * dt;
 }
@@ -6529,43 +6601,75 @@ function fireEnemyBullet(e, target) {
     vy: (dy / len) * def.bulletSpeed,
     speed: def.bulletSpeed,
     homing: !!def.homing,
-    dmg: def.dmg,
+    dmg: def.dmg * (e.buffDmg || 1),
     r: 5,
+  });
+}
+
+// 织网者：向目标投出慢速网弹（命中后由 updateEnemyBullets 转成禁锢，不造成伤害）
+function fireNetShot(e, target) {
+  const dx = target.x - e.x, dy = target.y - e.y;
+  const len = Math.hypot(dx, dy) || 1;
+  enemyBullets.push({
+    x: e.x, y: e.y,
+    vx: (dx / len) * ELITE_NET.speed,
+    vy: (dy / len) * ELITE_NET.speed,
+    speed: ELITE_NET.speed, dmg: 0, r: ELITE_NET.bulletR,
+    net: true, color: ELITE_NET.color,
+  });
+}
+
+// 网弹命中：给受击小兵所属玩家上禁锢（1.5s），结束后 3s 内免疫再次被网，避免多只织网者无限连控
+function applyNetRoot(s) {
+  const owner = playerOf(s);
+  if (!owner) return;
+  withCtx(owner, () => {
+    if ((squad.rootImmuneT || 0) > 0 || squad.invulnT > 0) return;
+    squadRootedT = Math.max(squadRootedT, ELITE_NET.root);
+    squad.netT = Math.max(squad.netT || 0, ELITE_NET.root);
+    squad.rootImmuneT = ELITE_NET.root + ELITE_NET.immune;
+    spawnFloatText(s.x, s.y - 34, '被网住！', '#8ff09c');
+    spawnParticles(s.x, s.y, ELITE_NET.color, 12);
+    shake = Math.min(8, shake + 2);
   });
 }
 
 function fireBossBurst(e) {
   const n = 8;
+  const dmg = 10 * (e.buffDmg || 1);
   for (let i = 0; i < n; i++) {
     const a = (Math.PI * 2 / n) * i;
-    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, dmg: 10, r: 5 });
+    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, dmg, r: 5 });
   }
 }
 
 // 环形弹幕（可指定发数 / 速度 / 起始角度）
 function fireBossRing(e, count, speed, dmg, offset) {
+  const d = dmg * (e.buffDmg || 1);
   for (let i = 0; i < count; i++) {
     const a = (Math.PI * 2 / count) * i + (offset || 0);
-    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg, r: 5 });
+    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg: d, r: 5 });
   }
 }
 
 // 瞄准扇射：朝小兵方向铺开一排子弹
 function fireBossFan(e, target, count, spread, speed, dmg) {
   const base = target ? Math.atan2(target.y - e.y, target.x - e.x) : rngCombat() * Math.PI * 2;
+  const d = dmg * (e.buffDmg || 1);
   for (let i = 0; i < count; i++) {
     const a = base + (i - (count - 1) / 2) * spread;
-    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg, r: 5 });
+    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg: d, r: 5 });
   }
 }
 
 // 弹幕墙：整圈铺满并随机留一个缺口，必须从缺口穿过去
 function fireBarrageWall(e) {
   const n = 16, gap = Math.floor(rngCombat() * n);
+  const dmg = 11 * (e.buffDmg || 1);
   for (let i = 0; i < n; i++) {
     if (i === gap || i === (gap + 1) % n) continue;
     const a = (Math.PI * 2 / n) * i;
-    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, dmg: 11, r: 5 });
+    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, dmg, r: 5 });
   }
   spawnParticles(e.x, e.y, '#c08bff', 16);
 }
@@ -6607,7 +6711,7 @@ function updateBoss(e, target, dt) {
       if (!e.skillHit) e.skillHit = new Set();
       if (!e.skillHit.has('squad')) {
         const hit = anySoldierIn(e.x, e.y, e.r);       // V1.37：跨两名玩家判定
-        if (hit) { e.skillHit.add('squad'); damageSoldier(hit, e.dashDamage * difficulty, 'skill'); }
+        if (hit) { e.skillHit.add('squad'); damageSoldier(hit, enemyDmg(e, e.dashDamage * enemyDmgScale()), 'skill'); }
       }
     }
     if (e.dashT <= 0) onBossDashEnd(e);
@@ -6637,7 +6741,7 @@ function updateBoss(e, target, dt) {
   if (target !== squad) {
     const d = Math.hypot(e.x - target.x, e.y - target.y);
     if (d < e.r + bodyR() + CONTACT_PAD && e.atkCd <= 0) {
-      damageSoldier(target, e.dmg);
+      damageSoldier(target, enemyDmg(e));
       e.atkCd = 1.0;
     }
   }
@@ -6700,7 +6804,7 @@ function moveBoss(e, target, dt) {
   const vx = ux * radial + (-uy * e.orbitDir) * BOSS_MOVE.strafe;
   const vy = uy * radial + (ux * e.orbitDir) * BOSS_MOVE.strafe;
   const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1);
-  const sp = e.speed * slow;
+  const sp = enemySpeed(e) * slow;
 
   const want = Math.atan2(vy, vx);
   if (e.moveAng == null) e.moveAng = want;
@@ -6818,7 +6922,7 @@ function bossShockwave(e) {
   sfxExplode();
   shake = Math.min(10, shake + 3);
   const hit = anySoldierIn(e.x, e.y, BOSS_SHOCK.r);      // V1.37：跨两名玩家判定
-  if (hit) damageSoldier(hit, BOSS_SHOCK.dmg * difficulty, 'skill');
+  if (hit) damageSoldier(hit, enemyDmg(e, BOSS_SHOCK.dmg * enemyDmgScale()), 'skill');
 }
 
 function enterBossPhase2(e) {
@@ -6867,12 +6971,12 @@ function updateSummonerBoss(e, target, dt) {
   }
 }
 
-// 召唤阵落成：从阵里冒出小怪，并给它们套一层护盾（随 difficulty 缩放）
+// 召唤阵落成：从阵里冒出小怪，并给它们套一层护盾（随 enemyDmgScale() 线性成长）
 function resolveBossCast(e) {
   if (e.castType !== 'summon') return;
   e.castType = '';
   const n = e.phase2 ? 3 : 2;
-  const gain = 18 * difficulty;
+  const gain = 18 * enemyDmgScale();
   for (let i = 0; i < n; i++) {
     const type = rngWorld() < 0.5 ? 'grunt' : 'fast';
     const a = rngWorld() * Math.PI * 2, rr = rngWorld() * BOSS_SUMMON.r * 0.65;
@@ -6985,7 +7089,24 @@ function fireBarrageSkill(e, target) {
   }
 }
 
+// 增益精英（V1.38）：每帧刷新一次全场的「是否在某只增益者光环内」。
+//   多个光环不叠加、取最高；血量 < 10% 的增益者光环翻倍（+30% → +60%）。
+function refreshEnemyAuras() {
+  for (const e of enemies) { e.buffSpd = 1; e.buffDmg = 1; }
+  for (const b of enemies) {
+    if (b.dead || b.type !== 'elite' || b.eliteKind !== 'buffer') continue;
+    const mul = 1 + ELITE_BUFFER.speed * (b.hp <= b.maxHp * ELITE_BUFFER.lowHp ? 2 : 1);
+    for (const e of enemies) {
+      if (e.dead || e === b) continue;
+      if (Math.hypot(e.x - b.x, e.y - b.y) > ELITE_BUFFER.radius + e.r) continue;
+      if (mul > (e.buffSpd || 1)) e.buffSpd = mul;
+      if (mul > (e.buffDmg || 1)) e.buffDmg = mul;
+    }
+  }
+}
+
 function updateEnemies(dt) {
+  refreshEnemyAuras();
   for (const e of enemies) {
     const burn = burnTotalDps(e);
     if (burn > 0) {
@@ -7067,7 +7188,7 @@ function updateEnemies(dt) {
       const def2 = ENEMY_TYPES.bomber;
       if (e.bomberT > 0) {
         e.bomberT -= dt;
-        if (e.bomberT <= 0) { e.dead = true; bomberBlast(e.x, e.y, def2.boomR, def2.boomDmg * difficulty, e.devPeaceful); continue; }
+        if (e.bomberT <= 0) { e.dead = true; bomberBlast(e.x, e.y, def2.boomR, def2.boomDmg * enemyDmgScale(), e.devPeaceful); continue; }
       } else {
         const b = nearestSoldier(e.x, e.y);
         if (b) {
@@ -7099,14 +7220,14 @@ function updateEnemies(dt) {
         if (d > def.healR * 0.8) moveEnemy(e, t, dt);
         else if (d < def.healR * 0.45) {
           const ax = e.x - t.x, ay = e.y - t.y, al = Math.hypot(ax, ay) || 1;
-          e.x += (ax / al) * e.speed * dt;
-          e.y += (ay / al) * e.speed * dt;
+          e.x += (ax / al) * enemySpeed(e) * dt;
+          e.y += (ay / al) * enemySpeed(e) * dt;
         }
       }
       e.healCd -= dt;
       if (e.healCd <= 0) {
         e.healCd = def.healInterval;
-        const amount = def.healAmount * difficulty;
+        const amount = def.healAmount * enemyDmgScale();
         let healed = 0;
         for (const o of enemies) {
           if (o === e || o.dead || o.hp >= o.maxHp) continue;
@@ -7125,14 +7246,14 @@ function updateEnemies(dt) {
       if (target !== squad) {
         const d = Math.hypot(e.x - target.x, e.y - target.y);
         if (d < e.r + bodyR() + CONTACT_PAD && e.atkCd <= 0) {
-          damageSoldier(target, e.dmg);
+          damageSoldier(target, enemyDmg(e));
           e.atkCd = 1.0;
         }
       }
       e.giftCd -= dt;
       if (e.giftCd <= 0) {
         e.giftCd = def.giftInterval;
-        const gain = def.giftAmount * difficulty;
+        const gain = def.giftAmount * enemyDmgScale();
         let given = 0;
         for (const o of enemies) {
           if (o.dead || o.shieldMax >= o.maxHp * 0.4) continue;
@@ -7151,31 +7272,57 @@ function updateEnemies(dt) {
         if (d > 320) moveEnemy(e, t, dt);
         else if (d < 200) {
           const ax = e.x - t.x, ay = e.y - t.y, al = Math.hypot(ax, ay) || 1;
-          e.x += (ax / al) * e.speed * dt;
-          e.y += (ay / al) * e.speed * dt;
+          e.x += (ax / al) * enemySpeed(e) * dt;
+          e.y += (ay / al) * enemySpeed(e) * dt;
         }
       }
       e.sumCd -= dt;
       if (e.sumCd <= 0) {
         e.sumCd = def.summonInterval;
-        spawnMinionsAround(e, rngWorld() < 0.6 ? 'grunt' : 'fast', 1 + (difficulty > 1.5 ? 1 : 0));
+        spawnMinionsAround(e, rngWorld() < 0.6 ? 'grunt' : 'fast', 1 + (wave > 30 ? 1 : 0));
       }
     } else if (e.type === 'elite') {
-      // 精英：本体就是普通近战怪，威胁全在词缀上
-      moveEnemy(e, target, dt);
-      const inReach = target !== squad && !e.devPeaceful
-        && Math.hypot(e.x - target.x, e.y - target.y) < e.r + bodyR() + CONTACT_PAD;
-      // V1.35：贴身之后先摆 0.5s 的攻击前摇（地面上画红色扇环），再结算伤害 —— 给玩家反应窗口。
-      //   前摇 + 冷却合计仍是 1.0s，DPS 与旧版一致，只是从「瞬间扣血」改成「看得见的一击」。
-      if (e.swingT > 0) {
-        e.swingT -= dt;
-        if (e.swingT <= 0) {
-          if (inReach) damageSoldier(target, e.dmg, 'melee');
-          e.atkCd = ENEMY_WARN_MIN;
+      if (e.eliteKind === 'net') {
+        // 织网者（V1.38）：保持中距离，蓄力 0.55s 后投网；自己不做近战挥击
+        if (t) {
+          const d = Math.hypot(t.x - e.x, t.y - e.y);
+          if (e.devPeaceful) {
+            moveEnemy(e, target, dt);
+          } else if (e.warnT > 0) {
+            e.warnT -= dt;
+            if (e.warnT <= 0) { fireNetShot(e, t); e.netCd = ELITE_NET.cd; }
+          } else {
+            e.netCd -= dt;
+            if (d > ELITE_NET.range) moveEnemy(e, t, dt);
+            else if (d < ELITE_NET.keep) {
+              const ax = e.x - t.x, ay = e.y - t.y, al = Math.hypot(ax, ay) || 1;
+              const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1);
+              e.x += (ax / al) * enemySpeed(e) * slow * dt;
+              e.y += (ay / al) * enemySpeed(e) * slow * dt;
+            } else if (e.netCd <= 0) {
+              e.warnT = ENEMY_WARN_SHOT;
+            }
+          }
+        } else {
+          moveEnemy(e, target, dt);
         }
       } else {
-        e.atkCd -= dt;
-        if (inReach && e.atkCd <= 0) e.swingT = ENEMY_WARN_MIN;
+        // 普通 / 增益精英：本体就是普通近战怪，威胁全在词缀与光环上
+        moveEnemy(e, target, dt);
+        const inReach = target !== squad && !e.devPeaceful
+          && Math.hypot(e.x - target.x, e.y - target.y) < e.r + bodyR() + CONTACT_PAD;
+        // V1.35：贴身之后先摆 0.5s 的攻击前摇（地面上画红色扇环），再结算伤害 —— 给玩家反应窗口。
+        //   前摇 + 冷却合计仍是 1.0s，DPS 与旧版一致，只是从「瞬间扣血」改成「看得见的一击」。
+        if (e.swingT > 0) {
+          e.swingT -= dt;
+          if (e.swingT <= 0) {
+            if (inReach) damageSoldier(target, enemyDmg(e), 'melee');
+            e.atkCd = ENEMY_WARN_MIN;
+          }
+        } else {
+          e.atkCd -= dt;
+          if (inReach && e.atkCd <= 0) e.swingT = ENEMY_WARN_MIN;
+        }
       }
       // 狂暴词缀：血量降到一半后移速与伤害 +50%
       if (e.affixBerserk && !e.berserkOn && e.hp <= e.maxHp * 0.5) {
@@ -7190,7 +7337,7 @@ function updateEnemies(dt) {
         e.wardCd -= dt;
         if (e.wardCd <= 0) {
           e.wardCd = ELITE_WARD_INTERVAL;
-          const gain = ELITE_WARD_AMOUNT * difficulty;
+          const gain = ELITE_WARD_AMOUNT * enemyDmgScale();
           let given = 0;
           for (const o of enemies) {
             if (o === e || o.dead || o.shieldMax >= o.maxHp * 0.4) continue;
@@ -7211,7 +7358,7 @@ function updateEnemies(dt) {
       if (target !== squad && !e.devPeaceful) {
         const d = Math.hypot(e.x - target.x, e.y - target.y);
         if (d < e.r + bodyR() + CONTACT_PAD && e.atkCd <= 0) {
-          damageSoldier(target, e.dmg);
+          damageSoldier(target, enemyDmg(e));
           e.atkCd = 1.0;
         }
       }
@@ -7251,7 +7398,11 @@ function updateEnemyBullets(dt) {
 
     // V1.37：跨两名玩家判定 —— 打中谁就扣谁的血池
     const victim = anySoldierIn(b.x, b.y, b.r);
-    if (victim) { damageSoldier(victim, b.dmg, 'shot'); b.dead = true; }
+    if (victim) {
+      if (b.net) applyNetRoot(victim);                   // V1.38：网弹不造成伤害，改为禁锢
+      else damageSoldier(victim, b.dmg, 'shot');
+      b.dead = true;
+    }
     if (!b.dead && (b.x < -20 || b.x > WORLD.w + 20 || b.y < -20 || b.y > WORLD.h + 20)) b.dead = true;
   }
   enemyBullets = enemyBullets.filter(b => !b.dead);
@@ -7263,7 +7414,7 @@ function hitObstacle(b) {
     if (o.dead) continue;
     if (o.type === 'tree' && (o.grow || 0) < 1) continue;   // 还没长成的树不挡子弹
     if (Math.hypot(b.x - o.x, b.y - o.y) < b.r + o.r) {
-      damageObstacle(o, b.dmg || 10);
+      damageObstacle(o, b.net ? 0 : (b.dmg || 10));   // V1.38：织网者的网弹被掩体挡下但不破坏掩体
       b.dead = true;
       return true;
     }
@@ -7426,12 +7577,25 @@ function updateDrops(dt) {
   drops = drops.filter(d => !d.dead);
 }
 
-// 世界成长：每击败一个 Boss，经验获取量与出怪量按比例提升
-function xpScale() { return 1 + 0.2 * bossKills; }      // 每个 Boss +20% 经验
+// ==================== 怪物成长（V1.39：全部改为随波次线性、无阶跃） ====================
+// 旧版血量 / 伤害按「未击败首领 / 击败后」分段，并带二次项与击杀首领时的 +0.55 / +0.10 阶跃；
+// 经验只在击败首领时 +20%，同样会在首领阵亡瞬间跳变。V1.39 起三者统一为「每波固定增量」：
+//   血量 +10% / 波、伤害 +4% / 波、经验 +2% / 波、移速 +1% / 波（移速上限 +60%）。
+// 不再读取 bossKills（仅首领血量仍按已击败首领数 1+bossKills 递增）；前 3 波新手减负仍保留。
+const ENEMY_GROWTH = {
+  hp: 0.10,      // 每波基础血量倍率 +10%（第 n 波 = 1 + 0.10 × (n - 1)）
+  dmg: 0.04,     // 每波伤害倍率 +4%
+  xp: 0.02,      // 每波经验获取倍率 +2%
+  speed: 0.01,   // 每波移速倍率 +1%（封顶 1.6）
+};
+function enemyWave() { return Math.max(0, wave - 1); }
+function xpScale() { return 1 + ENEMY_GROWTH.xp * enemyWave(); }
+function enemyHpScale() { return 1 + ENEMY_GROWTH.hp * enemyWave(); }
+function enemyDmgScale() { return 1 + ENEMY_GROWTH.dmg * enemyWave(); }
+function enemySpeedScale() { return Math.min(1.6, 1 + ENEMY_GROWTH.speed * enemyWave()); }
 
 // 新手阶段减负（V1.35 第二阶段需求 2）：**前 3 波**出怪更稀、伤害更低。
-//   经验值刻意**不动** —— 前 3 波少刷的怪正好把「首次升级」推到 20 秒上下（自动走位打法实测 17~22 秒），
-//   落在需求要求的「20 秒左右 / 不晚于 30 秒」，又不会像加经验那样把首升提前到 10 秒出头。
+//   V1.39 起成长曲线本身是纯线性的，这里只保留前 3 波的独立减负档（不改成长公式）。
 const EARLY_WAVES = 3;
 function earlyEase() { return wave <= EARLY_WAVES && bossKills === 0; }
 function earlySpawnMul() { return earlyEase() ? 1.3 : 1; }
@@ -7440,25 +7604,6 @@ function earlyDmgMul() { return earlyEase() ? 0.7 : 1; }
 function spawnScale() {
   let s = 1 + 0.12 * bossKills;
   if (bossKills >= 1) s += 0.10 + 0.05 * Math.max(0, wave - 10);
-  return s;
-}
-// 小怪血量倍率（V1.11 加强）：分三段成长
-//   前期（未击败首个 Boss）：随波次温和成长，不再是一路平推的固定血量
-//   中期（已击败首个 Boss）：波次线性项 + 每个 Boss 的固定抬升
-//   后期：叠加二次项 0.008·m²，追上玩家乘区（多张卡相乘）的成长速度
-function enemyHpScale() {
-  const w = Math.max(0, wave - 1);
-  let s = 1 + 0.06 * w;
-  if (bossKills >= 1) {
-    const m = Math.max(0, wave - 10);
-    s += 0.10 * m + 0.55 * (bossKills - 1) + 0.008 * m * m;
-  }
-  return s;
-}
-// 小怪伤害倍率（V1.11 加强）：与 difficulty 相乘，随波次温和成长（避免后期血量涨了伤害没涨）
-function enemyDmgScale() {
-  let s = 1 + 0.015 * Math.max(0, wave - 1);
-  if (bossKills >= 1) s += 0.025 * Math.max(0, wave - 10) + 0.10 * (bossKills - 1);
   return s;
 }
 // 双人难度放大（V1.37）：单人时恒为 1 —— **零行为变化**（`players.length - 1 === 0`）。
@@ -7475,11 +7620,11 @@ function coopHpMul() { return 1 + COOP_HP * coopExtra(); }
 function coopSpawnMul() { return 1 + COOP_SPAWN * coopExtra(); }
 // 首领血量倍率（V1.11 大幅加强）：第 1 个首领为基准，之后每个 +100%（后期血量是旧版的数倍）
 function bossHpScale() { return 1 + bossKills; }
-// 单只小怪的最终基础血量（精英 / 树怪走折半曲线，见 HEAVY_HP_CURVE）
+// 单只小怪的最终基础血量（精英 / 树怪走折半曲线，见 HEAVY_HP_CURVE；V1.38 再乘全时段上调 ENEMY_HP_MUL）
 function scaledEnemyHp(t) {
   const s = enemyHpScale();
   const heavy = HEAVY_HP_CURVE[t];
-  return ENEMY_TYPES[t].hp * (heavy ? 1 + (s - 1) * heavy : s);
+  return ENEMY_TYPES[t].hp * (heavy ? 1 + (s - 1) * heavy : s) * ENEMY_HP_MUL;
 }
 
 function collectXp(v) {
@@ -7501,13 +7646,14 @@ const WAVE_TIME = 20;      // 每波时长（秒）
 const MAX_ALIVE = 180;     // 同屏敌人上限：到顶就先停刷，等玩家清掉一批再继续（防止后期堆积到卡顿）
 
 // 波次目标（V1.35 第二阶段需求 4）：算出「距下一次精英 / 下一个首领」还有多少秒。
-//   精英出现在 5 / 15 / 25… 波（10 的倍数波是首领，跳过），首领出现在 10 / 20 / 30… 波，每波固定 WAVE_TIME 秒。
+//   精英出现在 5 / 10 / 15 / 20… 波（V1.38：频率提高为每 5 波一次，首领波也同场刷精英），
+//   首领出现在 10 / 20 / 30… 波，每波固定 WAVE_TIME 秒。
 //   当前波剩余 + 中间整波 × 波数；标准模式超过 20 波就没有了，返回 Infinity 由 waveEta() 显示成「—」。
 function waveGoalInfo() {
   const remain = Math.max(0, WAVE_TIME - waveT);
   const eta = target => remain + Math.max(0, target - wave - 1) * WAVE_TIME;
   let eW = wave + 1;
-  while (eW % 5 !== 0 || eW % 10 === 0) eW++;
+  while (eW % 5 !== 0) eW++;
   let bW = wave + 1;
   while (bW % 10 !== 0) bW++;
   const capped = runMode === 'standard';
@@ -7521,14 +7667,13 @@ function waveGoalInfo() {
 
 function waveEta(sec) { return Number.isFinite(sec) ? fmtTime(sec) : '—'; }
 
-// 出怪间隔：随波次线性收紧（`4.8 / pace`），`spawnScale()`（Boss 数）再乘一档加速（封顶 2 倍）；
+// 出怪间隔：随波次线性收紧（`4.0 / pace`），`spawnScale()`（Boss 数）再乘一档加速（封顶 2 倍）；
 // 双人再按 `coopSpawnMul()` 收一档（×1.25 出怪量）；下限 0.10s。
-// 标定后每波出怪量约为：波 1 ≈ 4 只、波 10 ≈ 17、波 20 ≈ 55、波 30 ≈ 93、波 50 ≈ 151。
-// 基数 4.8 是按「12 局自动走位的存活测试」扫出来的：与旧版清场制（平均存活 127s / 等级 6.7 /
-// 同屏峰值 13）基本持平（125s / 6.7 / 12），既去掉了「等清场」的死节奏，难度又没有额外飙升。
+// V1.38：基数 4.8 → 4.0（全时段出怪量约 +20%）：波 1 ≈ 4 只（前 3 波减负下仍约 4 只）、
+//   波 10 ≈ 21、波 20 ≈ 66、波 30 ≈ 112、波 50 ≈ 182（同屏上限 180 兜底）。
 function spawnInterval() {
   const pace = (1 + 0.35 * (wave - 1)) * Math.min(2.0, spawnScale()) * coopSpawnMul();
-  return Math.max(0.10, (4.8 / pace) * earlySpawnMul());
+  return Math.max(0.10, (4.0 / pace) * earlySpawnMul());
 }
 
 function updateSpawning(dt) {
@@ -7543,7 +7688,7 @@ function updateSpawning(dt) {
       // V1.32：标准模式打完第 20 波即通关（波次推进到 21 的那一刻结算）；无尽模式没有上限
       if (runMode === 'standard' && wave > STANDARD_WAVES) { winRun(); return; }
       if (wave % 10 === 0) spawnEnemy('boss');                 // 第 10 / 20 / 30… 波：开局就上首领
-      else if (wave % 5 === 0) spawnEliteGroup(eliteGroupSize());  // 第 5 / 15 / 25… 波：开局上一群精英
+      if (wave % 5 === 0) spawnEliteGroup(eliteGroupSize());   // V1.38：第 5 / 10 / 15 / 20… 波：开局上一群精英（首领波同场）
     }
   }
 
@@ -7598,16 +7743,16 @@ function spawnEnemy(type, px, py, opts = {}) {
 
   // 血量：小怪走 scaledEnemyHp（前 / 中 / 后三段曲线，精英与树怪折半），首领走「种类血量 × bossHpScale」
   // hpMul 供分裂出的子精英使用（同一套曲线，只按比例缩水）；双人再乘 coopHpMul()（见上）
-  const hp = (bossDef ? bossDef.hp * bossHpScale() : scaledEnemyHp(t)) * (opts.hpMul || 1) * coopHpMul();
+  const hp = (bossDef ? bossDef.hp * bossHpScale() * ENEMY_HP_MUL : scaledEnemyHp(t)) * (opts.hpMul || 1) * coopHpMul();
   // 护盾：护盾兵 50%；精英的护盾改为「护盾词缀」提供（见 AFFIX_DEFS）
   const shield = t === 'shielder' ? Math.round(hp * 0.5) : 0;
 
   const e = {
     x, y, hp, maxHp: hp,
-    speed: (bossDef ? bossDef.speed : def.speed) * Math.min(1.6, 1 + (difficulty - 1) * 0.5),
+    speed: (bossDef ? bossDef.speed : def.speed) * enemySpeedScale(),
     r: def.r,
-    // 接触伤害：首领只吃 difficulty（避免与竞技场内的持续贴身叠加过头），小怪再乘波次成长
-    dmg: t === 'boss' ? def.dmg * difficulty : def.dmg * difficulty * enemyDmgScale() * earlyDmgMul(),
+    // V1.39：接触伤害统一走线性成长（首领 / 小怪同一条曲线；小怪额外吃前 3 波减负档）
+    dmg: def.dmg * enemyDmgScale() * earlyDmgMul(),
     type: t, kind,
     atkCd: 0, shootCd: def.shootInterval || 0, burstCd: t === 'boss' ? 2.5 : 0,
     burnDps: 0, burnT: 0, burnExtra: [], scytheT: 0, kbx: 0, kby: 0, kbT: 0,
@@ -7629,6 +7774,9 @@ function spawnEnemy(type, px, py, opts = {}) {
     splitAt: 0.8, splitLeft: 2,
     affixes: [], affixSplit: false, affixVolatile: false, affixBerserk: false, affixWard: false,
     berserkOn: false, wardCd: 0,
+    eliteKind: t === 'elite' ? (opts.eliteKind && opts.eliteKind !== 'normal' ? opts.eliteKind : null) : null,
+    netCd: 0,                 // 织网者投网冷却
+    buffSpd: 1, buffDmg: 1,   // 增益精英光环：每帧刷新，1 = 无增益（取最高，不叠加）
     // 调试标记（V1.26 局内调试面板）：站桩 = 不移动 / 不吃击退，停手 = 不造成任何伤害
     devStatic: !!opts.devStatic, devPeaceful: !!opts.devPeaceful,
     bomberT: 0,      // 自爆怪引信倒计时（V1.31）
@@ -7637,6 +7785,7 @@ function spawnEnemy(type, px, py, opts = {}) {
 
   // 精英：生成时一次性挂上词缀（护盾 / 迅捷 直接改面板，其余在行为与死亡逻辑里生效）
   if (t === 'elite') {
+    if (e.eliteKind === 'net') e.netCd = 1.2;   // 首次投网留一点起手时间
     for (const id of (opts.affixes || rollAffixes())) {
       const a = AFFIX_DEFS[id];
       if (!a) continue;
@@ -7679,7 +7828,7 @@ function updateBossDrop(dt) {
   spawnParticles(d.x, d.y, '#c0392b', 22);
   shake = Math.min(18, shake + 12);
   sfxExplode();
-  const dmg = BOSS_DROP.dmg * difficulty;
+  const dmg = BOSS_DROP.dmg;
   const hit = anySoldierIn(d.x, d.y, BOSS_DROP.r);       // V1.37：跨两名玩家判定
   if (hit) damageSoldier(hit, dmg, 'aoe');               // 共享血池：只结算一次伤害（首领落地砸击）
   for (const o of enemies.slice()) {              // 先结算场上敌人，再把首领放进场（免得它被自己的落地砸到）
@@ -7746,11 +7895,18 @@ function spawnEliteGroup(n) {
   else if (side < 0.75) { bx = camera.x - m; by = camera.y + rngWorld() * viewH(); }
   else if (side < 0.9) { bx = camera.x + viewW() + m; by = camera.y + rngWorld() * viewH(); }
   else { bx = camera.x + rngWorld() * viewW(); by = camera.y + viewH() + m; }
+  // V1.38：每只精英 30% 织网者 / 25% 增益者 / 45% 普通；每群至少保证 1 只特殊精英
+  const kinds = [];
+  for (let i = 0; i < n; i++) {
+    const r = rngWorld();
+    kinds.push(r < 0.30 ? 'net' : r < 0.55 ? 'buffer' : 'normal');
+  }
+  if (!kinds.some(k => k !== 'normal')) kinds[0] = rngWorld() < 0.5 ? 'net' : 'buffer';
   for (let i = 0; i < n; i++) {
     const a = (Math.PI * 2 / n) * i;
-    spawnEnemy('elite', bx + Math.cos(a) * 70, by + Math.sin(a) * 70);
+    spawnEnemy('elite', bx + Math.cos(a) * 70, by + Math.sin(a) * 70, { eliteKind: kinds[i] });
   }
-  showBanner(first ? '精英怪来袭！它们贴身时会先亮起红圈再出手' : `精英来袭 ×${n}`, first ? 3.0 : 1.6);
+  showBanner(first ? '精英怪来袭！红圈是近战前摇，绿网会定身，金环会增益' : `精英来袭 ×${n}`, first ? 3.0 : 1.6);
 }
 
 // 分裂词缀：死亡时裂成 2 只「无词缀的残血小精英」（不再带分裂，避免无限递归）
@@ -7770,7 +7926,7 @@ function affixExplode(e) {
   spawnBlast(e.x, e.y, ELITE_BOOM_R * 0.8);
   spawnParticles(e.x, e.y, '#ff9d3b', 18);
   const hit = anySoldierIn(e.x, e.y, ELITE_BOOM_R);      // V1.37：跨两名玩家判定
-  if (hit) damageSoldier(hit, ELITE_BOOM_DMG * difficulty, 'aoe');
+  if (hit) damageSoldier(hit, ELITE_BOOM_DMG * enemyDmgScale(), 'aoe');
 }
 
 // 首领出场：以玩家当前位置为场心划出竞技场，并把首领从屏幕外拉到场内（首领本身不受场地限制）
@@ -8150,7 +8306,7 @@ function rollPickFor(p) {
 // 升级入口：给每名玩家各挂一份待选；客机那份发过去，本机那份弹面板
 function beginLevelUp() {
   level++;
-  xpToNext = Math.floor(xpToNext * 1.23 + 6);
+  xpToNext = Math.floor(xpToNext * 1.20 + 6);   // V1.38：成长系数 1.23 → 1.20（配合 XP_BASE 38 只抬前期）
   // 每名玩家各抽一份候选；抽空了就置 null（**不能用空数组**：空数组是真值，会让「等所有人选完」永远判不成立）
   players.forEach(p => { const c = rollPickFor(p); p.pendingPick = (c && c.length) ? c : null; });
   if (!players.some(p => p.pendingPick)) return;      // 全员都没得选：当作没升级，世界不冻结
@@ -9079,6 +9235,21 @@ function drawSoldiers(nameOverride) {
     // 手持模型跟着**当前主武器**走（局内捡到别的武器时剪影也会跟着换）
     drawCharacter(ctx, s.x, s.y, r, ang, meta.character, { time: gameTime, phase: i * .73, weaponType: (weapons[0] && weapons[0].type) || meta.equipped.weapon });
 
+    // 被网缠住（V1.38）：身上套一张绿色网（与藤蔓的绿色藤条区分开）
+    if ((squad.netT || 0) > 0) {
+      const R = r + 7;
+      ctx.strokeStyle = 'rgba(126,230,145,0.9)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      for (let k = 0; k < 4; k++) {
+        const a = gameTime * 1.6 + k * Math.PI / 4;
+        ctx.moveTo(s.x - Math.cos(a) * R, s.y - Math.sin(a) * R);
+        ctx.lineTo(s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
+      }
+      ctx.stroke();
+    }
+
     if (squad.shield > 0) {
       ctx.strokeStyle = 'rgba(126,224,255,0.8)';
       ctx.lineWidth = 2;
@@ -9722,8 +9893,24 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
     ctx.fillStyle = '#e8c6ff'; ctx.beginPath(); ctx.arc(r*1.1,-r*1.2,r*.2,0,Math.PI*2); ctx.fill();
   } else if (e.type === 'elite') {
     ellipse(0, 0, r*.9, r*.9);
-    for (let i=0;i<8;i++) { const a=i*Math.PI/4; poly([[Math.cos(a)*r*.65,Math.sin(a)*r*.65],[Math.cos(a+.18)*(r+9),Math.sin(a+.18)*(r+9)],[Math.cos(a-.18)*(r+9),Math.sin(a-.18)*(r+9)]], '#8e4fd0', '#35214a', 1); }
+    for (let i=0;i<8;i++) { const a=i*Math.PI/4; poly([[Math.cos(a)*r*.65,Math.sin(a)*r*.65],[Math.cos(a+.18)*(r+9),Math.sin(a+.18)*(r+9)],[Math.cos(a-.18)*(r+9),Math.sin(a-.18)*(r+9)]], body, dark, 1); }
     face();
+    if (e.eliteKind === 'net') {
+      // 织网者：胸前一张绿网标记
+      ctx.strokeStyle = '#d9ffe3'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(0, r*.42, r*.4, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-r*.4, r*.42); ctx.lineTo(r*.4, r*.42);
+      ctx.moveTo(0, r*.02); ctx.lineTo(0, r*.82);
+      ctx.moveTo(-r*.28, r*.14); ctx.lineTo(r*.28, r*.7);
+      ctx.moveTo(-r*.28, r*.7); ctx.lineTo(r*.28, r*.14);
+      ctx.stroke();
+    } else if (e.eliteKind === 'buffer') {
+      // 增益者：金色战旗
+      ctx.strokeStyle = '#fff3c4'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(r*.72, r*.5); ctx.lineTo(r*.78, -r*1.15); ctx.stroke();
+      ctx.fillStyle = '#ffd75e'; ctx.beginPath(); ctx.moveTo(r*.78, -r*1.15); ctx.lineTo(r*1.45, -r*.85); ctx.lineTo(r*.78, -r*.55); ctx.closePath(); ctx.fill();
+    }
   } else if (e.type === 'boss') {
     ellipse(0, 0, r*.98, r*.92);
     const kind = e.kind || 'charge';
@@ -9779,17 +9966,18 @@ function drawAvatar(c, x, y, r, av, character, opt = {}) {
 //   swingT     精英近战前摇：地面上的一圈红色扇环（半径 = 实际命中距离）
 //   biteWind   分裂者撕咬前摇：更宽的外圈警示
 function drawEnemyWarnings(e) {
-  if (e.warnT > 0 && (e.type === 'ranged' || e.type === 'hunter')) {
+  if (e.warnT > 0 && (e.type === 'ranged' || e.type === 'hunter' || (e.type === 'elite' && e.eliteKind === 'net'))) {
     const k = 1 - Math.max(0, Math.min(1, e.warnT / ENEMY_WARN_SHOT));   // 0 → 1 越来越亮
     const t = nearestSoldier(e.x, e.y);
+    const net = e.type === 'elite';
     if (t) {
-      ctx.strokeStyle = `rgba(255,110,110,${0.16 + k * 0.4})`;
+      ctx.strokeStyle = net ? `rgba(110,235,145,${0.18 + k * 0.45})` : `rgba(255,110,110,${0.16 + k * 0.4})`;
       ctx.lineWidth = 1;
       ctx.setLineDash([5, 5]);
       ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(t.x, t.y); ctx.stroke();
       ctx.setLineDash([]);
     }
-    ctx.fillStyle = `rgba(255,140,120,${0.3 + k * 0.6})`;
+    ctx.fillStyle = net ? `rgba(100,225,135,${0.3 + k * 0.55})` : `rgba(255,140,120,${0.3 + k * 0.6})`;
     ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (0.45 + k * 0.7), 0, Math.PI * 2); ctx.fill();
   }
   if (e.burstWarnT > 0) {
@@ -9820,9 +10008,21 @@ function drawEnemies() {
     if (e.dead) return;
     const def = ENEMY_TYPES[e.type];
     if (e.x < camera.x - 110 || e.x > camera.x + viewW() + 110 || e.y < camera.y - 110 || e.y > camera.y + viewH() + 110) return;
+    // 增益精英（V1.38）：脚下金色光环圈；血量 <10% 时转红并闪烁（增益翻倍）
+    if (e.type === 'elite' && e.eliteKind === 'buffer') {
+      const low = e.hp <= e.maxHp * ELITE_BUFFER.lowHp;
+      const pulse = low ? 0.45 + 0.35 * Math.abs(Math.sin(gameTime * 9)) : 0.22;
+      if (low) {
+        ctx.fillStyle = `rgba(255,120,80,${0.05 + 0.05 * Math.abs(Math.sin(gameTime * 9))})`;
+        ctx.beginPath(); ctx.arc(e.x, e.y, ELITE_BUFFER.radius, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.strokeStyle = low ? `rgba(255,130,90,${pulse})` : `rgba(255,205,90,${pulse})`;
+      ctx.lineWidth = low ? 2.4 : 1.4;
+      ctx.beginPath(); ctx.arc(e.x, e.y, ELITE_BUFFER.radius, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.fillStyle = '#06191c55'; ctx.beginPath(); ctx.ellipse(e.x + 2, e.y + e.r * .8, e.r * 1.1, e.r * .4, 0, 0, Math.PI * 2); ctx.fill();
     if (e.type === 'elite') {
-      ctx.fillStyle = '#8e4fd0';
+      ctx.fillStyle = eliteColorOf(e);
       for (let i = 0; i < 6; i++) {
         const a = (Math.PI * 2 / 6) * i + 0.3;
         ctx.beginPath();
@@ -9869,7 +10069,7 @@ function drawEnemies() {
     if (e.type === 'treant') {
       drawTreant(e);                                       // 树怪：用树的造型 + 眼睛手脚
     } else {
-      const enemyColor = e.type === 'boss' ? BOSS_KINDS[e.kind].color : def.color;
+      const enemyColor = e.type === 'boss' ? BOSS_KINDS[e.kind].color : (e.type === 'elite' ? eliteColorOf(e) : def.color);
       ctx.save();
       if (e.hitFlashUntil > gameTime) {
         ctx.globalAlpha = .92;
@@ -10109,10 +10309,23 @@ function drawBullets() {
 function drawEnemyBullets() {
   ctx.save();
   enemyBullets.forEach(b => {
+    if (b.net) {                      // V1.38 织网者的网弹：绿色网状圆盘
+      ctx.fillStyle = 'rgba(62,207,110,0.30)';
+      ctx.strokeStyle = '#9df5b4';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(b.x - b.r, b.y); ctx.lineTo(b.x + b.r, b.y);
+      ctx.moveTo(b.x, b.y - b.r); ctx.lineTo(b.x, b.y + b.r);
+      ctx.moveTo(b.x - b.r * .7, b.y - b.r * .7); ctx.lineTo(b.x + b.r * .7, b.y + b.r * .7);
+      ctx.moveTo(b.x - b.r * .7, b.y + b.r * .7); ctx.lineTo(b.x + b.r * .7, b.y - b.r * .7);
+      ctx.stroke();
+      return;
+    }
     ctx.fillStyle = '#ff705d33'; ctx.beginPath(); ctx.arc(b.x,b.y,b.r+4,0,Math.PI*2); ctx.fill();
     ctx.fillStyle = '#e46b62'; ctx.strokeStyle = '#ffc8a0'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#fff1d1'; ctx.beginPath(); ctx.arc(b.x-1,b.y-1,b.r*.35,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff1d1'; ctx.beginPath(); ctx.arc(b.x-b.r*.25,b.y-b.r*.25,b.r*.35,0,Math.PI*2); ctx.fill();
   });
   ctx.restore();
 }
@@ -10538,6 +10751,7 @@ function loop(now) {
   if (hitStop > 0) hitStop = Math.max(0, hitStop - dt);
   else update(dt * devSpeed);          // 调试：devSpeed 为游戏速度倍率（默认 1，不改变正常玩法）
   if (netRole === 'guest' && isLive()) netSendInput();   // V1.37 客机：把移动意图上行给房主（非对局态不必发）
+  autosaveRun(false);                                   // V1.40 单人局每 20 秒自动保存进度
   render();
   devTickHud(raw / 1000);              // 调试面板：刷新读数 / 信息浮层 / 入口按钮显隐
 
@@ -10599,7 +10813,8 @@ function pauseGame() {
     `${modeDef(runMode).name}模式 · 对局时长 ${fmtTime(gameTime)} · 波次 ${wave}`
     + (runMode === 'standard' ? `/${STANDARD_WAVES}` : '')
     + ` · 击杀 ${kills}` +
-    (bossKills > 0 ? ` · 经验 +${Math.round((xpScale() - 1) * 100)}% · 出怪 +${Math.round((spawnScale() - 1) * 100)}%` : '');
+    (wave > 1 ? ` · 经验 +${Math.round((xpScale() - 1) * 100)}%` : '') +
+    (bossKills > 0 ? ` · 出怪 +${Math.round((spawnScale() - 1) * 100)}%` : '');
   learnTag('暂停 / 继续（Esc / P）');
   guideAdvance('pause');       // 首局引导第 4 步
   setState('paused');
@@ -12796,21 +13011,22 @@ const r1 = v => Math.round(v * 10) / 10;
 function netSnapshot() {
   return {
     t: r1(gameTime), wave, level, xp: r1(xp), xpToNext,
-    kills, runCoins, difficulty: r1(difficulty), bossKills,
+    kills, runCoins, bossKills,
     players: players.map(p => ({
       id: p.id, name: p.name || '',
       x: r1(p.squad.x), y: r1(p.squad.y), aim: r1(p.squad.aimAng),
       hp: r1(p.hp), hpMax: r1(p.hpMax),
       shield: r1(p.squad.shield), shieldMax: p.squad.shieldMax,
+      net: r1(p.squad.netT || 0),
       soldiers: p.soldiers.map(s => [r1(s.x), r1(s.y)]),
       weapon: (p.weapons[0] && p.weapons[0].type) || null,
     })),
     enemies: enemies.map(e => [e.type, r1(e.x), r1(e.y), r1(e.hp), r1(e.maxHp), e.r, r1(e.facing || 0),
       (e.frostT > 0 ? 1 : 0) | (e.burnT > 0 ? 2 : 0) | (e.freezeT > 0 ? 4 : 0),
-      e.kind || '', e.elite ? 1 : 0]),
+      e.kind || '', e.elite ? 1 : 0, e.eliteKind || '']),
     bullets: bullets.map(b => [r1(b.x), r1(b.y), b.r, b.color]),
     drops: drops.map(d => [r1(d.x), r1(d.y), d.value, d.r]),
-    enemyBullets: enemyBullets.map(b => [r1(b.x), r1(b.y), b.r, b.color]),
+    enemyBullets: enemyBullets.map(b => [r1(b.x), r1(b.y), b.r, b.color, b.net ? 1 : 0]),
   };
 }
 
@@ -12883,6 +13099,7 @@ function netApplySnap(dt) {
     p.hp = sp.hp; p.hpMax = sp.hpMax;
     if (isLocal) { squadHp = sp.hp; squadMaxHp = sp.hpMax; } else { p.hp = sp.hp; p.hpMax = sp.hpMax; }
     sq.shield = sp.shield; sq.shieldMax = sp.shieldMax;
+    sq.netT = sp.net || 0;                     // V1.38：被网缠住的显示
     const arr = isLocal ? soldiers : p.soldiers;
     const want = sp.soldiers || [];
     if (arr.length !== want.length) {
@@ -12901,12 +13118,12 @@ function netApplySnap(dt) {
   applySnapList(enemies, s.enemies || [], k, true, (e, a) => {
     e.type = a[0]; e.hp = a[3]; e.maxHp = a[4]; e.r = a[5]; e.facing = a[6];
     e.frostT = (a[7] & 1) ? 1 : 0; e.burnT = (a[7] & 2) ? 1 : 0; e.freezeT = (a[7] & 4) ? 1 : 0;
-    e.kind = a[8] || undefined; e.elite = !!a[9]; e.dead = false;
+    e.kind = a[8] || undefined; e.elite = !!a[9]; e.eliteKind = a[10] || undefined; e.dead = false;
   });
   applySnapList(drops, s.drops || [], k, true, (e, a) => { e.value = a[2]; e.r = a[3]; });
   // 子弹：数量多、寿命短、下标错位频繁 → 只复用对象、位置仍吸附（平滑反而会「滑向旁边的子弹」）
   applySnapList(bullets, s.bullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.vx = 0; e.vy = 0; });
-  applySnapList(enemyBullets, s.enemyBullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; });
+  applySnapList(enemyBullets, s.enemyBullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.net = !!a[4]; });
   gameTime = s.t; wave = s.wave; kills = s.kills; runCoins = s.runCoins;
   level = s.level; xp = s.xp; xpToNext = s.xpToNext;
 }
@@ -13539,7 +13756,7 @@ function devEndWave() {
   wave++;
   waveT = 0;
   if (wave % 10 === 0) spawnEnemy('boss');
-  else if (wave % 5 === 0) spawnEliteGroup(eliteGroupSize());
+  if (wave % 5 === 0) spawnEliteGroup(eliteGroupSize());
   devHudStatus(`已进入第 ${wave} 波`);
   devRefreshReadout();
 }
@@ -13596,15 +13813,18 @@ function devDoSpawn() {
     return;
   }
 
-  let type = sel, bossKind = null, affixes;
+  let type = sel, bossKind = null, affixes, eliteKind;
   if (sel.startsWith('boss:')) { type = 'boss'; bossKind = sel.slice(5); }
   if (sel === 'elite:0') { type = 'elite'; affixes = []; }      // 无词缀精英
+  if (sel === 'elite:net') { type = 'elite'; eliteKind = 'net'; }
+  if (sel === 'elite:buffer') { type = 'elite'; eliteKind = 'buffer'; }
 
   for (let i = 0; i < n; i++) {
     const p = devSpawnPoint(pos, i, n);
-    spawnEnemy(type, p.x, p.y, Object.assign({ bossKind }, flags, affixes ? { affixes } : {}));
+    spawnEnemy(type, p.x, p.y, Object.assign({ bossKind, eliteKind }, flags, affixes ? { affixes } : {}));
   }
-  const label = bossKind ? `BOSS · ${(BOSS_KINDS[bossKind] || {}).name || bossKind}` : (DEV_SPAWN_LABELS[type] || type);
+  const eliteName = eliteKind === 'net' ? ELITE_NET.name : (eliteKind === 'buffer' ? ELITE_BUFFER.name : '');
+  const label = bossKind ? `BOSS · ${(BOSS_KINDS[bossKind] || {}).name || bossKind}` : (eliteName || DEV_SPAWN_LABELS[type] || type);
   devHudStatus(`已刷出 ${n} × ${label}${flags.devStatic ? '（站桩）' : ''}${flags.devPeaceful ? '（停手）' : ''}`);
   devRefreshReadout();
 }
