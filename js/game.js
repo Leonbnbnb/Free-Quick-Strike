@@ -1847,9 +1847,9 @@ const BOSS_BUFFS = [
   },
   {
     id: 'syn-all-in', name: '我摊牌了不装了', synergy: true, once: true,
-    desc: '移速清零（原地不动）、子弹伤害 +100%、元素伤害 +50%、每秒回复清零（需已有元素伤害来源与武器）（仅一次）',
+    desc: '移速清零（原地不动）、免伤 +66%（受伤 ×0.34）、子弹伤害 +200%、元素伤害 +50%、每秒回复清零（需已有元素伤害来源与武器）（仅一次）',
     req: () => hasElementalSource() && weapons.length > 0,
-    apply() { stats.moveSpeed = 0; addDamageBonus('bullet', 1.0); addDamageBonus('ele', 0.5); stats.regen = 0; },
+    apply() { stats.moveSpeed = 0; stats.damageTaken *= 0.34; addDamageBonus('bullet', 2.0); addDamageBonus('ele', 0.5); stats.regen = 0; },
   },
   {
     id: 'syn-atomic-guard', name: '原子守护', synergy: true, once: true,
@@ -3485,7 +3485,10 @@ function buildUpgradePool() {
       pool.push({ id: 'scythe-more', name: '镰刀数量 +1', desc: '多一把环绕的镰刀（额外刀刃只扩大覆盖面，不降低伤害，最多 4 次）', weight: W_NORM, route: 'scythe', apply() { markPick('scythe-more'); getSummon('scythe').extraCount += 1; } });
     }
     pool.push({ id: 'scythe-speed', name: '镰刀飞行速度 +10%', desc: '镰刀转得更快', weight: W_NORM, route: 'scythe', apply() { summonRate('scythe', 1.1); } });
-    pool.push({ id: 'scythe-dmg', name: '镰刀伤害 +30%', desc: '镰刀伤害提升（同类相加）', weight: W_NORM, route: 'scythe', apply() { summonMul('scythe', 1.3); } });
+    // V1.53：召唤物增伤卡与雷电同规则 —— 等本线专精 3 段选满后才进池
+    if (poolGate(cardLv('scythe-mastery') >= 3)) {
+      pool.push({ id: 'scythe-dmg', name: '镰刀伤害 +30%', desc: '镰刀伤害提升（同类相加；需先选满「镰刀专精」）', weight: W_NORM, route: 'scythe', apply() { summonMul('scythe', 1.3); } });
+    }
     pool.push({ id: 'scythe-size', name: '镰刀变大', desc: '刀刃体积与判定 +30%（环半径不变，更容易扫到贴身敌人）', weight: W_NORM, route: 'scythe', apply() { getSummon('scythe').sizeMul = (getSummon('scythe').sizeMul || 1) * 1.3; } });
     if (poolGate((sc.lifesteal || 0) < 0.20)) {
       pool.push({ id: 'scythe-leech', name: '镰刀：饮血 +10%', desc: '镰刀造成伤害的 10% 回复队伍生命（最多叠 2 次）', weight: W_NORM, route: 'scythe', apply() { const s = getSummon('scythe'); s.lifesteal = Math.min(0.20, (s.lifesteal || 0) + 0.10); } });
@@ -3553,7 +3556,10 @@ function buildUpgradePool() {
   }
   if (poolGate(hasSummon('sword'))) {
     const sw = getSummon('sword') || {};
-    pool.push({ id: 'sword-dmg', name: '飞剑伤害 +30%', desc: '飞剑伤害提升（同类相加）', weight: W_NORM, route: 'sword', apply() { summonMul('sword', 1.3); } });
+    // V1.53：召唤物增伤卡与雷电同规则 —— 等本线专精 3 段选满后才进池
+    if (poolGate(cardLv('sword-mastery') >= 3)) {
+      pool.push({ id: 'sword-dmg', name: '飞剑伤害 +30%', desc: '飞剑伤害提升（同类相加；需先选满「飞剑专精」）', weight: W_NORM, route: 'sword', apply() { summonMul('sword', 1.3); } });
+    }
     pool.push({ id: 'sword-cd', name: '飞剑攻速 +10%', desc: '穿梭斩击更频繁', weight: W_NORM, route: 'sword', apply() { summonRate('sword', 1.1); } });
     if (canPick('sword-more', 4)) {
       pool.push({ id: 'sword-more', name: '飞剑 +1', desc: '多一柄飞剑同时穿梭，飞剑伤害 ×0.9（独立乘算，最多 4 次）', weight: W_NORM, route: 'sword', apply() { markPick('sword-more'); getSummon('sword').extraCount += 1; summonMore('sword', 0.9); } });
@@ -3611,7 +3617,10 @@ function buildUpgradePool() {
   // 宠物（唯一，若选择）
   if (pet) {
     const pd = PET_DEFS[pet.type];
-    pool.push({ id: 'pet-dmg', name: `${pd.name}伤害 +30%`, desc: `${pd.name}伤害提升（同类相加）`, weight: W_NORM, apply() { pet.dmgAdd = (pet.dmgAdd || 0) + 0.3; pet.dmgMul = (pet.baseMul || 1) * (1 + pet.dmgAdd); } });
+    // V1.53：宠物增伤卡改为「选定宠物技能之后」才进池（先定方向，再给纯增伤）
+    if (pet.skillPick) {
+      pool.push({ id: 'pet-dmg', name: `${pd.name}伤害 +30%`, desc: `${pd.name}伤害提升（同类相加；需先选定宠物技能）`, weight: W_NORM, apply() { pet.dmgAdd = (pet.dmgAdd || 0) + 0.3; pet.dmgMul = (pet.baseMul || 1) * (1 + pet.dmgAdd); } });
+    }
     pool.push({ id: 'pet-speed', name: `${pd.name}攻速 +10%`, desc: `${pd.name}攻击更快`, weight: W_NORM, apply() { pet.rateMul *= 1.1; } });
     // 技能三选一（V1.29）：携带宠物的 3 个技能各出一张**互斥**卡，选一张才能释放（且只能选一个）
     const skills = PET_SKILLS[pet.type] || [];

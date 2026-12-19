@@ -836,6 +836,7 @@ async function visualChecks() {
     const markTarget = enemies[enemies.length - 1];
     const petSkillCards = buildUpgradePool().filter(u => /^pet-skill-/.test(u.id));
     assert(petSkillCards.length === 3, '升级池里出现携带宠物的三个技能卡（三选一）');
+    assert(!buildUpgradePool().some(u => u.id === 'pet-dmg'), 'V1.53 未选定宠物技能时，「宠物伤害 +30%」不进入卡池');
     // 没选技能 → 攒不起能量也放不出技能
     pet.energy = 0;
     petOnHit({ elem: null }, markTarget, 1);
@@ -846,6 +847,8 @@ async function visualChecks() {
     petSkillCards.find(u => u.id === 'pet-skill-awe').apply();
     assert(pet.skillPick === 'awe', '选中一张宠物技能卡后记录所选项');
     assert(buildUpgradePool().filter(u => /^pet-skill-[a-z]+$/.test(u.id)).length === 0, '选定后其余技能卡不再出现');
+    const petDmgCard = buildUpgradePool().find(u => u.id === 'pet-dmg');
+    assert(petDmgCard && petDmgCard.desc.indexOf('选定宠物技能') >= 0, 'V1.53 选定宠物技能后，「宠物伤害 +30%」才出现在卡池');
     pet.energy = 0;
     petOnHit({ elem: null }, markTarget, 1);
     assert(pet.energy === PET_DEV_CFG.chargePerHit, '宠物普攻命中积攒技能能量');
@@ -1050,15 +1053,18 @@ async function visualChecks() {
     strikeEnemy(boltHit, 100, new Set());
     assert(boltNear.hp < nearHp0 && boltFar.hp === farHp0, '落雷范围伤害只波及半径内的敌人（半径外不掉血）');
     addSummon('sword'); addSummon('scythe');
+    assert(!cardOf('sword-dmg') && !cardOf('scythe-dmg'), 'V1.53 飞剑 / 镰刀专精未满 3 段时，伤害 +30% 卡不进池');
     cardOf('sword-mastery').apply();
     cardOf('scythe-mastery').apply();
     assert(stats.swordFlat === 2 && Math.abs(stats.swordHitCdMul - 0.92) < 1e-9, '飞剑专精第 1 段：+2 固定伤害 / 命中冷却 -8%');
     assert(stats.scytheFlat === 2 && Math.abs(stats.scytheHitCdMul - 0.92) < 1e-9, '镰刀专精第 1 段：+2 固定伤害 / 命中冷却 -8%');
     cardOf('sword-mastery').apply(); cardOf('scythe-mastery').apply();
+    assert(!cardOf('sword-dmg') && !cardOf('scythe-dmg'), 'V1.53 飞剑 / 镰刀专精 2 段时，伤害 +30% 卡仍未进池');
     cardOf('sword-mastery').apply(); cardOf('scythe-mastery').apply();
     assert(stats.swordFlat === 9 && Math.abs(stats.swordHitCdMul - 0.75) < 1e-9
       && stats.scytheFlat === 9 && Math.abs(stats.scytheHitCdMul - 0.75) < 1e-9,
       '飞剑 / 镰刀专精三段累计：+9 固定伤害 / 命中冷却 -25%');
+    assert(cardOf('sword-dmg') && cardOf('scythe-dmg'), 'V1.53 飞剑 / 镰刀专精 3 段选满后，伤害 +30% 卡才进池');
     // V1.31：宠物技能特效分层绘制（此前 drawPetFx 从未被 render 调用，特效全不可见）+ 进化阶段
     meta.equipped.pet = 'fairy';
     meta.petDev.fairy = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: {} };
@@ -2511,6 +2517,22 @@ async function visualChecks() {
       && !document.querySelectorAll('#upgrade-cards .card')[1].classList.contains('weapon'),
       'V1.53 武器专属卡渲染为独立冷蓝样式（card.weapon + 「武器专属」标签），普通卡不受影响');
     upgrades = [];
+    // V1.53：协同「我摊牌了不装了」追加免伤 +66%，子弹伤害 +100% → +200%
+    visualSetup(); reset(); state = 'playing';
+    addSummon('lightning');
+    const allInCard = BOSS_BUFFS.find(b => b.id === 'syn-all-in');
+    const allInDt0 = stats.damageTaken, allInBd0 = dmgBonus.bullet, allInEd0 = dmgBonus.ele;
+    allInCard.apply();
+    assert(allInCard.desc.indexOf('免伤 +66%') >= 0 && allInCard.desc.indexOf('子弹伤害 +200%') >= 0
+      && stats.moveSpeed === 0 && stats.regen === 0
+      && Math.abs(stats.damageTaken - allInDt0 * 0.34) < 1e-9
+      && Math.abs(dmgBonus.bullet - allInBd0 - 2.0) < 1e-9
+      && Math.abs(dmgBonus.ele - allInEd0 - 0.5) < 1e-9,
+      'V1.53 我摊牌了不装了：移速 / 回复清零、免伤 +66%（受伤 ×0.34）、子弹 +200%、元素 +50%');
+    const allInHp0 = squadMaxHp;
+    squadHp = allInHp0;
+    damageSoldier(soldiers[0], 100, 'aoe');
+    assert(Math.abs(squadHp - (allInHp0 - 34)) < 1e-6, 'V1.53 我摊牌了不装了：实际受伤 100 → 34（免伤 +66% 进入伤害结算）');
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; obstacles = [];
