@@ -1027,12 +1027,18 @@ async function visualChecks() {
     const lm1 = cardOf('lightning-mastery');
     assert(lm1.desc.indexOf('30% 范围伤害（半径 90）') > 0 && stats.lightningSplashR === 0,
       '闪电专精第 1 段卡面：30% 范围伤害 / 半径 90');
+    // V1.53：雷电增伤卡改为「闪电专精 3 段选完」之后才进池
+    assert(!cardOf('lightning-dmg'), 'V1.53 闪电专精未满 3 段时，「雷电伤害 +30%」不进入卡池');
     lm1.apply();
     assert(stats.lightningMastery === 0.10 && stats.lightningSplashR === 90 && stats.lightningSplashPct === 0.30,
       '闪电专精第 1 段落地：+10% 闪电伤害 + 半径 90 的 30% 范围伤害');
-    cardOf('lightning-mastery').apply(); cardOf('lightning-mastery').apply();
+    cardOf('lightning-mastery').apply();
+    assert(!cardOf('lightning-dmg'), 'V1.53 闪电专精 2 段时，「雷电伤害 +30%」仍未进池');
+    cardOf('lightning-mastery').apply();
     assert(stats.lightningMastery === 0.35 && stats.lightningSplashR === 180 && stats.lightningSplashPct === 0.60,
       '闪电专精三段累计：+35% 闪电伤害 / 半径 180 / 60% 范围伤害');
+    const ldmg = cardOf('lightning-dmg');
+    assert(ldmg && ldmg.desc.indexOf('闪电专精') >= 0, 'V1.53 闪电专精 3 段选满后，「雷电伤害 +30%」才出现在卡池');
     enemies = []; enemyBullets = [];
     spawnEnemy('elite', squad.x + 300, squad.y); const boltHit = enemies[enemies.length - 1];
     spawnEnemy('elite', squad.x + 380, squad.y); const boltNear = enemies[enemies.length - 1];
@@ -2372,11 +2378,18 @@ async function visualChecks() {
       forestAllies.push({ x: squad.x + 80, y: squad.y + 40, hp: HIDDEN_BOSS.allyHp, maxHp: HIDDEN_BOSS.allyHp, r: 36, atkCd: 0 });
       enemies.push({ type: 'boss', kind: 'ruin', x: squad.x + 140, y: squad.y, r: 46, hp: 100, maxHp: 100, ruinState: 'atkWind', ruinT: 0.2, castDir: Math.PI, mindless: true });
       enemies.push({ type: 'boss', kind: 'ruin', x: squad.x - 140, y: squad.y, r: 46, hp: 100, maxHp: 100, ruinState: 'atkWind', ruinT: 0.2, castDir: 0 });
+      // V1.53 美术：投树 / 播种 / 垂死冲刺 / 汇聚漩涡的渲染分支同样不抛错
+      enemies.push({ type: 'boss', kind: 'ruin', x: squad.x + 200, y: squad.y - 60, r: 46, hp: 100, maxHp: 100, ruinState: 'throwWind', ruinT: 0.2, castX: squad.x + 200, castY: squad.y });
+      enemies.push({ type: 'boss', kind: 'ruin', x: squad.x - 200, y: squad.y - 60, r: 46, hp: 100, maxHp: 100, ruinState: 'seedWind', ruinT: 0.2, phase2: true });
+      enemies.push({ type: 'boss', kind: 'ruin', x: squad.x, y: squad.y - 120, r: 46, hp: 100, maxHp: 100, ruinState: 'dying', dyingMode: 'dash', dyingT: 0.1, castX: 1, castY: 0, srcX: squad.x, srcY: squad.y });
       enemyStrikes.push({ kind: 'net', x: squad.x + 90, y: squad.y + 60, r: ELITE_NET.netR, t: 0.3, maxT: ELITE_NET.netWind, phase: 'warn', dmg: 0 });
       enemyStrikes.push({ kind: 'rock', x: squad.x - 90, y: squad.y + 60, r: ELITE_NET.rockR, t: 0.3, maxT: ELITE_NET.rockWind, phase: 'warn', dmg: 20 });
       squad.cageT = 1; squad.netT = 1;
       const greyTr = enemies.find(e => e.type === 'treant') || null;
+      const prevHiddenState = hiddenBossState;
+      hiddenBossState = { x: squad.x + 40, y: squad.y - 40, phase: 'gather' };
       render(); render();
+      hiddenBossState = prevHiddenState;
     } catch (err) { v151RenderThrew = true; }
     assert(!v151RenderThrew, 'V1.51 灌木（含石头/藤蔓读条道具）/ 毁灭树人 / 失智毁灭树人 / 种子 / 投掷物 / 树笼 / 友方树灵渲染不抛错');
     // V1.51 中期减负：Boss 战出怪间隔 ×1.35、非首领同屏上限 80、限制区 600 → 800、中后期经验减负
@@ -2480,6 +2493,24 @@ async function visualChecks() {
       && Math.abs(evoRifleW.dmgMul / evoRDmg0 - 1.5) < 1e-9 && Math.abs(evoSniperW.dmgMul / evoSDmg0 - 1.7) < 1e-9
       && evoRifleW.pierce === 3 && evoSniperW.pierce === 4,
       'V1.53 步枪 / 狙击进化去除弹速加成（穿透 +3、伤害 +50% / +70% 不变）');
+    // V1.53：武器专属卡牌用独立颜色区分（card.weapon + 「武器专属」标签；通用武器卡不加）
+    visualSetup(); reset(); state = 'playing';
+    addWeapon('shotgun'); addWeapon('laser');
+    const wPoolV153 = buildUpgradePool();
+    const wcSpec = wPoolV153.find(u => u.id === 'rifle-weakspot');
+    const wcGeneric = wPoolV153.find(u => u.id === 'rifle-rate');
+    assert(wcSpec && wcSpec.weaponCard === true
+      && wcGeneric && !wcGeneric.weaponCard
+      && wPoolV153.filter(u => u.weaponCard).every(u => !/^[a-z]+-(rate|pellet)$/.test(u.id) && u.id !== 'bullet-pierce'),
+      'V1.53 卡牌分类：武器专属卡带 weaponCard 标记，射速 / 弹丸 / 穿透等通用卡不带');
+    upgrades = [wcSpec, wcGeneric];
+    renderUpgradeCards();
+    const wcEl = document.querySelector('#upgrade-cards .card.weapon');
+    assert(wcEl && wcEl.querySelector('.weapon-tag') && wcEl.querySelector('.weapon-tag').textContent === '武器专属'
+      && document.querySelectorAll('#upgrade-cards .card').length === 2
+      && !document.querySelectorAll('#upgrade-cards .card')[1].classList.contains('weapon'),
+      'V1.53 武器专属卡渲染为独立冷蓝样式（card.weapon + 「武器专属」标签），普通卡不受影响');
+    upgrades = [];
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; obstacles = [];

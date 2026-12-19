@@ -3346,7 +3346,7 @@ function buildUpgradePool() {
       pool.push({
         id: 'rifle-weakspot', name: '步枪：弱点洞察',
         desc: `命中敌人时 ${Math.round(RIFLE_WEAKSPOT.chance * 100)}% 概率触发弱点：该次伤害 ×${RIFLE_WEAKSPOT.mul}（金色加粗暴击「!」，仅一次）`,
-        weight: 0.4, route: 'rifle',
+        weight: 0.4, route: 'rifle', weaponCard: true,
         apply() { const w = getWeapon('rifle'); if (w) w.weakspot = true; },
       });
     }
@@ -3357,44 +3357,44 @@ function buildUpgradePool() {
       pool.push({
         id: 'shotgun-closeblast', name: '散弹：贴脸连喷',
         desc: `命中 ${SHOTGUN_BLAST.near}px 内敌人的弹丸伤害 ×${SHOTGUN_BLAST.dmgMul}；正常开火时若目标在 ${SHOTGUN_BLAST.near}px 内，${Math.round(SHOTGUN_BLAST.chance * 100)}% 概率追加一轮连喷（连喷不再触发连喷）；距离衰减降低：${WEAPON_DEFS.shotgun.falloff.far}px 外 ×${WEAPON_DEFS.shotgun.falloff.farMul} → ×${SHOTGUN_FALLOFF.farMul}（仅一次）`,
-        weight: 0.4, route: 'shotgun',
+        weight: 0.4, route: 'shotgun', weaponCard: true,
         apply() { const w = getWeapon('shotgun'); if (w) { w.closeBlast = true; w.falloffSoft = true; } },
       });
     }
     if (poolGate((w.splitChance || 0) < 0.3)) {
-      pool.push({ id: 'shotgun-split', name: '散弹：击杀分裂 +10%', desc: '击杀敌人概率分裂 2 枚弹丸（最多 30%）', weight: W_NORM, route: 'shotgun', apply() { const w = getWeapon('shotgun'); if (!w) return; w.splitChance = Math.min(0.3, (w.splitChance || 0) + 0.1); } });
+      pool.push({ id: 'shotgun-split', name: '散弹：击杀分裂 +10%', desc: '击杀敌人概率分裂 2 枚弹丸（最多 30%）', weight: W_NORM, route: 'shotgun', weaponCard: true, apply() { const w = getWeapon('shotgun'); if (!w) return; w.splitChance = Math.min(0.3, (w.splitChance || 0) + 0.1); } });
     }
     if (poolGate((w.spreadMul || 1) > 0.45)) {
-      pool.push({ id: 'shotgun-focus', name: '散弹：散布 -15%', desc: '弹丸更集中，单体命中更高（最多收紧到 45%）', weight: W_NORM, route: 'shotgun', apply() { const w = getWeapon('shotgun'); if (!w) return; w.spreadMul = Math.max(0.45, (w.spreadMul || 1) * 0.85); } });
+      pool.push({ id: 'shotgun-focus', name: '散弹：散布 -15%', desc: '弹丸更集中，单体命中更高（最多收紧到 45%）', weight: W_NORM, route: 'shotgun', weaponCard: true, apply() { const w = getWeapon('shotgun'); if (!w) return; w.spreadMul = Math.max(0.45, (w.spreadMul || 1) * 0.85); } });
     }
   }
   if (devW('laser')) {
     // 狂暴（V1.38）：改为开火时概率进入短时狂暴，不再永久牺牲移速与伤害
     if (!appliedIds.has('laser-special')) {
-      pool.push({ id: 'laser-special', name: '机枪：狂暴', desc: '开火时 15% 概率进入狂暴 3 秒：射速 +50%（狂暴期间不可再次触发，仅一次）', weight: 0.3, route: 'laser', apply() { const w = getWeapon('laser'); if (w) w.berserk = true; } });
+      pool.push({ id: 'laser-special', name: '机枪：狂暴', desc: '开火时 15% 概率进入狂暴 3 秒：射速 +50%（狂暴期间不可再次触发，仅一次）', weight: 0.3, route: 'laser', weaponCard: true, apply() { const w = getWeapon('laser'); if (w) w.berserk = true; } });
     }
     // V1.45：过热膛线（敌人身上叠层，不要求停火）
     if (!appliedIds.has('laser-overheat')) {
       pool.push({
         id: 'laser-overheat', name: '机枪：过热膛线',
         desc: `机枪命中使敌人叠加「过热」（最多 ${LASER_OVERHEAT.maxLayers} 层，${LASER_OVERHEAT.decaySec} 秒未命中掉 1 层）：每层使其受到的伤害 +${(LASER_OVERHEAT.perLayer * 100).toFixed(1)}%；满层时对该目标的子弹穿透 +${LASER_OVERHEAT.fullPierce}（仅一次）`,
-        weight: 0.4, route: 'laser',
+        weight: 0.4, route: 'laser', weaponCard: true,
         apply() { const w = getWeapon('laser'); if (w) w.overheat = true; },
       });
     }
   }
   if (devW('sniper')) {
-    pool.push({ id: 'sniper-range', name: '狙击枪：射程 +20%', desc: '可以在更远处开火', weight: W_NORM, route: 'sniper', apply() { const w = getWeapon('sniper'); if (!w) return; w.rangeMul = (w.rangeMul || 1) * 1.2; } });
+    pool.push({ id: 'sniper-range', name: '狙击枪：射程 +20%', desc: '可以在更远处开火', weight: W_NORM, route: 'sniper', weaponCard: true, apply() { const w = getWeapon('sniper'); if (!w) return; w.rangeMul = (w.rangeMul || 1) * 1.2; } });
     if (!appliedIds.has('sniper-charge')) {
       // V1.44：旧 +30% / -25% 净 DPS ×0.975（反而降输出）；改为 +45% / -15%（净 ×1.2325）
-      pool.push({ id: 'sniper-charge', name: '狙击枪：蓄力弹', desc: '子弹伤害加成 +45%（同类相加），射速 -15%（仅一次）', weight: 0.5, route: 'sniper', apply() { addDamageBonus('bullet', 0.45); weaponRate('sniper', 0.85); } });
+      pool.push({ id: 'sniper-charge', name: '狙击枪：蓄力弹', desc: '子弹伤害加成 +45%（同类相加），射速 -15%（仅一次）', weight: 0.5, route: 'sniper', weaponCard: true, apply() { addDamageBonus('bullet', 0.45); weaponRate('sniper', 0.85); } });
     }
     // V1.45：斩首（按怪档斩杀线处决）
     if (!appliedIds.has('sniper-execute')) {
       pool.push({
         id: 'sniper-execute', name: '狙击：斩首',
         desc: `狙击命中时若目标生命已低于斩杀线则直接处决：普通 ${Math.round(SNIPER_EXECUTE.normal * 100)}% / 精英 ${Math.round(SNIPER_EXECUTE.elite * 100)}% / 首领 ${Math.round(SNIPER_EXECUTE.boss * 100)}%（显示白色 999，仅一次）`,
-        weight: 0.4, route: 'sniper',
+        weight: 0.4, route: 'sniper', weaponCard: true,
         apply() { const w = getWeapon('sniper'); if (w) w.execute = true; },
       });
     }
@@ -3407,12 +3407,15 @@ function buildUpgradePool() {
     pool.push({ id: 'unlock-lightning', name: '元素：雷电', desc: '子弹开火时 50% 概率召唤闪电攻击 1 名敌人（元素伤害）', weight: 1.2, route: 'lightning', apply() { addSummon('lightning'); } });
   }
   if (poolGate(hasSummon('lightning'))) {
-    pool.push({ id: 'lightning-dmg', name: '雷电伤害 +30%', desc: '雷电伤害提升（同类相加）', weight: W_NORM, route: 'lightning', apply() { summonMul('lightning', 1.3); } });
+    const lmLv = cardLv('lightning-mastery');
+    // V1.53：雷电增伤卡改为「闪电专精 3 段选完之后」才出现（否则会和专精的累计增伤同池抢卡）
+    if (poolGate(lmLv >= 3)) {
+      pool.push({ id: 'lightning-dmg', name: '雷电伤害 +30%', desc: '雷电伤害提升（同类相加；需先选满「闪电专精」）', weight: W_NORM, route: 'lightning', apply() { summonMul('lightning', 1.3); } });
+    }
     if (canPick('lightning-chain', 4)) {
       pool.push({ id: 'lightning-chain', name: '闪电：额外闪电 +1', desc: '额外召唤 1/2/3/4 道闪电，总伤害 -10%/-20%/-30%/-40%；满 4 层触发概率翻倍（100%）', weight: W_NORM, route: 'lightning', apply() { markPick('lightning-chain'); const s = getSummon('lightning'); s.chainLv = Math.min(4, (s.chainLv || 0) + 1); } });
     }
     // 闪电专精（V1.33）：三段纯数值成长 —— 第 1 段就把落雷从单体变成范围伤害
-    const lmLv = cardLv('lightning-mastery');
     if (poolGate(lmLv < 3)) {
       pool.push({
         id: 'lightning-mastery', name: '闪电专精',
@@ -7564,9 +7567,22 @@ function drawVineNet(x, y, r, fade) {
     drawTaper(0, 0, mx, my, ex, ey, 4.2, 1.6, i % 2 ? '#4c8c2c' : '#3c7a30');
     drawLeaf(ex, ey, ang + 0.5, 9, '#8fe06a');
   }
+  // V1.53 美术：外圈更多叶片 + 中心微光脉动
+  for (let i = 0; i < 8; i++) {
+    const ang = (Math.PI * 2 / 8) * i + 0.35 + Math.PI / 8;
+    drawLeaf(Math.cos(ang) * (r - 5), Math.sin(ang) * (r - 5), ang + 0.9, 7, '#6fbf52');
+  }
+  const corePulse = 0.5 + 0.5 * Math.sin(gameTime * 4 + x * 0.02);
+  const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, r * 0.55);
+  glow.addColorStop(0, `rgba(170,240,140,${0.22 + corePulse * 0.16})`);
+  glow.addColorStop(1, 'rgba(120,220,120,0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.55, 0, Math.PI * 2); ctx.fill();
   // 中心绳结
   ctx.fillStyle = '#5aaa45';
   ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#9be060';
+  ctx.beginPath(); ctx.arc(-1.4, -1.4, 2, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 
@@ -7597,23 +7613,72 @@ function drawEnemyStrikes() {
     ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(5, s.r * (1 - p * 0.88)), 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
     if (s.kind === 'net') {
-      // 落点中心：待张开的藤网提示
+      // 落点中心：待张开的藤网提示（V1.53 美术：旋转藤须 + 隐约网纹）
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(gameTime * 0.5);
       ctx.strokeStyle = 'rgba(150,235,160,0.85)';
       ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.32, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath(); ctx.arc(0, 0, s.r * 0.34, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 / 8) * i;
+        ctx.strokeStyle = i % 2 ? 'rgba(140,225,150,0.7)' : 'rgba(190,255,200,0.6)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * s.r * 0.2, Math.sin(a) * s.r * 0.2);
+        ctx.lineTo(Math.cos(a) * (s.r * 0.34 + p * s.r * 0.12), Math.sin(a) * (s.r * 0.34 + p * s.r * 0.12));
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(150,235,160,0.8)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(s.x - s.r * 0.28, s.y); ctx.lineTo(s.x + s.r * 0.28, s.y);
       ctx.moveTo(s.x, s.y - s.r * 0.28); ctx.lineTo(s.x, s.y + s.r * 0.28);
       ctx.moveTo(s.x - s.r * 0.2, s.y - s.r * 0.2); ctx.lineTo(s.x + s.r * 0.2, s.y + s.r * 0.2);
       ctx.moveTo(s.x - s.r * 0.2, s.y + s.r * 0.2); ctx.lineTo(s.x + s.r * 0.2, s.y - s.r * 0.2);
       ctx.stroke();
+      // 外圈旋转藤条
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(-gameTime * 0.8);
+      ctx.strokeStyle = `rgba(120,220,140,${0.35 + p * 0.35})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 9]);
+      ctx.beginPath(); ctx.arc(0, 0, s.r * 0.82, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     } else {
-      // 落石：从上方朝落点砸下的石块（随读条下降）
+      // 落石：从上方朝落点砸下的石块（随读条下降；V1.53 美术：旋转石块 + 拖尾 + 落点碎裂纹）
       const fy = s.y - (1 - p) * 110;
-      ctx.fillStyle = 'rgba(70,52,38,0.85)';
-      ctx.beginPath(); ctx.arc(s.x, fy, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255,150,100,${0.25 + p * 0.3})`;
+      ctx.lineWidth = 1.6;
+      const cr = s.r * 0.55;
+      for (let i = 0; i < 4; i++) {
+        const a = i * 1.57 + 0.4;
+        ctx.beginPath();
+        ctx.moveTo(s.x + Math.cos(a) * cr * 0.25, s.y + Math.sin(a) * cr * 0.25);
+        ctx.lineTo(s.x + Math.cos(a) * cr, s.y + Math.sin(a) * cr);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = `rgba(200,150,105,${0.35 + p * 0.35})`;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(s.x + 3, fy - 16); ctx.lineTo(s.x, fy - 3); ctx.stroke();
+      ctx.save();
+      ctx.translate(s.x, fy);
+      ctx.rotate((1 - p) * 4);
+      ctx.fillStyle = 'rgba(70,52,38,0.9)';
+      ctx.beginPath();
+      ctx.moveTo(-10, -6); ctx.lineTo(2, -11); ctx.lineTo(11, -3); ctx.lineTo(9, 8); ctx.lineTo(-3, 11); ctx.lineTo(-11, 4);
+      ctx.closePath(); ctx.fill();
       ctx.fillStyle = 'rgba(170,140,105,0.95)';
-      ctx.beginPath(); ctx.arc(s.x - 3, fy - 3, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-3, -3, 4.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(230,210,180,0.55)';
+      ctx.beginPath(); ctx.arc(-4, -4.5, 1.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -9505,7 +9570,7 @@ function beginLevelUp(bossBonus) {
       level,
       left: guest.pickLeft,
       total: guest.pickTotal,
-      cards: guest.pendingPick.map(c => ({ id: c.id, name: c.name, desc: c.desc })),
+      cards: guest.pendingPick.map(c => ({ id: c.id, name: c.name, desc: c.desc, k: cardKindOf(c) })),
     });
   }
   openLocalPick();
@@ -9547,7 +9612,9 @@ function setUpgradePanelMode(mode, info = {}) {
     if (mode === 'multi' && left > 0) {
       const total = Math.max(left, info.total || left);
       const picked = Math.max(0, total - left);
-      hint.innerHTML = '<span class="multi-chip">多选</span><span>已选 ' + picked + ' / ' + total + ' 张 · 还可选 ' + left + ' 张（选完自动继续）</span>';
+      let pips = '';
+      for (let i = 0; i < total; i++) pips += '<i class="multi-pip' + (i < picked ? ' done' : '') + '"></i>';
+      hint.innerHTML = '<span class="multi-chip">多选</span><span class="multi-pips" aria-hidden="true">' + pips + '</span><span>已选 ' + picked + ' / ' + total + ' 张 · 还可选 ' + left + ' 张（选完自动继续）</span>';
       hint.classList.remove('hidden');
     } else {
       hint.innerHTML = '';
@@ -9595,7 +9662,7 @@ function resolvePick(p, id) {
     if (idx >= 0) p.pendingPick.splice(idx, 1);
     if (p !== localPlayer()) {
       // 队友还有待选：把剩余候选发过去
-      netSend('pick', { level, left: p.pickLeft, total: p.pickTotal || p.pickLeft, cards: p.pendingPick.map(c => ({ id: c.id, name: c.name, desc: c.desc })) });
+      netSend('pick', { level, left: p.pickLeft, total: p.pickTotal || p.pickLeft, cards: p.pendingPick.map(c => ({ id: c.id, name: c.name, desc: c.desc, k: cardKindOf(c) })) });
     } else {
       // 本机：upgrades 与 pendingPick 是同一条数组引用，splice 后直接重绘
       renderUpgradeCards();
@@ -9667,13 +9734,24 @@ function netGuestPick(p) {
   cards.forEach((c, i) => {
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = 'card';
+    const kind = c.k === 'weapon' ? 'weapon' : (c.k === 'evo' ? 'evo' : '');
+    el.className = 'card' + (kind ? ' ' + kind : '');
+    const copy = document.createElement('span');
+    copy.className = 'card-copy';
+    if (kind) {
+      const tag = document.createElement('span');
+      tag.className = kind === 'evo' ? 'evo-tag' : 'weapon-tag';
+      tag.textContent = kind === 'evo' ? '终极进化' : '武器专属';
+      copy.appendChild(tag);
+    }
     const name = document.createElement('strong');
+    name.className = 'name';
     name.textContent = (i + 1) + '. ' + (c.name || '升级');   // 文案来自房主，一律 textContent
     const desc = document.createElement('p');
-    desc.className = 'dim';
+    desc.className = 'desc';
     desc.textContent = c.desc || '';
-    el.append(name, desc);
+    copy.append(name, desc);
+    el.appendChild(copy);
     el.onclick = () => applyUpgrade(c.id);
     box.appendChild(el);
   });
@@ -9734,8 +9812,13 @@ function pickUpgrades(n) {
   return picked;
 }
 
+// V1.53：卡牌视觉分类 —— 终极进化（金）/ 武器专属（冷蓝）/ 普通
+function cardKindOf(u) { return u.evo ? 'evo' : (u.weaponCard ? 'weapon' : ''); }
+
 function upgradeCardHtml(u, hotkey) {
-  const tag = u.evo ? '<span class="evo-tag">终极进化</span>' : '';
+  const kind = cardKindOf(u);
+  const tag = kind === 'evo' ? '<span class="evo-tag">终极进化</span>'
+    : kind === 'weapon' ? '<span class="weapon-tag">武器专属</span>' : '';
   const text = u.name + ' ' + (u.route || '');
   const icon = u.evo ? '✦' : /火|焰|灼/.test(text) ? '♨' : /雷|电/.test(text) ? 'ϟ' : /冰|霜|冻|凛/.test(text) ? '❄' : /爆/.test(text) ? '✹' : /剑|镰/.test(text) ? '⚔' : /生命|医疗|回复/.test(text) ? '✚' : /枪|弹/.test(text) ? '⌁' : /宠|龙/.test(text) ? '♧' : '◇';
   // 数字角标：提示「按这个数字键可以直接选这张卡」
@@ -9750,7 +9833,8 @@ function renderUpgradeCards() {
   upgrades.forEach((u, i) => {
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = 'card' + (u.evo ? ' evo' : '');
+    const kind = cardKindOf(u);
+    el.className = 'card' + (kind ? ' ' + kind : '');
     el.innerHTML = upgradeCardHtml(u, i + 1);
     el.onclick = () => applyUpgrade(u.id);
     box.appendChild(el);
@@ -9817,7 +9901,8 @@ function renderBossRewardCards() {
   bossRewardOptions.forEach((u, i) => {
     const el = document.createElement('button');
     el.type = 'button';
-    el.className = 'card' + (u.evo ? ' evo' : '');
+    const kind = cardKindOf(u);
+    el.className = 'card' + (kind ? ' ' + kind : '');
     el.innerHTML = upgradeCardHtml(u, i + 1);
     el.onclick = () => pickBossReward(u);
     box.appendChild(el);
@@ -10381,6 +10466,31 @@ function drawTree(o, def) {
   ctx.ellipse(0, base * 0.62, o.r * 0.9 * s + 2, o.r * 0.3 * s + 1, 0, 0, Math.PI * 2);
   ctx.fill();
 
+  // V1.53 美术：破土生长时溅起的泥土；苏醒时脚底透出红光
+  if (g < 1) {
+    const p = g;
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.05 + o.x * 0.01;
+      const rr = o.r * (0.4 + (1 - p) * 0.65);
+      const lift = (1 - p) * o.r * 0.85 * (0.35 + 0.65 * Math.abs(Math.sin(i * 2.1 + o.y * 0.01)));
+      ctx.fillStyle = i % 2 ? 'rgba(122,96,64,0.78)' : 'rgba(86,64,42,0.78)';
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rr, base * 0.48 - lift + Math.sin(a) * rr * 0.35, 2.2 + (i % 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = `rgba(140,108,72,${0.5 * (1 - p)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(0, base * 0.6, o.r * (0.42 + p * 0.3), o.r * (0.14 + p * 0.08), 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (ag > 0.02) {
+    const pulse = 0.5 + 0.5 * Math.sin(gameTime * 6 + o.x * 0.03);
+    const gl = ctx.createRadialGradient(0, base * 0.35, 4, 0, base * 0.35, o.r * 1.9);
+    gl.addColorStop(0, `rgba(255,92,60,${0.10 + ag * 0.16 + pulse * 0.06 * ag})`);
+    gl.addColorStop(1, 'rgba(255,90,60,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.ellipse(0, base * 0.35, o.r * 1.9, o.r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
   ctx.save();
   ctx.translate(0, base);
   ctx.scale(s, s);
@@ -10425,6 +10535,15 @@ function drawTree(o, def) {
     ctx.arc(sway * 0.55 - o.r * 0.26, cy + o.r * 0.08, o.r * 0.12, 0, Math.PI * 2);
     ctx.arc(sway * 0.55 + o.r * 0.28, cy + o.r * 0.08, o.r * 0.12, 0, Math.PI * 2);
     ctx.fill();
+    // V1.53 美术：树冠上飘起的火星
+    for (let i = 0; i < 4; i++) {
+      const ph = (gameTime * 0.85 + i * 0.27 + o.y * 0.001) % 1;
+      const a = i * 1.7 + o.x * 0.01;
+      ctx.fillStyle = `rgba(255,160,90,${(1 - ph) * 0.7 * ag})`;
+      ctx.beginPath();
+      ctx.arc(sway * 0.55 + Math.cos(a) * o.r * 0.7, cy + Math.sin(a) * o.r * 0.4 - ph * o.r * 1.1, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.restore();
 
@@ -10491,9 +10610,23 @@ function drawVines() {
       }
       // V1.51 联动：BOSS 战期间「活化的藤蔓」带一圈脉动提示
       if (hiddenBossActive) {
-        ctx.strokeStyle = `rgba(255,150,90,${0.35 + 0.3 * Math.abs(Math.sin(gameTime * 5 + v.x * 0.02))})`;
+        // V1.53 美术：脉动外圈 + 上升的橙色火星（提示这株藤蔓已被活化）
+        const vp = 0.5 + 0.5 * Math.sin(gameTime * 5 + v.x * 0.02);
+        ctx.strokeStyle = `rgba(255,150,90,${0.3 + vp * 0.4})`;
         ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(0, -2, 24, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, -2, 23 + vp * 3, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(255,205,140,${0.18 + vp * 0.22})`;
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 6]); ctx.lineDashOffset = -gameTime * 16;
+        ctx.beginPath(); ctx.arc(0, -2, 29, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        for (let i = 0; i < 3; i++) {
+          const ph = (gameTime * 0.7 + i / 3) % 1;
+          ctx.fillStyle = `rgba(255,170,100,${(1 - ph) * 0.7})`;
+          ctx.beginPath();
+          ctx.arc(Math.sin(gameTime * 2 + i * 2.1 + v.x) * 10, -4 - ph * 26, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
     ctx.restore();
@@ -10506,9 +10639,10 @@ function drawVines() {
         const my = (v.y + squad.y) / 2 + Math.sin(a) * 16;
         drawTaper(v.x, v.y, mx, my, squad.x, squad.y, 5.5, 2.5, '#4c8c2c');
       }
-      ctx.strokeStyle = 'rgba(155,224,96,0.75)';
+      // V1.53 美术：缠紧的亮色藤芯 + 呼吸光环
+      ctx.strokeStyle = `rgba(155,224,96,${0.55 + 0.25 * Math.abs(Math.sin(gameTime * 6))})`;
       ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(squad.x, squad.y, 22, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(squad.x, squad.y, 22 + Math.sin(gameTime * 6) * 1.5, 0, Math.PI * 2); ctx.stroke();
       for (let i = 0; i < 6; i++) {
         const a = gameTime * 2 + i * 1.05;
         drawLeaf(squad.x + Math.cos(a) * 22, squad.y + Math.sin(a) * 22, a + Math.PI / 2, 8, '#9be060');
@@ -10996,6 +11130,25 @@ function drawTreant(e, friendly) {
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(0, r * 0.95, r * 0.8, r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
 
+  // V1.53 美术：友方树灵的柔光 / 汇聚中树怪向心光环
+  if (friendly) {
+    const gl = ctx.createRadialGradient(0, -r * 1.1, r * 0.2, 0, -r * 1.1, r * 1.6);
+    gl.addColorStop(0, 'rgba(160,240,150,0.16)');
+    gl.addColorStop(1, 'rgba(160,240,150,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.arc(0, -r * 1.1, r * 1.6, 0, Math.PI * 2); ctx.fill();
+  } else if (e.conv) {
+    const pulse = 0.5 + 0.5 * Math.sin(gameTime * 8 + e.x * 0.02);
+    ctx.strokeStyle = `rgba(180,255,140,${0.4 + pulse * 0.35})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, r * 0.15, r * 1.18, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,225,150,0.6)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 5]); ctx.lineDashOffset = gameTime * 28;
+    ctx.beginPath(); ctx.arc(0, r * 0.15, r * 0.9, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
   // 双腿
   drawTaper(-r * 0.24, r * 0.3, -r * 0.5, r * 0.68, -r * 0.46 + walk * r * 0.12, r * 0.98, r * 0.24, r * 0.13, '#4a3320');
   drawTaper(r * 0.24, r * 0.3, r * 0.5, r * 0.68, r * 0.46 - walk * r * 0.12, r * 0.98, r * 0.24, r * 0.13, '#4a3320');
@@ -11043,6 +11196,10 @@ function drawTreant(e, friendly) {
     ctx.beginPath();
     ctx.arc(fx, fy + r * 0.14, r * 0.17, 0.18 * Math.PI, 0.82 * Math.PI);
     ctx.stroke();
+    // V1.53 美术：脸颊红晕
+    ctx.fillStyle = 'rgba(255,165,150,0.35)';
+    ctx.beginPath(); ctx.ellipse(fx - r * 0.34, fy + r * 0.14, r * 0.09, r * 0.055, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(fx + r * 0.34, fy + r * 0.14, r * 0.09, r * 0.055, 0, 0, Math.PI * 2); ctx.fill();
   } else {
     ctx.fillStyle = '#241408';
     ctx.beginPath(); ctx.ellipse(fx - r * 0.18, fy, r * 0.14, r * 0.12, 0, 0, Math.PI * 2); ctx.fill();
@@ -11084,6 +11241,14 @@ function drawTreant(e, friendly) {
     drawLeaf(tx + r * 0.02, ty - r * 0.01, Math.PI * 0.15, r * 0.2, '#8fe06a');
     ctx.fillStyle = '#ffd86a';
     ctx.beginPath(); ctx.arc(tx, ty - r * 0.12, r * 0.09, 0, Math.PI * 2); ctx.fill();
+    // V1.53 美术：头顶上浮的嫩绿光点
+    for (let i = 0; i < 3; i++) {
+      const ph = (gameTime * 0.6 + i / 3) % 1;
+      ctx.fillStyle = `rgba(190,255,160,${(1 - ph) * 0.75})`;
+      ctx.beginPath();
+      ctx.arc(tx + Math.sin(gameTime * 2 + i * 2.1) * r * 0.35, ty - r * 0.2 - ph * r * 0.7, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.restore();
@@ -11102,10 +11267,24 @@ function drawRuinBoss(e) {
   // 阴影
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath(); ctx.ellipse(0, r * 0.95, r * 0.9, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-  // 狂暴红雾
+  // V1.53 美术：失智体会歪歪扭扭地晃动
+  if (mindless) ctx.rotate(Math.sin(gameTime * 3.2) * 0.045);
+  // 狂暴红雾（V1.53 美术：径向渐变 + 飘起余烬）
   if (anger) {
-    ctx.fillStyle = `rgba(255,70,50,${0.10 + 0.06 * Math.abs(Math.sin(gameTime * 5))})`;
-    ctx.beginPath(); ctx.arc(0, -r * 0.4, r * 1.5, 0, Math.PI * 2); ctx.fill();
+    const pulse = 0.5 + 0.5 * Math.sin(gameTime * 5);
+    const halo = ctx.createRadialGradient(0, -r * 0.4, r * 0.4, 0, -r * 0.4, r * 1.7);
+    halo.addColorStop(0, `rgba(255,84,52,${0.16 + pulse * 0.08})`);
+    halo.addColorStop(1, 'rgba(255,60,40,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(0, -r * 0.4, r * 1.7, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 6; i++) {
+      const ph = (gameTime * 0.7 + i / 6) % 1;
+      const a = i * 1.05 + gameTime * 0.3;
+      ctx.fillStyle = `rgba(255,${120 + (i % 2) * 50},60,${(1 - ph) * 0.75})`;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * r * (0.9 + ph * 0.5), -r * 0.4 + Math.sin(a) * r * 0.7 - ph * r * 0.9, Math.max(1.2, r * 0.045), 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   // 盘根双腿（缓慢挪动）
   drawTaper(-r * 0.3, r * 0.35, -r * 0.6, r * 0.7, -r * 0.52 + walk * r * 0.1, r * 1.0, r * 0.3, r * 0.16, '#3a3d3a');
@@ -11127,9 +11306,75 @@ function drawRuinBoss(e) {
     drawTaper(-r * 1.32, -r * 0.35 + raise * 0.7, -r * 1.5, -r * 0.48 + raise * 0.7, -r * 1.7, -r * 0.58 + raise * 0.7 + i * r * 0.2, r * 0.1, r * 0.05, '#2b2e2b');
     drawTaper(r * 1.32, -r * 0.35 + raise * 0.7, r * 1.5, -r * 0.48 + raise * 0.7, r * 1.7, -r * 0.58 + raise * 0.7 + i * r * 0.2, r * 0.1, r * 0.05, '#2b2e2b');
   }
+  // V1.53 美术：蓄力时的道具 / 枝鞭光效
+  if (e.ruinState === 'throwWind' || (e.ruinState === 'dying' && e.dyingMode === 'throw')) {
+    // 举起的整棵树（投掷前摇）
+    ctx.save();
+    ctx.translate(0, -r * 1.85 + Math.sin(gameTime * 14) * r * 0.03);
+    ctx.rotate(Math.sin(gameTime * 9) * 0.06);
+    ctx.fillStyle = '#4a3320'; ctx.fillRect(-r * 0.1, -r * 0.05, r * 0.2, r * 0.7);
+    ctx.fillStyle = '#3f6a32';
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.28, r * 0.42, 0, Math.PI * 2);
+    ctx.arc(-r * 0.32, -r * 0.08, r * 0.28, 0, Math.PI * 2);
+    ctx.arc(r * 0.32, -r * 0.12, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6f9a4f';
+    ctx.beginPath(); ctx.arc(-r * 0.12, -r * 0.38, r * 0.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  } else if (e.ruinState === 'seedWind') {
+    // 掌心 3 颗发亮的绿色种子
+    for (let i = 0; i < 3; i++) {
+      const sx = r * (0.95 + i * 0.2), sy = -r * (1.02 + Math.sin(gameTime * 8 + i) * 0.08);
+      const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 0.2);
+      g.addColorStop(0, 'rgba(220,255,160,0.95)');
+      g.addColorStop(1, 'rgba(110,200,90,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(sx, sy, r * 0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#9be060';
+      ctx.beginPath(); ctx.ellipse(sx, sy, r * 0.08, r * 0.11, 0.5, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (e.ruinState === 'atkWind') {
+    // 横扫前摇：右手缠上一圈蓄势的枝鞭光
+    const k = Math.min(1, (e.ruinT || 0) / HIDDEN_BOSS.atkWind);
+    const hx = r * 1.32, hy = -r * 0.35 + raise * 0.7;
+    const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * (0.45 + k * 0.35));
+    g.addColorStop(0, `rgba(255,170,90,${0.55 + k * 0.4})`);
+    g.addColorStop(1, 'rgba(255,90,50,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(hx, hy, r * (0.45 + k * 0.35), 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = `rgba(255,220,160,${0.55 + k * 0.4})`;
+    ctx.lineWidth = Math.max(2, r * 0.07);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy);
+    ctx.quadraticCurveTo(hx + r * (0.6 + k * 0.5), hy - r * (0.5 - k * 0.3), hx + r * (0.95 + k * 0.7), hy + r * 0.2);
+    ctx.stroke();
+  }
   // 灰化树干
   drawTaper(0, r * 0.45, sway * 0.3, -r * 0.45, sway * 0.5, -r * 1.15, r * 0.48, r * 0.34, '#555a56');
   drawTaper(-r * 0.1, r * 0.35, sway * 0.3 - r * 0.09, -r * 0.45, sway * 0.5 - r * 0.09, -r * 1.05, r * 0.1, r * 0.05, '#7c837d');
+  // V1.53 美术：树皮裂纹与树心微光（狂暴时更亮；失智体只有暗裂纹）
+  const crackPulse = 0.55 + 0.45 * Math.sin(gameTime * (anger ? 7 : 3));
+  ctx.strokeStyle = mindless
+    ? 'rgba(118,120,112,0.55)'
+    : `rgba(255,${anger ? 90 : 112},60,${anger ? 0.55 + crackPulse * 0.45 : 0.3 + crackPulse * 0.3})`;
+  ctx.lineWidth = Math.max(1.4, r * 0.05);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.12, r * 0.3); ctx.lineTo(-r * 0.02, r * 0.02); ctx.lineTo(-r * 0.16, -r * 0.22); ctx.lineTo(-r * 0.04, -r * 0.48);
+  ctx.moveTo(r * 0.14, r * 0.22); ctx.lineTo(r * 0.06, -r * 0.05); ctx.lineTo(r * 0.2, -r * 0.3);
+  ctx.moveTo(-r * 0.02, r * 0.02); ctx.lineTo(r * 0.12, r * 0.08);
+  ctx.stroke();
+  if (!mindless) {
+    const coreR = r * (anger ? 0.42 : 0.3);
+    const core = ctx.createRadialGradient(sway * 0.4, -r * 0.08, 0, sway * 0.4, -r * 0.08, coreR);
+    core.addColorStop(0, `rgba(255,200,120,${anger ? 0.85 : 0.42})`);
+    core.addColorStop(0.4, `rgba(255,90,50,${anger ? 0.55 : 0.2})`);
+    core.addColorStop(1, 'rgba(255,70,40,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(sway * 0.4, -r * 0.08, coreR, 0, Math.PI * 2); ctx.fill();
+  }
   // 鬼怪脸：空洞巨眼 + 红瞳 + 锯齿獠牙大嘴
   const fx = sway * 0.5, fy = -r * 0.5;
   ctx.fillStyle = '#1f2220';
@@ -11164,13 +11409,18 @@ function drawRuinBoss(e) {
     ctx.closePath(); ctx.fill();
   }
   if (mindless) {
-    // 口水
+    // 口水（V1.53 美术：拉丝 + 滴落的水珠）
     ctx.strokeStyle = 'rgba(150,215,255,0.75)';
     ctx.lineWidth = Math.max(1.5, r * 0.05);
     ctx.beginPath();
     ctx.moveTo(fx + r * 0.08, fy + r * (0.52 + open * 0.1));
     ctx.quadraticCurveTo(fx + r * 0.14, fy + r * 0.76, fx + r * 0.05, fy + r * 0.9);
     ctx.stroke();
+    const dropPh = (gameTime * 0.8) % 1;
+    ctx.fillStyle = `rgba(150,215,255,${0.8 - dropPh * 0.6})`;
+    ctx.beginPath();
+    ctx.ellipse(fx + r * 0.06, fy + r * (0.95 + dropPh * 0.25), r * 0.045, r * 0.06, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
   // 巨大灰色树冠（与普通树怪同构，但整体偏灰）
   const cy = -r * 1.52;
@@ -11188,6 +11438,27 @@ function drawRuinBoss(e) {
   // 生出的枝杈（鬼角）
   drawTaper(-r * 0.6, cy - r * 0.1, -r * 0.95, cy - r * 0.7, -r * 0.7, cy - r * 1.1, r * 0.16, r * 0.06, '#3e4440');
   drawTaper(r * 0.6, cy - r * 0.1, r * 0.95, cy - r * 0.7, r * 0.7, cy - r * 1.1, r * 0.16, r * 0.06, '#3e4440');
+  // V1.53 美术：树冠飘落的叶片 / 余烬
+  for (let i = 0; i < 4; i++) {
+    const ph = (gameTime * 0.45 + i * 0.27) % 1;
+    const ox = Math.sin(gameTime * 1.3 + i * 2.3) * r * 0.8 + sway * 0.5;
+    const oy = cy - r * 0.5 + ph * r * 1.5;
+    ctx.save();
+    ctx.globalAlpha = (1 - ph) * 0.8;
+    ctx.translate(ox, oy);
+    ctx.rotate(ph * 6 + i);
+    if (anger) {
+      ctx.fillStyle = i % 2 ? '#ff9a5c' : '#ffcf7a';
+      ctx.beginPath(); ctx.arc(0, 0, Math.max(1.3, r * 0.04), 0, Math.PI * 2); ctx.fill();
+    } else if (mindless) {
+      ctx.fillStyle = '#c9c2a0';
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.07, r * 0.035, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = '#566b58';
+      ctx.beginPath(); ctx.ellipse(0, 0, r * 0.08, r * 0.04, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
   // 进食：被吸向嘴里的树影
   if (e.ruinState === 'eat' && e.eatX !== undefined) {
     const k = Math.min(1, (e.ruinT || 0) / HIDDEN_BOSS.eatTime);
@@ -11218,46 +11489,118 @@ function drawRuinBoss(e) {
       ctx.fillText('★', Math.cos(a) * r * 0.9, cy - r * 0.9 + Math.sin(a) * r * 0.28);
     }
   }
+  // V1.53 美术：垂死挣扎时全身闪红边
+  if (e.ruinState === 'dying') {
+    ctx.strokeStyle = `rgba(255,90,70,${0.45 + 0.35 * Math.abs(Math.sin(gameTime * 16))})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(0, -r * 0.4, r * 1.35, r * 1.85, 0, 0, Math.PI * 2); ctx.stroke();
+  }
   ctx.restore();
 }
 
 // V1.51 毁灭树人相关地面表现：种子 / 投掷落点红圈 / 蓄力预警
 function drawRuinGround() {
-  // 种子：土堆 + 逐渐长出的嫩芽
+  // V1.53 美术：汇聚阶段在汇聚点画一个向心漩涡（让「树怪正往这里融合」一眼可见）
+  if (hiddenBossState && hiddenBossState.phase === 'gather' && hiddenBossState.x !== undefined) {
+    const gx = hiddenBossState.x, gy = hiddenBossState.y;
+    const pulse = 0.5 + 0.5 * Math.sin(gameTime * 5);
+    ctx.save();
+    ctx.translate(gx, gy);
+    const g = ctx.createRadialGradient(0, 0, 6, 0, 0, 150);
+    g.addColorStop(0, `rgba(190,255,150,${0.16 + pulse * 0.06})`);
+    g.addColorStop(0.55, 'rgba(110,180,80,0.08)');
+    g.addColorStop(1, 'rgba(110,180,80,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, 150, 0, Math.PI * 2); ctx.fill();
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = gameTime * 30;
+    for (let ring = 0; ring < 3; ring++) {
+      const ph = (gameTime * 0.55 + ring / 3) % 1;
+      ctx.strokeStyle = `rgba(180,255,150,${0.15 + ph * 0.5})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, Math.max(8, 145 * (1 - ph)), 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(200,255,170,0.4)';
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * 2 / 8) * i + gameTime * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 142, Math.sin(a) * 142);
+      ctx.lineTo(Math.cos(a) * 122, Math.sin(a) * 122);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // 种子：土堆 + 逐渐长出的嫩芽（V1.53 美术：土堆碎土 + 倒数进度环）
   for (const s of ruinSeeds) {
     const p = 1 - Math.max(0, s.t) / (s.maxT || 1);
     ctx.save();
-    ctx.globalAlpha = 0.85;
+    const glow = ctx.createRadialGradient(s.x, s.y, 2, s.x, s.y, 26);
+    glow.addColorStop(0, s.kind === 'shrub' ? 'rgba(150,235,120,0.20)' : 'rgba(170,200,120,0.16)');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(s.x, s.y, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.9;
     ctx.fillStyle = '#3c2f22';
-    ctx.beginPath(); ctx.ellipse(s.x, s.y + 6, 14, 6, 0, 0, Math.PI * 2); ctx.fill();
-    const h = 6 + p * 26;
+    ctx.beginPath(); ctx.ellipse(s.x, s.y + 6, 15 + p * 2, 6 + p, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#584430';
+    ctx.beginPath(); ctx.ellipse(s.x - 4, s.y + 4, 8 + p * 2, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+    // 翻起的碎土
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.57 + s.x * 0.02;
+      ctx.fillStyle = 'rgba(96,72,48,0.8)';
+      ctx.beginPath();
+      ctx.arc(s.x + Math.cos(a) * (14 + p * 8), s.y + 5 + Math.sin(a) * 5 - p * 4, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const h = 6 + p * 28;
     ctx.strokeStyle = s.kind === 'shrub' ? '#6fc05a' : '#8a6a3a';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(s.x, s.y + 4); ctx.quadraticCurveTo(s.x + 4, s.y - h * 0.5, s.x, s.y - h); ctx.stroke();
     ctx.fillStyle = s.kind === 'shrub' ? '#8fe06a' : '#7fae5a';
     ctx.beginPath(); ctx.arc(s.x - 6, s.y - h * 0.72, 6 + p * 5, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(s.x + 7, s.y - h * 0.55, 5 + p * 5, 0, Math.PI * 2); ctx.fill();
-    if (p > 0.75) {
-      ctx.strokeStyle = 'rgba(255,90,80,0.6)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(s.x, s.y, 22, 0, Math.PI * 2); ctx.stroke();
-    }
+    ctx.fillStyle = s.kind === 'shrub' ? '#b6f08c' : '#a8cf7a';
+    ctx.beginPath(); ctx.ellipse(s.x - 10, s.y - h * 0.82, 5 + p * 2, 2.6, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(s.x + 10, s.y - h * 0.66, 4.6 + p * 2, 2.4, 0.5, 0, Math.PI * 2); ctx.fill();
+    // 成熟前的红色倒数环（从 0 收满一圈）
+    ctx.strokeStyle = p > 0.72 ? `rgba(255,120,100,${0.55 + 0.3 * Math.abs(Math.sin(gameTime * 14))})` : 'rgba(255,180,130,0.45)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(s.x, s.y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.02, p)); ctx.stroke();
     ctx.restore();
   }
-  // 飞行中的投掷物落点红圈
+  // 飞行中的投掷物落点红圈（V1.53 美术：旋转虚线外环 + 径向渐变 + 落地进度弧）
   for (const s of ruinShots) {
     const p = Math.min(1, s.t / (s.dur || 1));
     const hot = p > 0.7;
+    const kick = s.kind === 'ruinKick';
+    const rgb = kick ? '255,110,95' : '255,170,110';
     ctx.save();
-    ctx.fillStyle = `rgba(255,70,60,${0.08 + p * 0.16})`;
+    const g = ctx.createRadialGradient(s.tx, s.ty, 2, s.tx, s.ty, s.r);
+    g.addColorStop(0, `rgba(${rgb},${0.12 + p * 0.24})`);
+    g.addColorStop(1, 'rgba(255,70,60,0.04)');
+    ctx.fillStyle = g;
     ctx.beginPath(); ctx.arc(s.tx, s.ty, s.r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = hot ? `rgba(255,130,120,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(255,90,80,0.75)';
+    ctx.strokeStyle = hot ? `rgba(${rgb},${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : `rgba(${rgb},0.78)`;
     ctx.lineWidth = hot ? 3.5 : 2.5;
     ctx.beginPath(); ctx.arc(s.tx, s.ty, s.r, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,215,200,${0.5 + p * 0.45})`;
-    ctx.lineWidth = 1.6; ctx.setLineDash([6, 5]);
-    ctx.beginPath(); ctx.arc(s.tx, s.ty, Math.max(5, s.r * (1 - p * 0.88)), 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,225,205,${0.45 + p * 0.4})`;
+    ctx.lineWidth = 1.6; ctx.setLineDash([6, 5]); ctx.lineDashOffset = gameTime * 26;
+    ctx.beginPath(); ctx.arc(s.tx, s.ty, s.r + 6, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
+    ctx.strokeStyle = `rgba(255,215,200,${0.5 + p * 0.45})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(s.tx, s.ty, Math.max(5, s.r * (1 - p * 0.88)), 0, Math.PI * 2); ctx.stroke();
+    // 落点中心冲击十字
+    ctx.strokeStyle = `rgba(255,235,220,${0.3 + p * 0.35})`;
+    ctx.lineWidth = 1.4;
+    const cr = s.r * 0.22;
+    ctx.beginPath();
+    ctx.moveTo(s.tx - cr, s.ty); ctx.lineTo(s.tx + cr, s.ty);
+    ctx.moveTo(s.tx, s.ty - cr); ctx.lineTo(s.tx, s.ty + cr);
+    ctx.stroke();
     ctx.restore();
   }
   // BOSS 蓄力预警（普通攻击横扫 / 拔树 / 踢树 / 垂死冲刺）
@@ -11269,15 +11612,31 @@ function drawRuinGround() {
       const dir = e.castDir || 0, R = HIDDEN_BOSS.atkRange, half = HIDDEN_BOSS.atkArc;
       ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.fillStyle = `rgba(255,80,60,${0.10 + p * 0.22})`;
+      // 径向渐变填充：越靠外越亮，扇形范围一目了然
+      const fan = ctx.createRadialGradient(0, 0, e.r * 0.5, 0, 0, R);
+      fan.addColorStop(0, `rgba(255,80,50,${0.06 + p * 0.12})`);
+      fan.addColorStop(1, `rgba(255,95,60,${0.20 + p * 0.30})`);
+      ctx.fillStyle = fan;
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, R, dir - half, dir + half); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = `rgba(255,130,110,${0.45 + p * 0.45})`;
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(0, 0, R, dir - half, dir + half); ctx.stroke();
+      // 扇形两侧边界（提示横扫左右范围）
+      ctx.strokeStyle = `rgba(255,120,95,${0.30 + p * 0.35})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(Math.cos(dir - half) * R, Math.sin(dir - half) * R);
+      ctx.moveTo(0, 0); ctx.lineTo(Math.cos(dir + half) * R, Math.sin(dir + half) * R);
+      ctx.stroke();
       ctx.strokeStyle = `rgba(255,220,200,${0.35 + p * 0.45})`;
       ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
       ctx.beginPath(); ctx.arc(0, 0, Math.max(8, R * (0.35 + p * 0.65)), dir - half, dir + half); ctx.stroke();
       ctx.setLineDash([]);
+      // 横扫方向上的亮弧（从左到右扫过）
+      const sweep = dir - half + half * 2 * p;
+      ctx.strokeStyle = `rgba(255,240,210,${0.35 + p * 0.55})`;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.92, sweep - 0.18, sweep + 0.18); ctx.stroke();
       ctx.restore();
     }
     if (e.ruinState === 'throwWind' || e.ruinState === 'kickWind') {
@@ -11285,13 +11644,26 @@ function drawRuinGround() {
       const p = Math.min(1, (e.ruinT || 0) / wind);
       const rr = e.ruinState === 'throwWind' ? HIDDEN_BOSS.treeR : HIDDEN_BOSS.kickR;
       ctx.save();
-      ctx.fillStyle = `rgba(255,70,60,${0.08 + p * 0.16})`;
+      const g = ctx.createRadialGradient(e.castX, e.castY, 2, e.castX, e.castY, rr);
+      g.addColorStop(0, `rgba(255,90,70,${0.14 + p * 0.22})`);
+      g.addColorStop(1, 'rgba(255,70,60,0.04)');
+      ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(e.castX, e.castY, rr, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(255,100,90,0.8)'; ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(e.castX, e.castY, rr, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,210,190,${0.45 + p * 0.4})`; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(e.castX, e.castY, Math.max(5, rr * (1 - p * 0.85)), 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = 'rgba(255,210,190,0.8)'; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
       ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.castX, e.castY); ctx.stroke();
       ctx.setLineDash([]);
+      // 预计飞行方向箭头
+      const ang = Math.atan2(e.castY - e.y, e.castX - e.x);
+      const ax = e.castX - Math.cos(ang) * rr, ay = e.castY - Math.sin(ang) * rr;
+      ctx.save();
+      ctx.translate(ax, ay); ctx.rotate(ang);
+      ctx.fillStyle = `rgba(255,150,120,${0.6 + p * 0.35})`;
+      ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -6); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill();
+      ctx.restore();
       ctx.restore();
     }
     if (e.ruinState === 'dying' && e.dyingMode === 'dash' && e.dyingT < HIDDEN_BOSS.dyingDashWind) {
@@ -11300,10 +11672,20 @@ function drawRuinGround() {
       ctx.save();
       ctx.translate(e.srcX || e.x, e.srcY || e.y);
       ctx.rotate(Math.atan2(e.castY, e.castX));
-      ctx.fillStyle = `rgba(255,60,50,${0.12 + p * 0.25})`;
+      const g = ctx.createLinearGradient(0, 0, len, 0);
+      g.addColorStop(0, `rgba(255,60,50,${0.10 + p * 0.22})`);
+      g.addColorStop(1, `rgba(255,90,60,${0.22 + p * 0.3})`);
+      ctx.fillStyle = g;
       ctx.fillRect(0, -e.r, len, e.r * 2);
       ctx.strokeStyle = 'rgba(255,120,110,0.85)'; ctx.lineWidth = 2.5;
       ctx.strokeRect(0, -e.r, len, e.r * 2);
+      ctx.strokeStyle = `rgba(255,225,190,${0.45 + 0.35 * Math.abs(Math.sin(gameTime * 18))})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 9]); ctx.lineDashOffset = -gameTime * 80;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(len, 0); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = 'rgba(255,150,115,0.85)';
+      ctx.beginPath(); ctx.moveTo(len + 14, 0); ctx.lineTo(len - 2, -e.r * 0.6); ctx.lineTo(len - 2, e.r * 0.6); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
   }
@@ -11316,6 +11698,25 @@ function drawRuinAir() {
     const k = Math.min(1, s.t / (s.dur || 1));
     const x = s.sx + (s.tx - s.sx) * k;
     const y = s.sy + (s.ty - s.sy) * k - Math.sin(k * Math.PI) * 70;
+    const alt = Math.sin(k * Math.PI);
+    // V1.53 美术：地面落影 + 叶片拖尾
+    ctx.save();
+    ctx.fillStyle = `rgba(0,0,0,${0.10 + alt * 0.18})`;
+    ctx.beginPath(); ctx.ellipse(x, s.ty, 18 + alt * 10, 6 + alt * 3, 0, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const ph = Math.max(0, k - 0.08 - i * 0.06);
+      if (ph <= 0) continue;
+      const lx = s.sx + (s.tx - s.sx) * ph - 8 * i;
+      const ly = s.sy + (s.ty - s.sy) * ph - Math.sin(ph * Math.PI) * 70 + 10 * i;
+      ctx.save();
+      ctx.globalAlpha = 0.55 - i * 0.12;
+      ctx.translate(lx, ly);
+      ctx.rotate(k * 8 + i * 1.3);
+      ctx.fillStyle = i % 2 ? '#6f9a4f' : '#4f7a3c';
+      ctx.beginPath(); ctx.ellipse(0, 0, 7, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(k * 5);
@@ -11323,6 +11724,8 @@ function drawRuinAir() {
     ctx.fillRect(-6, -6, 12, 34);
     ctx.fillStyle = '#3f6a32';
     ctx.beginPath(); ctx.arc(0, -18, 20, 0, Math.PI * 2); ctx.arc(-14, -6, 13, 0, Math.PI * 2); ctx.arc(14, -8, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#6f9a4f';
+    ctx.beginPath(); ctx.arc(-5, -24, 9, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 }
@@ -11333,14 +11736,34 @@ function drawForestAllies() {
   for (const a of forestAllies) {
     if (a.hp <= 0) continue;
     ctx.save();
+    // V1.53 美术：柔光底 + 旋转虚线光环 + 环绕光点
+    const halo = ctx.createRadialGradient(a.x, a.y - a.r * 0.4, a.r * 0.3, a.x, a.y - a.r * 0.4, a.r * 2.2);
+    halo.addColorStop(0, 'rgba(150,235,140,0.22)');
+    halo.addColorStop(0.6, 'rgba(110,220,140,0.08)');
+    halo.addColorStop(1, 'rgba(110,220,140,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(a.x, a.y - a.r * 0.4, a.r * 2.2, 0, Math.PI * 2); ctx.fill();
     drawTreant({ x: a.x, y: a.y, r: a.r }, true);
-    ctx.strokeStyle = 'rgba(140,235,155,0.85)';
+    ctx.strokeStyle = 'rgba(140,235,155,0.8)';
     ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.lineDashOffset = -gameTime * 20;
     ctx.beginPath(); ctx.arc(a.x, a.y - a.r * 0.4, a.r * 1.55, 0, Math.PI * 2); ctx.stroke();
-    // 血条
+    ctx.setLineDash([]);
+    for (let i = 0; i < 3; i++) {
+      const ang = gameTime * 1.4 + i * (Math.PI * 2 / 3);
+      const px = a.x + Math.cos(ang) * a.r * 1.65;
+      const py = a.y - a.r * 0.4 + Math.sin(ang) * a.r * 0.7;
+      const tw = 0.5 + 0.5 * Math.sin(gameTime * 5 + i * 2);
+      ctx.fillStyle = `rgba(210,255,180,${0.35 + tw * 0.55})`;
+      ctx.beginPath(); ctx.arc(px, py, 2 + tw * 1.2, 0, Math.PI * 2); ctx.fill();
+    }
+    // 血条（圆角）
     const w = 30, pct = Math.max(0, Math.min(1, a.hp / (a.maxHp || 1)));
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(a.x - w / 2, a.y - a.r * 2.15, w, 4);
-    ctx.fillStyle = '#8fe06a'; ctx.fillRect(a.x - w / 2, a.y - a.r * 2.15, w * pct, 4);
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    ctx.beginPath(); ctx.roundRect(a.x - w / 2 - 1, a.y - a.r * 2.15 - 1, w + 2, 6, 3); ctx.fill();
+    ctx.fillStyle = '#8fe06a';
+    ctx.beginPath(); ctx.roundRect(a.x - w / 2, a.y - a.r * 2.15, Math.max(1, w * pct), 4, 2); ctx.fill();
     ctx.restore();
   }
 }
@@ -11518,6 +11941,14 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
       bush('#2f5a28', 1.08, 0, r * .06);
       bush('#4f8a3e', 1, 0, 0);
       bush('#8fc06a', 0.4, -r * .22, -r * .28);
+      // V1.53 美术：灌木上的小花 / 浆果（一眼认出是灌木而不是普通树怪）
+      const berries = [[-r * 0.42, -r * 0.78, '#ffd86a'], [r * 0.36, -r * 0.92, '#ff9e8a'], [r * 0.52, -r * 0.5, '#ffd86a'], [-r * 0.22, -r * 1.12, '#ff9e8a']];
+      for (const [bx, by, bcol] of berries) {
+        ctx.fillStyle = bcol;
+        ctx.beginPath(); ctx.arc(sway * .5 + bx, by, r * 0.07, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath(); ctx.arc(sway * .5 + bx - r * 0.02, by - r * 0.02, r * 0.025, 0, Math.PI * 2); ctx.fill();
+      }
       // 红眼（与树怪同款）
       ctx.fillStyle = '#241408';
       ctx.beginPath(); ctx.ellipse(-r * .18, -r * .22, r * .13, r * .11, 0, 0, Math.PI * 2); ctx.fill();
@@ -11537,6 +11968,12 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
       if (rock) {
         // 普攻（落石）：手里举着一块明显棱角分明的灰石头
         const sx = r * 1.28, sy = -r * 1.42 + Math.sin(gameTime * 10) * r * 0.04;
+        // V1.53 美术：石块蓄力光晕
+        const glowR = ctx.createRadialGradient(sx, sy, 2, sx, sy, r * 0.75);
+        glowR.addColorStop(0, `rgba(255,190,120,${0.32 + 0.24 * Math.abs(Math.sin(gameTime * 10))})`);
+        glowR.addColorStop(1, 'rgba(255,150,90,0)');
+        ctx.fillStyle = glowR;
+        ctx.beginPath(); ctx.arc(sx, sy, r * 0.75, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#8f9499'; ctx.strokeStyle = '#343a3f'; ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(sx - r * .16, sy - r * .22); ctx.lineTo(sx + r * .1, sy - r * .34); ctx.lineTo(sx + r * .3, sy - r * .12);
@@ -11549,6 +11986,12 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
         const cx = r * 1.3, cy = -r * 1.34 + Math.sin(gameTime * 9) * r * 0.05;
         ctx.save();
         ctx.translate(cx, cy); ctx.rotate(Math.sin(gameTime * 10) * 0.5);
+        // V1.53 美术：藤蔓环蓄力光晕
+        const glowN = ctx.createRadialGradient(0, 0, 2, 0, 0, r * 0.62);
+        glowN.addColorStop(0, `rgba(140,240,150,${0.28 + 0.2 * Math.abs(Math.sin(gameTime * 10))})`);
+        glowN.addColorStop(1, 'rgba(110,220,130,0)');
+        ctx.fillStyle = glowN;
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = '#2f6f33'; ctx.lineWidth = Math.max(2.5, r * 0.1);
         ctx.beginPath(); ctx.ellipse(0, 0, r * 0.36, r * 0.22, 0, 0, Math.PI * 2); ctx.stroke();
         ctx.strokeStyle = '#8fe06a'; ctx.lineWidth = Math.max(1.4, r * 0.05);
@@ -11640,6 +12083,10 @@ function drawEnemyWarnings(e) {
       }
       ctx.fillStyle = rock ? `rgba(255,170,120,${0.3 + k * 0.55})` : `rgba(100,225,135,${0.3 + k * 0.55})`;
       ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (0.45 + k * 0.7), 0, Math.PI * 2); ctx.fill();
+      // V1.53 美术：本体蓄力进度弧（橙 = 落石 / 绿 = 藤网）
+      ctx.strokeStyle = rock ? `rgba(255,185,125,${0.5 + k * 0.45})` : `rgba(130,240,160,${0.5 + k * 0.45})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 9 + k * 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke();
     } else {
       const t = nearestSoldier(e.x, e.y);
       if (t) {
@@ -11704,6 +12151,16 @@ function drawEnemies() {
         ctx.lineTo(e.x + Math.cos(a - 0.4) * (e.r + 8), e.y + Math.sin(a - 0.4) * (e.r + 8));
         ctx.closePath(); ctx.fill();
       }
+    }
+    // V1.53 美术：灌木读条时脚下亮起招式色地面光环（落石橙 / 藤网绿），区分普攻与控制
+    if (e.type === 'elite' && e.eliteKind === 'net' && (e.warnT || 0) > 0) {
+      const rockCast = e.castKind === 'rock';
+      const k = 1 - Math.max(0, Math.min(1, e.warnT / (rockCast ? ELITE_NET.rockWind : ELITE_NET.netWind)));
+      ctx.save();
+      ctx.strokeStyle = rockCast ? `rgba(255,170,110,${0.35 + k * 0.5})` : `rgba(120,235,150,${0.35 + k * 0.5})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r * 0.62, e.r * (0.95 + k * 0.3), e.r * (0.42 + k * 0.12), 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     }
 
     if (e.type === 'boss') {

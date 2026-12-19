@@ -1709,6 +1709,27 @@ input[type='checkbox'] {
   letter-spacing: 1px;
 }
 
+/* 已选 / 剩余进度圆点：亮金 = 已选，暗圈 = 还可选 */
+.multi-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.multi-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid #f2cc83aa;
+  background: transparent;
+  box-sizing: border-box;
+}
+
+.multi-pip.done {
+  background: var(--gold);
+  box-shadow: 0 0 6px #f2cc8399;
+}
+
 #upgrade-cards {
   display: flex;
   flex-direction: column;
@@ -1813,6 +1834,38 @@ input[type='checkbox'] {
 .evo-tag {
   display: inline-block;
   color: var(--gold);
+  font-size: 9px;
+  margin-bottom: 5px;
+  letter-spacing: 2px;
+}
+
+/* V1.53：武器专属卡 —— 冷蓝钢铁色，与金色的终极进化、普通绿卡区分开 */
+.card.weapon {
+  border-color: #7fc4e866;
+  background: linear-gradient(115deg, #1e3d4a, #172f3a);
+}
+
+.card.weapon:hover {
+  background: linear-gradient(115deg, #274f60, #1c3945);
+  border-color: #8fd6ff;
+}
+
+.card.weapon .card-icon, .card.weapon .name {
+  color: #9bd8ff;
+}
+
+.card.weapon .card-icon {
+  background: #7fc4e81a;
+  border-color: #7fc4e840;
+}
+
+.card.weapon .card-arrow {
+  color: #8fd6ffaa;
+}
+
+.weapon-tag {
+  display: inline-block;
+  color: #8fd6ff;
   font-size: 9px;
   margin-bottom: 5px;
   letter-spacing: 2px;
