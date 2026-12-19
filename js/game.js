@@ -1191,7 +1191,7 @@ const AFFIX_DEFS = {
 const ELITE_NET = {
   color: '#3ecf6e', name: '织网者',
   range: 300, keep: 170, cd: 5, root: 1.5, immune: 3,
-  netWind: 0.8, netR: 78,                       // 补网：预警时长 / 落点范围半径
+  netWind: 0.8, netR: 60,                       // 补网：预警时长 / 落点范围半径（V1.51：78 → 60）
   rockCd: 2.0, rockWind: 0.75, rockR: 58, rockMul: 1.4,  // 落石：间隔 / 预警 / 半径 / 伤害倍率（相对精英基础伤害）
 };
 const ELITE_BUFFER = {
@@ -1276,7 +1276,7 @@ const BOSS_KINDS = {
 
 // 首领竞技场：出场时以玩家当前位置为场心划一块圆形场地，**只禁止玩家走出**；
 // 首领与小怪可以自由进出（否则首领冲刺出去后玩家就被困在打不到它的圈里）。首领阵亡即解除。
-const BOSS_ARENA_R = 600;    // 场地半径（世界单位，直径 1200 = 屏幕可见宽度的 2 倍）
+const BOSS_ARENA_R = 800;    // 场地半径（世界单位，直径 1600 ≈ 屏幕可见宽度的 2.67 倍；V1.51：600 → 800，给走位 / 绕背留空间）
 let bossArena = null;        // { x, y, r } —— 场心取首领出场时的玩家位置
 const BOSS_ORDER = ['charge', 'barrage', 'summoner', 'splitter'];
 
@@ -7568,15 +7568,18 @@ function drawEnemyStrikes() {
     }
     const p = 1 - Math.max(0, s.t) / (s.maxT || 1);          // 0 → 1
     const hot = p > 0.7;
+    const isNet = s.kind === 'net';
     ctx.save();
-    // 红色落点预警圈（网 / 落石共用）
-    ctx.fillStyle = `rgba(255,70,60,${0.08 + p * 0.16})`;
+    // V1.51：落点预警圈按招式分色 —— 藤网（控制）青绿、落石（普攻）橙红
+    ctx.fillStyle = isNet ? `rgba(80,210,140,${0.07 + p * 0.15})` : `rgba(255,70,60,${0.08 + p * 0.16})`;
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = hot ? `rgba(255,130,120,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(255,90,80,0.75)';
+    ctx.strokeStyle = isNet
+      ? (hot ? `rgba(150,255,190,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(110,230,160,0.75)')
+      : (hot ? `rgba(255,130,120,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(255,90,80,0.75)');
     ctx.lineWidth = hot ? 3.5 : 2.5;
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
     // 内圈收缩读条（缩到中心 = 落地）
-    ctx.strokeStyle = `rgba(255,215,200,${0.5 + p * 0.45})`;
+    ctx.strokeStyle = isNet ? `rgba(215,255,230,${0.5 + p * 0.45})` : `rgba(255,215,200,${0.5 + p * 0.45})`;
     ctx.lineWidth = 1.6;
     ctx.setLineDash([6, 5]);
     ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(5, s.r * (1 - p * 0.88)), 0, Math.PI * 2); ctx.stroke();
@@ -8767,6 +8770,8 @@ function collectXp(v) {
 //     两个竞技场还会互相覆盖。
 const WAVE_TIME = 20;      // 每波时长（秒）
 const MAX_ALIVE = 180;     // 同屏敌人上限：到顶就先停刷，等玩家清掉一批再继续（防止后期堆积到卡顿）
+const MAX_ALIVE_BOSS = 80; // V1.51：Boss 战期间「非首领」同屏上限（压住「不打 Boss 就无限堆怪」）
+const BOSS_SPAWN_RELIEF = 1.35;   // V1.51：Boss 存活期间出怪间隔倍率（1.35 ≈ 出怪量 -26%）
 
 // 波次目标（V1.35 第二阶段需求 4）：算出「距下一次精英 / 下一个首领」还有多少秒。
 //   精英出现在 5 / 10 / 15 / 20… 波（V1.38：频率提高为每 5 波一次，首领波也同场刷精英），
@@ -8798,7 +8803,9 @@ function waveEta(sec) { return Number.isFinite(sec) ? fmtTime(sec) : '—'; }
 // V1.42 不再改密度，改的是前 3 波怪物池（远程 18% → 30%）与移速（×1.1）。
 function spawnInterval() {
   const pace = (1 + 0.35 * (wave - 1)) * Math.min(2.0, spawnScale()) * coopSpawnMul();
-  return Math.max(0.10, (4.0 / pace) * earlySpawnMul());
+  // V1.51：Boss 存活期间出怪间隔 ×1.35（出怪量约 -26%），避免打 Boss 时小怪越堆越多
+  const bossRelief = (bossArena || enemies.some(e => e.type === 'boss')) ? BOSS_SPAWN_RELIEF : 1;
+  return Math.max(0.10, (4.0 / pace) * earlySpawnMul() * bossRelief);
 }
 
 function updateSpawning(dt) {
@@ -8819,7 +8826,10 @@ function updateSpawning(dt) {
   }
 
   spawnTimer -= dt;
-  if (spawnTimer > 0 || enemies.length >= MAX_ALIVE) return;
+  // V1.51：Boss 战期间非首领同屏上限压到 80（防「不打 Boss 就无限堆怪」）；普通波仍为 MAX_ALIVE = 180
+  const aliveCap = bossAlive ? MAX_ALIVE_BOSS : MAX_ALIVE;
+  const aliveCount = bossAlive ? enemies.reduce((n, e) => n + (e.type === 'boss' ? 0 : 1), 0) : enemies.length;
+  if (spawnTimer > 0 || aliveCount >= aliveCap) return;
   spawnEnemy();
   spawnTimer = spawnInterval();
 }
@@ -9453,9 +9463,15 @@ function rollPickFor(p) {
 }
 
 // 升级入口：给每名玩家各挂一份待选；客机那份发过去，本机那份弹面板
+// V1.51：中后期升级经验减负 —— 1~9 级保持 V1.38 的 ×1.20+6；10 级起改为 ×1.17+6
+//   （怪物血量 +10%/波、经验获取只 +2%/波，旧的 ×1.20 复利会让中期之后升级明显掉队）
+function xpRequirementAfter(cur, level) {
+  return Math.floor(cur * (level >= 10 ? 1.17 : 1.20) + 6);
+}
+
 function beginLevelUp() {
   level++;
-  xpToNext = Math.floor(xpToNext * 1.20 + 6);   // V1.38：成长系数 1.23 → 1.20（配合 XP_BASE 38 只抬前期）
+  xpToNext = xpRequirementAfter(xpToNext, level);
   // 每名玩家各抽一份候选；抽空了就置 null（**不能用空数组**：空数组是真值，会让「等所有人选完」永远判不成立）
   players.forEach(p => { const c = rollPickFor(p); p.pendingPick = (c && c.length) ? c : null; });
   if (!players.some(p => p.pendingPick)) return;      // 全员都没得选：当作没升级，世界不冻结
@@ -11390,6 +11406,38 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
       ctx.fillStyle = `rgba(255,86,60,${glow})`;
       ctx.beginPath(); ctx.arc(-r * .18, -r * .23, r * .06, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(r * .18, -r * .23, r * .06, 0, Math.PI * 2); ctx.fill();
+      // V1.51：两只小枝手臂 + 读条时手里的道具（普攻举石块 / 控制甩藤蔓环）
+      const casting = (e.warnT || 0) > 0;
+      const rock = casting && e.castKind === 'rock';
+      const netCast = casting && e.castKind !== 'rock';
+      const armWave = Math.sin(gameTime * 8) * r * 0.05;
+      poly([[-r * .56, -r * .04], [-r * .84, -r * .2], [-r * 1.04, -r * .36 - armWave], [-r * .96, -r * .45 - armWave], [-r * .74, -r * .3], [-r * .5, -r * .14]], '#4a3320', '#2b1a0e', 1);
+      const handY = (rock || netCast) ? -r * .99 : -r * .42;
+      poly([[r * .56, -r * .04], [r * .84, -r * .2], [r * 1.02, handY + r * .12], [r * .94, handY], [r * .74, -r * .3], [r * .5, -r * .14]], '#4a3320', '#2b1a0e', 1);
+      if (rock) {
+        // 普攻（落石）：手里举着一块明显棱角分明的灰石头
+        const sx = r * 1.28, sy = -r * 1.42 + Math.sin(gameTime * 10) * r * 0.04;
+        ctx.fillStyle = '#8f9499'; ctx.strokeStyle = '#343a3f'; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(sx - r * .16, sy - r * .22); ctx.lineTo(sx + r * .1, sy - r * .34); ctx.lineTo(sx + r * .3, sy - r * .12);
+        ctx.lineTo(sx + r * .24, sy + r * .2); ctx.lineTo(sx - r * .06, sy + r * .28); ctx.lineTo(sx - r * .26, sy + r * .04);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(235,240,245,0.55)';
+        ctx.beginPath(); ctx.arc(sx - r * .04, sy - r * .14, r * .1, 0, Math.PI * 2); ctx.fill();
+      } else if (netCast) {
+        // 控制（补网）：手里甩着一圈带叶的绿色藤蔓环
+        const cx = r * 1.3, cy = -r * 1.34 + Math.sin(gameTime * 9) * r * 0.05;
+        ctx.save();
+        ctx.translate(cx, cy); ctx.rotate(Math.sin(gameTime * 10) * 0.5);
+        ctx.strokeStyle = '#2f6f33'; ctx.lineWidth = Math.max(2.5, r * 0.1);
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 0.36, r * 0.22, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#8fe06a'; ctx.lineWidth = Math.max(1.4, r * 0.05);
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 0.36, r * 0.22, 0, 0.4, Math.PI * 1.5); ctx.stroke();
+        ctx.fillStyle = '#9be060';
+        ctx.beginPath(); ctx.ellipse(r * .4, -r * .06, r * .12, r * .06, 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(-r * .4, r * .08, r * .11, r * .055, Math.PI + 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
     } else {
       ellipse(0, 0, r*.9, r*.9);
       for (let i=0;i<8;i++) { const a=i*Math.PI/4; poly([[Math.cos(a)*r*.65,Math.sin(a)*r*.65],[Math.cos(a+.18)*(r+9),Math.sin(a+.18)*(r+9)],[Math.cos(a-.18)*(r+9),Math.sin(a-.18)*(r+9)]], body, dark, 1); }

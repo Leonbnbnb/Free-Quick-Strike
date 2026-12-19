@@ -516,6 +516,7 @@ async function visualChecks() {
     coopSpawnLocalAlly();
     assert(coopExtra() === 1 && coopHpMul() === 1.6 && coopSpawnMul() === 1.25,
       '双人局：血量 ×1.6、出怪节奏 ×1.25（相乘正好 2.0 倍，与实测的 1.84~1.98 对齐）');
+    enemies = []; bossArena = null;   // 上面的 Boss 已离场：避免 Boss 战的 ×1.35 出怪减压干扰双人倍率比较
     assert(Math.abs(spawnInterval() - soloIv * 0.8) < 1e-6,
       '双人局出怪间隔收紧到单人的 0.8 倍', 'solo=' + soloIv + ' duo=' + spawnInterval());
     enemies = [];
@@ -2362,17 +2363,48 @@ async function visualChecks() {
     let v151RenderThrew = false;
     try {
       drawEnemyModel(bush, ELITE_NET.color);
+      // 灌木读条道具：普攻举石块 / 控制甩藤蔓环（V1.51 优化）
+      drawEnemyModel({ type: 'elite', eliteKind: 'net', r: 28, x: squad.x + 60, y: squad.y, hitFlashUntil: -1, warnT: 0.4, castKind: 'rock' }, ELITE_NET.color);
+      drawEnemyModel({ type: 'elite', eliteKind: 'net', r: 28, x: squad.x + 60, y: squad.y, hitFlashUntil: -1, warnT: 0.4, castKind: 'net' }, ELITE_NET.color);
       ruinSeeds.push({ x: squad.x + 50, y: squad.y + 50, t: 1, maxT: 2, kind: 'treant' });
       ruinShots.push({ kind: 'ruinTree', sx: squad.x + 150, sy: squad.y, tx: squad.x, ty: squad.y, r: 70, dmg: 0, t: 0.2, dur: 0.55 });
       ruinShots.push({ kind: 'ruinKick', sx: squad.x + 150, sy: squad.y, tx: squad.x, ty: squad.y, r: 56, dmg: 20, t: 0.2, dur: 0.4 });
       forestAllies.push({ x: squad.x + 80, y: squad.y + 40, hp: HIDDEN_BOSS.allyHp, maxHp: HIDDEN_BOSS.allyHp, r: 36, atkCd: 0 });
       enemies.push({ type: 'boss', kind: 'ruin', x: squad.x + 140, y: squad.y, r: 46, hp: 100, maxHp: 100, ruinState: 'atkWind', ruinT: 0.2, castDir: Math.PI, mindless: true });
       enemies.push({ type: 'boss', kind: 'ruin', x: squad.x - 140, y: squad.y, r: 46, hp: 100, maxHp: 100, ruinState: 'atkWind', ruinT: 0.2, castDir: 0 });
+      enemyStrikes.push({ kind: 'net', x: squad.x + 90, y: squad.y + 60, r: ELITE_NET.netR, t: 0.3, maxT: ELITE_NET.netWind, phase: 'warn', dmg: 0 });
+      enemyStrikes.push({ kind: 'rock', x: squad.x - 90, y: squad.y + 60, r: ELITE_NET.rockR, t: 0.3, maxT: ELITE_NET.rockWind, phase: 'warn', dmg: 20 });
       squad.cageT = 1; squad.netT = 1;
       const greyTr = enemies.find(e => e.type === 'treant') || null;
       render(); render();
     } catch (err) { v151RenderThrew = true; }
-    assert(!v151RenderThrew, 'V1.51 灌木 / 毁灭树人 / 失智毁灭树人 / 种子 / 投掷物 / 树笼 / 友方树灵渲染不抛错');
+    assert(!v151RenderThrew, 'V1.51 灌木（含石头/藤蔓读条道具）/ 毁灭树人 / 失智毁灭树人 / 种子 / 投掷物 / 树笼 / 友方树灵渲染不抛错');
+    // V1.51 中期减负：Boss 战出怪间隔 ×1.35、非首领同屏上限 80、限制区 600 → 800、中后期经验减负
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; bossArena = null; wave = 10; bossKills = 0; spawnTimer = 0;
+    const ivNoBoss = spawnInterval();
+    spawnEnemy('boss', squad.x + 600, squad.y, { bossKind: 'charge', noDrop: true });
+    assert(BOSS_ARENA_R === 800 && bossArena && bossArena.r === 800,
+      'V1.51 Boss 限制区扩大：BOSS_ARENA_R 600 → 800（直径 1600）');
+    assert(Math.abs(spawnInterval() - ivNoBoss * BOSS_SPAWN_RELIEF) < 1e-9 && Math.abs(BOSS_SPAWN_RELIEF - 1.35) < 1e-9,
+      'V1.51 Boss 存活期间出怪间隔 ×1.35（出怪量约 -26%）');
+    for (let i = 0; i < MAX_ALIVE_BOSS; i++) spawnEnemy('grunt', squad.x + 300 + (i % 10) * 20, squad.y + 200 + Math.floor(i / 10) * 20, { affixes: [] });
+    spawnTimer = 0;
+    updateSpawning(1 / 60);
+    assert(enemies.filter(e => e.type !== 'boss').length === MAX_ALIVE_BOSS && MAX_ALIVE_BOSS === 80,
+      'V1.51 Boss 战时非首领同屏上限 80：到达上限后停止刷怪');
+    enemies.pop();
+    spawnTimer = 0;
+    updateSpawning(1 / 60);
+    assert(enemies.filter(e => e.type !== 'boss').length === MAX_ALIVE_BOSS,
+      'V1.51 Boss 战同屏上限：清掉一只后可继续补一只');
+    assert(ELITE_NET.netR === 60 && ELITE_NET.netR < 78 && ELITE_NET.cd === 5,
+      'V1.51 织网者藤网范围 78 → 60，补网仍为 5s 冷却（不是一直投）');
+    assert(xpRequirementAfter(86, 5) === 109 && xpRequirementAfter(208, 9) === 255
+      && xpRequirementAfter(255, 10) === 304 && xpRequirementAfter(1350, 20) === 1585
+      && xpRequirementAfter(1585, 21) === 1860,
+      'V1.51 中后期升级经验减负：1~9 级保持 ×1.20+6，10 级起 ×1.17+6（Lv20 需 2086 → 1585）');
+    enemies = []; bossArena = null; state = 'playing';
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; obstacles = [];
