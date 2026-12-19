@@ -2076,7 +2076,7 @@ async function visualChecks() {
       'V1.51 树怪汇聚融合（越融越大）→ 凑满 5 只生成毁灭树人，且没有场地限制');
     assert(convBoss && convBoss.maxHp > 0 && convBoss.ruinState === '' && convBoss.deathStarted === false,
       'V1.51 毁灭树人入场为满血、可正常行动');
-    // 汇聚失败补偿：汇聚期间场上树怪总质量被打到 5 以下 → 立刻出现一次 BOSS 奖励选择
+    // 汇聚失败：汇聚期间场上树怪总质量被打到 5 以下 → 不出完整 BOSS，改为出现「失智的毁灭树人」
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
     vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
@@ -2085,8 +2085,12 @@ async function visualChecks() {
     enemies.filter(e => e.type === 'treant').slice(0, 2).forEach(e => { e.dead = true; });
     enemies = enemies.filter(e => !e.dead);
     updateHiddenConverge(1 / 60);
-    assert(hiddenBossState === null && state === 'bossreward' && enemies.every(e => e.type !== 'boss'),
-      'V1.51 汇聚失败：树怪被打到 5 只以下 → 不生成 BOSS，并补偿一次 BOSS 奖励选择');
+    const mindless0 = enemies.find(e => e.type === 'boss' && e.kind === 'ruin' && e.mindless) || null;
+    const expMindHp = BOSS_KINDS.ruin.hp * bossHpScale() * ENEMY_HP_MUL * HIDDEN_BOSS.mindlessHpMul * coopHpMul();
+    assert(hiddenBossState === null && mindless0 && Math.abs(mindless0.maxHp - expMindHp) < 1e-6
+      && mindless0.dmg < ENEMY_TYPES.boss.dmg * enemyDmgScale() * earlyDmgMul()
+      && mindless0.speed > BOSS_KINDS.ruin.speed * enemySpeedScale() * earlySpeedMul() * 2,
+      'V1.51 汇聚失败：树怪被打到 5 只以下 → 不生成完整 BOSS，改为出现失智的毁灭树人（血少 / 伤害低 / 移速快）');
     // 机制一：拔树（未苏醒）→ 红圈预警 → 命中禁锢 + 持续掉血；踢树（已苏醒）→ 击退 + 伤害且树怪扣等量血
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
@@ -2193,17 +2197,17 @@ async function visualChecks() {
     }
     assert(victory && rb5.dead && forestBlessed && Math.abs(stats.maxHp - maxHpBefore * 2) < 1e-9 && state === 'bossreward',
       'V1.51 机制五/胜利：垂死挣扎后死亡 → 额外获得「树林庇护」（血量上限翻倍）+ 一次 BOSS 奖励');
-    // 树林庇护：常驻回血（3s 回 1%）；树下 1s 回 1%；一段时间后树木苏醒为友方树灵，小怪会主动打树灵
+    // 树林庇护：常驻回血（3s 回 1%）；树下 1s 回 1%；站在树旁按原读条方式唤醒友方树灵，小怪会主动打树灵
     state = 'playing';
     squadHp = squadMaxHp - 50;
     const hpReg0 = squadHp;
     for (let i = 0; i < 200; i++) updatePlayerCombat(P1, 1 / 60);   // ~3.33s
     assert(squadHp > hpReg0 + squadMaxHp * 0.008, 'V1.51 树林庇护：常驻每 3s 回 1% 最大生命');
-    obstacles.push({ x: squad.x + 20, y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
-    forestAllyCd = 0;
-    updateForestAllies(1 / 60);
-    assert(forestAllies.length === 1 && forestAllies[0].maxHp === HIDDEN_BOSS.allyHp,
-      'V1.51 树林庇护：树木一段时间后苏醒为友方树灵（上限 5）');
+    obstacles = [{ x: squad.x + 30, y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 }];
+    for (let i = 0; i < 60 * 5 && forestAllies.length < 1; i++) updateObstacles(1 / 60);
+    assert(forestAllies.length === 1 && forestAllies[0].maxHp === HIDDEN_BOSS.allyHp
+      && obstacles.filter(o => o.type === 'tree').length === 0,
+      'V1.51 树林庇护：站在树旁（沿用唤醒树怪的读条方式）唤醒友方树灵（上限 5，不再是定时自动苏醒）');
     // 友方树灵会打敌人；小怪也会主动攻击它
     forestAllies[0].x = squad.x + 300; forestAllies[0].y = squad.y;
     spawnEnemy('grunt', forestAllies[0].x + 40, forestAllies[0].y, {});
@@ -2257,7 +2261,79 @@ async function visualChecks() {
     enemies = enemies.filter(e => !e.fromBoss);
     spawnRuinSeeds(rbCap);
     assert(ruinSeeds.length === HIDDEN_BOSS.seedCount, 'V1.51 播种上限：场上播种怪清空后可重新播撒');
-    // 渲染：灌木精英 / 毁灭树人 / 种子 / 投掷物 / 树笼 / 友方树灵 / 灰化树怪 全部不抛错
+    // 联动：灌木（含 BOSS 播种版本）也可被吞噬回血（自种的回血较少）
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = [];
+    hiddenBossActive = true;
+    spawnEnemy('boss', squad.x + 150, squad.y, { bossKind: 'ruin', noDrop: true });
+    const rbB = enemies[0]; rbB.devStatic = true; rbB.seedCd = 999; rbB.throwCd = 999; rbB.eatCd = 0;
+    rbB.hp = rbB.maxHp * 0.4;
+    spawnEnemy('elite', rbB.x + 30, rbB.y, { eliteKind: 'net', affixes: [] });
+    const bushE = enemies[enemies.length - 1]; bushE.fromBoss = true; bushE.devStatic = true;
+    const hpB0 = rbB.hp;
+    let ateBush = false;
+    for (let i = 0; i < 180 && !ateBush; i++) {
+      squadHp = squadMaxHp; state = 'playing';
+      update(1 / 60);
+      if (rbB.hp > hpB0 + 1 && rbB.ruinState === '') ateBush = true;
+    }
+    assert(ateBush && rbB.eatKind === 'shrub' && bushE.dead
+      && Math.abs((rbB.hp - hpB0) - rbB.maxHp * HIDDEN_BOSS.eatSownTreant) < 2,
+      'V1.51 联动：灌木（含 BOSS 播种版本）也可被吞噬回血，自种的回血较少');
+    // 联动：毁灭树人战期间藤蔓「活化」（触发范围 110 → 150、前摇 0.9s → 0.45s）
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = []; forestAllies = [];
+    hiddenBossActive = true; squadRootedT = 0;
+    vines = [{ x: squad.x + 130, y: squad.y, state: 'idle', t: 0, life: 30, cool: 0 }];
+    updateVines(1 / 60);
+    assert(vines[0] && vines[0].state === 'wind' && Math.abs(vines[0].t - HIDDEN_BOSS.vineActiveWind) < 1e-9,
+      'V1.51 联动：毁灭树人战中藤蔓「活化」（触发范围 110 → 150、前摇 0.9s → 0.45s）');
+    hiddenBossActive = false; squadRootedT = 0;
+    vines = [{ x: squad.x + 130, y: squad.y, state: 'idle', t: 0, life: 30, cool: 0 }];
+    updateVines(1 / 60);
+    assert(vines[0].state === 'idle', 'V1.51 联动：非 BOSS 战藤蔓维持原触发范围（130 距离不触发）');
+    // 普通攻击「枝鞭横扫」：近身扇形（前摇 0.5s → 命中扣血）
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; hiddenBossActive = true;
+    spawnEnemy('boss', squad.x + 100, squad.y, { bossKind: 'ruin', noDrop: true });
+    const rbAtk = enemies[0]; rbAtk.devStatic = true; rbAtk.seedCd = 999; rbAtk.throwCd = 999; rbAtk.eatCd = 999; rbAtk.atkCd = 0;
+    let sawSweepWind = false, sweepDrop = 0;
+    for (let i = 0; i < 120 && !sweepDrop; i++) {
+      state = 'playing';
+      update(1 / 60);
+      if (rbAtk.ruinState === 'atkWind') sawSweepWind = true;
+      if (squadHp < squadMaxHp) sweepDrop = squadMaxHp - squadHp;
+    }
+    assert(sawSweepWind && sweepDrop > 0 && rbAtk.ruinState === '',
+      'V1.51 普通攻击（枝鞭横扫）：起手 0.5s 扇形红区预警，命中近身玩家造成伤害（不再只有接触伤害）');
+    // 失智的毁灭树人：只会近战（横扫）；没有锁血挣扎，死亡后才给一次 BOSS 奖励（不给树林庇护）
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = [];
+    hiddenBossDone = true; hiddenBossActive = false; forestBlessed = false;
+    spawnEnemy('boss', squad.x + 90, squad.y, {
+      bossKind: 'ruin', noDrop: true, mindless: true,
+      hpMul: HIDDEN_BOSS.mindlessHpMul, dmgMul: HIDDEN_BOSS.mindlessDmgMul, speedMul: HIDDEN_BOSS.mindlessSpeedMul,
+    });
+    const mless = enemies[0]; mless.devStatic = true; mless.seedCd = 0; mless.throwCd = 0; mless.eatCd = 0;
+    mless.hp = mless.maxHp * 0.4;
+    let mLessWind = false, mLessDrop = 0;
+    for (let i = 0; i < 120 && !mLessDrop; i++) {
+      state = 'playing';
+      update(1 / 60);
+      if (mless.ruinState === 'atkWind') mLessWind = true;
+      if (squadHp < squadMaxHp) mLessDrop = squadMaxHp - squadHp;
+    }
+    assert(mLessWind && mLessDrop > 0 && mless.ruinState !== 'throwWind' && mless.ruinState !== 'kickWind'
+      && mless.ruinState !== 'seedWind' && mless.ruinState !== 'eat' && !mless.phase2 && ruinSeeds.length === 0,
+      'V1.51 失智的毁灭树人：只会近战（横扫），不会投树 / 踢树 / 播种 / 吞噬 / 狂暴');
+    state = 'playing';
+    hitEnemy(mless, 99999, 0, 0);
+    assert(mless.dead === true && !mless.deathStarted && state === 'bossreward' && !forestBlessed && forestAllies.length === 0,
+      'V1.51 失智的毁灭树人：没有锁血挣扎，死亡后才给一次 BOSS 奖励（不获得树林庇护）');
+    // 渲染：灌木精英 / 毁灭树人 / 失智毁灭树人 / 种子 / 投掷物 / 树笼 / 友方树灵（友善表情） / 灰化树怪 全部不抛错
     const bush = { type: 'elite', eliteKind: 'net', r: 28, x: squad.x + 60, y: squad.y, hitFlashUntil: -1 };
     let v151RenderThrew = false;
     try {
@@ -2266,11 +2342,13 @@ async function visualChecks() {
       ruinShots.push({ kind: 'ruinTree', sx: squad.x + 150, sy: squad.y, tx: squad.x, ty: squad.y, r: 70, dmg: 0, t: 0.2, dur: 0.55 });
       ruinShots.push({ kind: 'ruinKick', sx: squad.x + 150, sy: squad.y, tx: squad.x, ty: squad.y, r: 56, dmg: 20, t: 0.2, dur: 0.4 });
       forestAllies.push({ x: squad.x + 80, y: squad.y + 40, hp: HIDDEN_BOSS.allyHp, maxHp: HIDDEN_BOSS.allyHp, r: 36, atkCd: 0 });
+      enemies.push({ type: 'boss', kind: 'ruin', x: squad.x + 140, y: squad.y, r: 46, hp: 100, maxHp: 100, ruinState: 'atkWind', ruinT: 0.2, castDir: Math.PI, mindless: true });
+      enemies.push({ type: 'boss', kind: 'ruin', x: squad.x - 140, y: squad.y, r: 46, hp: 100, maxHp: 100, ruinState: 'atkWind', ruinT: 0.2, castDir: 0 });
       squad.cageT = 1; squad.netT = 1;
       const greyTr = enemies.find(e => e.type === 'treant') || null;
       render(); render();
     } catch (err) { v151RenderThrew = true; }
-    assert(!v151RenderThrew, 'V1.51 灌木 / 毁灭树人 / 种子 / 投掷物 / 树笼 / 友方树灵渲染不抛错');
+    assert(!v151RenderThrew, 'V1.51 灌木 / 毁灭树人 / 失智毁灭树人 / 种子 / 投掷物 / 树笼 / 友方树灵渲染不抛错');
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; obstacles = [];
