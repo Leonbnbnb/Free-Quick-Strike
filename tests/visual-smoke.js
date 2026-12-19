@@ -2415,8 +2415,20 @@ async function visualChecks() {
     assert(state === 'upgrade' && level === 6 && !bossLevelUpPending && xp === 0
       && players.every(p => p.pendingPick && p.pendingPick.length > 0),
       'V1.52 击杀 Boss：首领奖励选完后自动弹出升级选卡（升一级）');
+    assert(P1.pickLeft === 2 && P1.pendingPick.length === 3,
+      'V1.53 Boss 额外升级多选：默认 3 选可选 2 张（选项数 − 1）');
     applyUpgrade(P1.pendingPick[0].id);
-    assert(state === 'playing', 'V1.52 Boss 升级选卡选完回到对局');
+    assert(state === 'upgrade' && P1.pickLeft === 1 && P1.pendingPick && P1.pendingPick.length === 2,
+      'V1.53 Boss 额外升级多选：选完第 1 张后面板保留剩余候选');
+    applyUpgrade(P1.pendingPick[0].id);
+    assert(state === 'playing' && !P1.pendingPick && P1.pickLeft === 0,
+      'V1.53 Boss 额外升级多选：选满 2 张后回到对局');
+    // 选项上限 6 → Boss 额外升级可拿 5 张
+    visualSetup(); reset(); state = 'playing'; choiceCount = 6;
+    beginLevelUp(true);
+    assert(P1.pickLeft === 5 && P1.pendingPick && P1.pendingPick.length === 6,
+      'V1.53 Boss 额外升级多选：选项数上限 6 时可选 5 张（随选项上限增长）');
+    P1.pendingPick = null; P1.pickLeft = 0; upgrades = []; state = 'playing';
     // V1.53：移除增援 / 弹速卡；每次升级最大生命 +10
     visualSetup(); reset(); state = 'playing';
     const poolV153 = buildUpgradePool();
@@ -2429,6 +2441,18 @@ async function visualChecks() {
       && Math.abs((squadMaxHp - maxLv1) - lvHpAdd) < 1e-9 && Math.abs((squadHp - curLv1) - lvHpAdd) < 1e-6,
       'V1.53 每次升级队伍最大生命 +10（并同步补进当前血量）');
     applyUpgrade(P1.pendingPick[0].id);
+    // V1.53：镰刀阻挡子弹合并为一张可叠 2 次的卡（原 block1 / block2 两张同效果卡）
+    visualSetup(); reset(); state = 'playing';
+    addSummon('scythe');
+    let blkPool = buildUpgradePool().filter(u => /^scythe-block/.test(u.id));
+    assert(blkPool.length === 1 && blkPool[0].id === 'scythe-block', 'V1.53 镰刀阻挡子弹合并为单张卡（不再分 block1 / block2）');
+    blkPool[0].apply();
+    assert(Math.abs(getSummon('scythe').blockChance - 0.25) < 1e-9, 'V1.53 镰刀阻挡子弹第 1 次 +15%（10% → 25%）');
+    blkPool = buildUpgradePool().filter(u => u.id === 'scythe-block');
+    blkPool[0].apply();
+    assert(Math.abs(getSummon('scythe').blockChance - 0.45) < 1e-9
+      && buildUpgradePool().every(u => u.id !== 'scythe-block'),
+      'V1.53 镰刀阻挡子弹第 2 次 +20%（25% → 45%），叠满 2 次后不再进池');
     enemies = []; bossArena = null; state = 'playing';
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';

@@ -3487,12 +3487,19 @@ function buildUpgradePool() {
     if (poolGate((sc.lifesteal || 0) < 0.20)) {
       pool.push({ id: 'scythe-leech', name: '镰刀：饮血 +10%', desc: '镰刀造成伤害的 10% 回复队伍生命（最多叠 2 次）', weight: W_NORM, route: 'scythe', apply() { const s = getSummon('scythe'); s.lifesteal = Math.min(0.20, (s.lifesteal || 0) + 0.10); } });
     }
-    // 阻挡子弹为递进升级：先 +15%，之后才出现 +20%（最高 45%）
-    if (poolGate((sc.blockChance || 0.10) < 0.25)) {
-      pool.push({ id: 'scythe-block1', name: '镰刀阻挡子弹 +15%', desc: '概率挡掉敌方子弹', weight: W_NORM, route: 'scythe', apply() { const s = getSummon('scythe'); s.blockChance = Math.min(0.45, (s.blockChance || 0.10) + 0.15); } });
-    }
-    if (poolGate((sc.blockChance || 0.10) >= 0.25 && (sc.blockChance || 0.10) < 0.45)) {
-      pool.push({ id: 'scythe-block2', name: '镰刀阻挡子弹 +20%', desc: '进一步概率挡掉敌方子弹', weight: W_NORM, route: 'scythe', apply() { const s = getSummon('scythe'); s.blockChance = Math.min(0.45, (s.blockChance || 0.10) + 0.20); } });
+    // V1.53：镰刀阻挡子弹合并为一张可叠 2 次的卡（原 block1 +15% / block2 +20% 拆成了两张同效果卡）
+    const bkLv = cardLv('scythe-block');
+    if (poolGate(bkLv < 2)) {
+      pool.push({
+        id: 'scythe-block', name: '镰刀阻挡子弹',
+        desc: `概率挡掉敌方子弹（第 1 次 +15%、第 2 次 +20%，最高 45%；共 2 次）`,
+        weight: W_NORM, route: 'scythe',
+        apply() {
+          markPick('scythe-block');
+          const s = getSummon('scythe');
+          s.blockChance = Math.min(0.45, (s.blockChance || 0.10) + (cardLv('scythe-block') === 1 ? 0.15 : 0.20));
+        },
+      });
     }
     pool.push({ id: 'scythe-knockback', name: '镰刀：击退', desc: '命中击退敌人', weight: W_NORM, route: 'scythe', apply() { getSummon('scythe').knockback = true; } });
     // 镰刀专精（V1.33）：固定伤害 + 命中冷却，与飞剑专精同一套结构
@@ -9473,7 +9480,7 @@ function xpRequirementAfter(cur, level) {
   return Math.floor(cur * (level >= 10 ? 1.17 : 1.20) + 6);
 }
 
-function beginLevelUp() {
+function beginLevelUp(bossBonus) {
   level++;
   xpToNext = xpRequirementAfter(xpToNext, level);
   // V1.53：每次升级队伍最大生命 +10（soldierMaxHp 按等级派生；这里同步抬高血池上限并把新增部分补进当前血量）
@@ -9483,12 +9490,18 @@ function beginLevelUp() {
     squadHp = Math.min(squadMaxHp, squadHp + Math.max(0, squadMaxHp - beforeMax));
   }));
   // 每名玩家各抽一份候选；抽空了就置 null（**不能用空数组**：空数组是真值，会让「等所有人选完」永远判不成立）
-  players.forEach(p => { const c = rollPickFor(p); p.pendingPick = (c && c.length) ? c : null; });
+  players.forEach(p => {
+    const c = rollPickFor(p);
+    p.pendingPick = (c && c.length) ? c : null;
+    // V1.53：Boss 额外升级可以拿多张（选项数 − 1：3 选拿 2、6 选拿 5）；普通升级仍是 1 张
+    p.pickLeft = p.pendingPick ? (bossBonus ? Math.max(1, Math.min(choiceCount - 1, p.pendingPick.length)) : 1) : 0;
+  });
   if (!players.some(p => p.pendingPick)) return;      // 全员都没得选：当作没升级，世界不冻结
   const guest = players.find(p => p.id !== 0);
   if (guest && guest.pendingPick) {
     netSend('pick', {
       level,
+      left: guest.pickLeft,
       cards: guest.pendingPick.map(c => ({ id: c.id, name: c.name, desc: c.desc })),
     });
   }
@@ -9511,9 +9524,10 @@ function openLocalPick() {
   setLocalCards(mine.pendingPick);
   sfxLevelup();
   renderUpgradeCards();
-  document.getElementById('upgrade-title').textContent = '选择升级';
-  // 客机不给重掷：rerollLeft 是房主那边的共享计数，客机按了没有意义
-  document.getElementById('btn-reroll').classList.toggle('hidden', rerollLeft <= 0 || netRole === 'guest');
+  const multi = (mine.pickLeft || 1) > 1;
+  document.getElementById('upgrade-title').textContent = multi ? `选择升级（Boss 额外升级：可选 ${mine.pickLeft} 张）` : '选择升级';
+  // 客机不给重掷；Boss 多选面板也不重掷（避免重抽后已选张数对不上）
+  document.getElementById('btn-reroll').classList.toggle('hidden', rerollLeft <= 0 || netRole === 'guest' || multi);
   updateRerollButton();
   guideAdvance('levelup');
   setState('upgrade');
@@ -9530,11 +9544,28 @@ function renderPickWaiting() {
 }
 
 // 某名玩家选定了某张卡：在他的上下文里落地，然后看是不是所有人都选完了
+// V1.53：Boss 额外升级可多选（p.pickLeft > 1）—— 选完一张后从候选里移除并保留面板，选满为止
 function resolvePick(p, id) {
   if (!p || !p.pendingPick) return;
   const card = p.pendingPick.find(c => c.id === id);
+  if (!card) return;
+  withCtx(p, () => applyUpgradeCard(card));
+  p.pickLeft = Math.max(0, (p.pickLeft || 1) - 1);
+  if (p.pickLeft > 0 && p.pendingPick.length > 1) {
+    const idx = p.pendingPick.indexOf(card);
+    if (idx >= 0) p.pendingPick.splice(idx, 1);
+    if (p !== localPlayer()) {
+      // 队友还有待选：把剩余候选发过去
+      netSend('pick', { level, left: p.pickLeft, cards: p.pendingPick.map(c => ({ id: c.id, name: c.name, desc: c.desc })) });
+    } else {
+      // 本机：upgrades 与 pendingPick 是同一条数组引用，splice 后直接重绘
+      renderUpgradeCards();
+      document.getElementById('upgrade-title').textContent = `选择升级（Boss 额外升级：还可选 ${p.pickLeft} 张）`;
+    }
+    return;
+  }
   p.pendingPick = null;
-  if (card) withCtx(p, () => applyUpgradeCard(card));
+  p.pickLeft = 0;
   // 只要还有人挂着待选，世界继续冻结；本机先选完就先给个「等待队友」的提示
   if (players.some(q => q.pendingPick)) { if (p === localPlayer()) renderPickWaiting(); return; }
   finishUpgrade();
@@ -9561,8 +9592,23 @@ function applyUpgradeCard(card) {
 // 面板上点了一张卡 / 按了数字键 / 测试台直接调用
 function applyUpgrade(id) {
   if (netRole === 'guest') {           // 客机：把选择回给房主，由房主在客机的上下文里落地
-    finishUpgrade();
+    const me = localPlayer();
+    const left = me && me.pendingPick ? (me.pickLeft || 1) : 1;
     netSend('pick:choose', { id });
+    if (left > 1 && me && me.pendingPick) {
+      // V1.53 客机多选：本机先移除这张并等房主发来剩余候选 / 结算
+      me.pickLeft = left - 1;
+      const arr = me.pendingPick;
+      const idx = arr.findIndex(c => c.id === id);
+      if (idx >= 0) arr.splice(idx, 1);
+      setLocalCards(arr);
+      if (me.pickLeft > 0 && arr.length) {
+        renderUpgradeCards();
+        document.getElementById('upgrade-title').textContent = `选择升级（Boss 额外升级：还可选 ${me.pickLeft} 张）`;
+      } else finishUpgrade();
+    } else {
+      finishUpgrade();
+    }
     return;
   }
   const me = localPlayer();
@@ -9590,9 +9636,13 @@ function netGuestPick(p) {
     el.onclick = () => applyUpgrade(c.id);
     box.appendChild(el);
   });
-  setLocalCards(cards.map(c => ({ id: c.id })));
+  const arr = cards.map(c => ({ id: c.id }));
+  setLocalCards(arr);
+  const me = localPlayer();
+  if (me) me.pickLeft = Math.max(1, Math.min(Number(p.left) || 1, arr.length));
   sfxLevelup();
-  document.getElementById('upgrade-title').textContent = '选择升级';
+  document.getElementById('upgrade-title').textContent = me && me.pickLeft > 1
+    ? `选择升级（Boss 额外升级：可选 ${me.pickLeft} 张）` : '选择升级';
   document.getElementById('btn-reroll').classList.add('hidden');
   setState('upgrade');
 }
@@ -9607,6 +9657,8 @@ function openUpgrade() {
 // 重掷：重新抽一次当前升级选项（每局 3 次，击败 Boss +1）
 function rerollUpgrades() {
   if (rerollLeft <= 0) return;
+  const me = localPlayer();
+  if (me && (me.pickLeft || 1) > 1) return;   // V1.53：Boss 多选面板不重掷
   rerollLeft--;
   setLocalCards(pickUpgrades(choiceCount));   // 候选换了数组，待选槽位要跟着换（见 setLocalCards）
   renderUpgradeCards();
@@ -9670,7 +9722,7 @@ function triggerBossLevelUp() {
   if (!bossLevelUpPending) return;
   bossLevelUpPending = false;
   if (xp >= xpToNext) xp -= xpToNext;
-  beginLevelUp();
+  beginLevelUp(true);   // V1.53：Boss 额外升级可多选（选项数 − 1 张）
 }
 
 // Boss 奖励：候选全部来自首领专属奖励池（不混入普通升级卡），且只选 1 项
