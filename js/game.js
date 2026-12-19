@@ -1879,10 +1879,10 @@ function hasExclusivePicked(group) {
 // 进化（终极形态）：需要本路线强化达到一定次数 + 满足专属前置，之后以低权重随机出现
 const EVOLUTIONS = [
   {
-    id: 'evo-rifle', name: '进化 · 穿甲连射', desc: '步枪：穿透 +3、伤害 +50%、弹速 +25%',
+    id: 'evo-rifle', name: '进化 · 穿甲连射', desc: '步枪：穿透 +3、伤害 +50%',
     route: 'rifle', need: 3,
     req: () => { const w = getWeapon('rifle'); return !!w && (w.pierce || 0) >= 3; },
-    apply() { const w = getWeapon('rifle'); w.pierce = (w.pierce || 0) + 3; w.dmgMul *= 1.5; w.speedMul = (w.speedMul || 1) * 1.25; },
+    apply() { const w = getWeapon('rifle'); w.pierce = (w.pierce || 0) + 3; w.dmgMul *= 1.5; },
   },
   {
     id: 'evo-shotgun', name: '进化 · 霰弹风暴', desc: '散弹：击杀分裂弹丸 2 → 4 枚、伤害 +30%',
@@ -1903,10 +1903,10 @@ const EVOLUTIONS = [
     apply() { const w = getWeapon('laser'); if (w) { w.rateMul = (w.rateMul || 1) * 1.4; w.pierce = (w.pierce || 0) + 2; } },
   },
   {
-    id: 'evo-sniper', name: '进化 · 湮灭狙击', desc: '狙击枪：穿透 +3、伤害 +70%、弹速 +30%',
+    id: 'evo-sniper', name: '进化 · 湮灭狙击', desc: '狙击枪：穿透 +3、伤害 +70%',
     route: 'sniper', need: 3,
     req: () => { const w = getWeapon('sniper'); return !!w && (w.pierce || 0) >= 3; },
-    apply() { const w = getWeapon('sniper'); w.pierce = (w.pierce || 0) + 3; w.dmgMul *= 1.7; w.speedMul = (w.speedMul || 1) * 1.3; },
+    apply() { const w = getWeapon('sniper'); w.pierce = (w.pierce || 0) + 3; w.dmgMul *= 1.7; },
   },
   {
     id: 'evo-lightning', name: '进化 · 苍穹雷暴', desc: '雷电：额外闪电 +2、伤害 +30%',
@@ -4716,7 +4716,7 @@ function restoreRun(s) {
     // 否则上一局联机残留的双人槽位（players[1] 还是旧对象）会被带进来
     players = [P1];
     activePlayer = P1;
-    P1.pendingPick = null;
+    P1.pendingPick = null; P1.pickLeft = 0; P1.pickTotal = 0;
     squad = s.squad;
     soldiers = s.soldiers || [];
     weapons = s.weapons || [];
@@ -4952,6 +4952,7 @@ function makePlayer(id) {
     // V1.37：本次升级待选的卡（各自选卡用）。**不要塞进网络快照** —— 卡对象里带 apply 闭包，
     // 序列化不了；客机那边只需要房主抽好的 id + 文案（见 netGuestPick）。
     pendingPick: null,
+    pickLeft: 0, pickTotal: 0,   // V1.53：本次升级还可选几张 / 本次一共可选几张（Boss 额外升级多选用）
   };
 }
 
@@ -5287,7 +5288,7 @@ function reset(seed) {
   // 先把 activePlayer 指到 P1，下面的 addSoldier() / addWeapon() 才知道新兵属于谁。
   players = [P1];
   activePlayer = P1;
-  P1.pendingPick = null;    // 新对局不留上一局的待选（P1 是复用对象，会跨局带过来）
+  P1.pendingPick = null; P1.pickLeft = 0; P1.pickTotal = 0;    // 新对局不留上一局的待选（P1 是复用对象，会跨局带过来）
   P1.dmgDealt = 0; P1.killsCount = 0;   // 战绩同样清零（客机那条 P2 是新 makePlayer 造的，本来就是 0）
 
   // 应用局外装备（V1.31：武器 / 护甲 / 饰品 ×2 的**主属性** + **随机词条**）+ 宠物。
@@ -9495,6 +9496,7 @@ function beginLevelUp(bossBonus) {
     p.pendingPick = (c && c.length) ? c : null;
     // V1.53：Boss 额外升级可以拿多张（选项数 − 1：3 选拿 2、6 选拿 5）；普通升级仍是 1 张
     p.pickLeft = p.pendingPick ? (bossBonus ? Math.max(1, Math.min(choiceCount - 1, p.pendingPick.length)) : 1) : 0;
+    p.pickTotal = p.pickLeft;
   });
   if (!players.some(p => p.pendingPick)) return;      // 全员都没得选：当作没升级，世界不冻结
   const guest = players.find(p => p.id !== 0);
@@ -9502,6 +9504,7 @@ function beginLevelUp(bossBonus) {
     netSend('pick', {
       level,
       left: guest.pickLeft,
+      total: guest.pickTotal,
       cards: guest.pendingPick.map(c => ({ id: c.id, name: c.name, desc: c.desc })),
     });
   }
@@ -9517,6 +9520,42 @@ function setLocalCards(cards) {
   return cards;
 }
 
+// V1.53：升级面板三种形态（普通选卡 / 首领额外升级多选 / 首领奖励）与等待态统一在这里切换文案与样式 ——
+// 多选形态有独立的金边面板 + 「多选」提示条（已选 X / 共 Y 张），与普通选卡一眼区分。
+function setUpgradePanelMode(mode, info = {}) {
+  const overlay = document.getElementById('upgrade');
+  if (!overlay) return;
+  overlay.classList.toggle('multi', mode === 'multi');
+  overlay.classList.toggle('boss', mode === 'boss');
+  const eyebrow = document.getElementById('upgrade-eyebrow');
+  const sub = document.getElementById('upgrade-sub');
+  const title = document.getElementById('upgrade-title');
+  const hint = document.getElementById('upgrade-multi');
+  if (eyebrow) eyebrow.textContent = mode === 'multi' ? 'BOSS EXTRA LEVEL UP' : mode === 'boss' ? 'BOSS REWARD' : 'CHOOSE YOUR POWER';
+  if (sub) {
+    sub.textContent = mode === 'multi' ? '首领额外升级：本次可以连续选择多张卡牌。'
+      : mode === 'boss' ? '击败首领的奖励：从下列奖励中选择 1 项。'
+        : '每一次选择，都让小队更强。';
+  }
+  if (title) {
+    title.textContent = mode === 'multi' ? `首领额外升级 · 还可选 ${info.left || 0} 张`
+      : mode === 'boss' ? 'BOSS 奖励：选择 1 项'
+        : mode === 'wait' ? '等待队友' : '选择升级';
+  }
+  if (hint) {
+    const left = info.left || 0;
+    if (mode === 'multi' && left > 0) {
+      const total = Math.max(left, info.total || left);
+      const picked = Math.max(0, total - left);
+      hint.innerHTML = '<span class="multi-chip">多选</span><span>已选 ' + picked + ' / ' + total + ' 张 · 还可选 ' + left + ' 张（选完自动继续）</span>';
+      hint.classList.remove('hidden');
+    } else {
+      hint.innerHTML = '';
+      hint.classList.add('hidden');
+    }
+  }
+}
+
 // 弹出「本机那一份」候选（单人局就是原来的 openUpgrade）
 function openLocalPick() {
   const mine = localPlayer();
@@ -9525,7 +9564,7 @@ function openLocalPick() {
   sfxLevelup();
   renderUpgradeCards();
   const multi = (mine.pickLeft || 1) > 1;
-  document.getElementById('upgrade-title').textContent = multi ? `选择升级（Boss 额外升级：可选 ${mine.pickLeft} 张）` : '选择升级';
+  setUpgradePanelMode(multi ? 'multi' : 'normal', { left: mine.pickLeft, total: mine.pickTotal || mine.pickLeft });
   // 客机不给重掷；Boss 多选面板也不重掷（避免重抽后已选张数对不上）
   document.getElementById('btn-reroll').classList.toggle('hidden', rerollLeft <= 0 || netRole === 'guest' || multi);
   updateRerollButton();
@@ -9538,7 +9577,7 @@ function renderPickWaiting() {
   upgrades = [];
   const box = document.getElementById('upgrade-cards');
   if (box) box.innerHTML = '<p class="pick-wait">已选好，等待队友…</p>';
-  document.getElementById('upgrade-title').textContent = '等待队友';
+  setUpgradePanelMode('wait');
   document.getElementById('btn-reroll').classList.add('hidden');
   setState('upgrade');
 }
@@ -9556,16 +9595,17 @@ function resolvePick(p, id) {
     if (idx >= 0) p.pendingPick.splice(idx, 1);
     if (p !== localPlayer()) {
       // 队友还有待选：把剩余候选发过去
-      netSend('pick', { level, left: p.pickLeft, cards: p.pendingPick.map(c => ({ id: c.id, name: c.name, desc: c.desc })) });
+      netSend('pick', { level, left: p.pickLeft, total: p.pickTotal || p.pickLeft, cards: p.pendingPick.map(c => ({ id: c.id, name: c.name, desc: c.desc })) });
     } else {
       // 本机：upgrades 与 pendingPick 是同一条数组引用，splice 后直接重绘
       renderUpgradeCards();
-      document.getElementById('upgrade-title').textContent = `选择升级（Boss 额外升级：还可选 ${p.pickLeft} 张）`;
+      setUpgradePanelMode('multi', { left: p.pickLeft, total: p.pickTotal || p.pickLeft });
     }
     return;
   }
   p.pendingPick = null;
   p.pickLeft = 0;
+  p.pickTotal = 0;
   // 只要还有人挂着待选，世界继续冻结；本机先选完就先给个「等待队友」的提示
   if (players.some(q => q.pendingPick)) { if (p === localPlayer()) renderPickWaiting(); return; }
   finishUpgrade();
@@ -9574,6 +9614,7 @@ function resolvePick(p, id) {
 // 升级面板收场：回到对局（这次升级若是从暂停里打开的，选完回到暂停）
 function finishUpgrade() {
   upgrades = [];
+  setUpgradePanelMode('normal');
   setState('playing');
   if (devUpgradeFromPause) { devUpgradeFromPause = false; pauseGame(); }
 }
@@ -9604,7 +9645,7 @@ function applyUpgrade(id) {
       setLocalCards(arr);
       if (me.pickLeft > 0 && arr.length) {
         renderUpgradeCards();
-        document.getElementById('upgrade-title').textContent = `选择升级（Boss 额外升级：还可选 ${me.pickLeft} 张）`;
+        setUpgradePanelMode('multi', { left: me.pickLeft, total: me.pickTotal || me.pickLeft });
       } else finishUpgrade();
     } else {
       finishUpgrade();
@@ -9639,10 +9680,13 @@ function netGuestPick(p) {
   const arr = cards.map(c => ({ id: c.id }));
   setLocalCards(arr);
   const me = localPlayer();
-  if (me) me.pickLeft = Math.max(1, Math.min(Number(p.left) || 1, arr.length));
+  if (me) {
+    me.pickLeft = Math.max(1, Math.min(Number(p.left) || 1, arr.length));
+    me.pickTotal = Math.max(me.pickLeft, Number(p.total) || me.pickLeft);
+  }
   sfxLevelup();
-  document.getElementById('upgrade-title').textContent = me && me.pickLeft > 1
-    ? `选择升级（Boss 额外升级：可选 ${me.pickLeft} 张）` : '选择升级';
+  const multi = !!(me && me.pickLeft > 1);
+  setUpgradePanelMode(multi ? 'multi' : 'normal', { left: me && me.pickLeft, total: me && me.pickTotal });
   document.getElementById('btn-reroll').classList.add('hidden');
   setState('upgrade');
 }
@@ -9761,7 +9805,7 @@ function openBossReward() {
     return;
   }
   renderBossRewardCards();
-  document.getElementById('upgrade-title').textContent = 'BOSS 奖励：选择 1 项';
+  setUpgradePanelMode('boss');
   document.getElementById('btn-reroll').classList.add('hidden');
   setState('bossreward');
 }
@@ -14499,7 +14543,7 @@ function netBackToLobby(keepResult) {
   activePlayer = null;
   switchTo(P1);
   P1.id = 0;                   // 客机那条会把 P1 的 id 改成 1（自己才是槽位 1），退回单人时归一
-  P1.pendingPick = null;
+  P1.pendingPick = null; P1.pickLeft = 0; P1.pickTotal = 0;
   if (state !== 'menu' && !(keepResult && state === 'gameover')) { renderMenu(); showMenu(); }
   renderCoop();
 }

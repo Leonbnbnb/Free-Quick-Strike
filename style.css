@@ -1659,6 +1659,56 @@ input[type='checkbox'] {
   max-width: 410px;
 }
 
+/* V1.53：首领额外升级「多选」形态 —— 与普通选卡区分（金边 + 多选提示条 + 剩余张数） */
+#upgrade.multi .panel {
+  border-color: #f2cc8399;
+  box-shadow: 0 24px 60px #0005, 0 0 0 1px #f2cc8340, 0 0 38px #f2cc8324, inset 0 1px #ffe9b61a;
+}
+
+#upgrade.multi .eyebrow {
+  color: var(--gold);
+}
+
+#upgrade.multi .card {
+  border-color: #f2cc8355;
+  background: linear-gradient(115deg, #2b443b, #1c3036);
+}
+
+#upgrade.multi .card:hover {
+  background: linear-gradient(115deg, #365549, #223a3e);
+  border-color: var(--gold);
+}
+
+.multi-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: -10px 0 14px;
+  padding: 7px 10px;
+  border: 1px solid #f2cc8366;
+  border-radius: 10px;
+  background: #f2cc8314;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.multi-hint.hidden {
+  display: none;
+}
+
+.multi-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #263226;
+  font-size: 10px;
+  letter-spacing: 1px;
+}
+
 #upgrade-cards {
   display: flex;
   flex-direction: column;

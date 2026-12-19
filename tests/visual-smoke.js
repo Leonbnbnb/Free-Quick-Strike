@@ -2417,12 +2417,24 @@ async function visualChecks() {
       'V1.52 击杀 Boss：首领奖励选完后自动弹出升级选卡（升一级）');
     assert(P1.pickLeft === 2 && P1.pendingPick.length === 3,
       'V1.53 Boss 额外升级多选：默认 3 选可选 2 张（选项数 − 1）');
+    // V1.53：多选有独立面板形态（金边 + 「多选」提示条 + 已选 / 剩余张数）
+    assert(document.getElementById('upgrade').classList.contains('multi')
+      && !document.getElementById('upgrade-multi').classList.contains('hidden')
+      && /已选 0 \/ 2/.test(document.getElementById('upgrade-multi').textContent)
+      && P1.pickTotal === 2,
+      'V1.53 多选面板：与普通选卡区分（金边多选形态 + 提示条「已选 0 / 2 张」）');
     applyUpgrade(P1.pendingPick[0].id);
     assert(state === 'upgrade' && P1.pickLeft === 1 && P1.pendingPick && P1.pendingPick.length === 2,
       'V1.53 Boss 额外升级多选：选完第 1 张后面板保留剩余候选');
+    assert(document.getElementById('upgrade').classList.contains('multi')
+      && /已选 1 \/ 2/.test(document.getElementById('upgrade-multi').textContent)
+      && /还可选 1 张/.test(document.getElementById('upgrade-title').textContent),
+      'V1.53 多选面板：选完一张后提示条与标题同步更新剩余张数');
     applyUpgrade(P1.pendingPick[0].id);
-    assert(state === 'playing' && !P1.pendingPick && P1.pickLeft === 0,
-      'V1.53 Boss 额外升级多选：选满 2 张后回到对局');
+    assert(state === 'playing' && !P1.pendingPick && P1.pickLeft === 0
+      && !document.getElementById('upgrade').classList.contains('multi')
+      && document.getElementById('upgrade-multi').classList.contains('hidden'),
+      'V1.53 Boss 额外升级多选：选满 2 张后回到对局（多选面板状态复位）');
     // 选项上限 6 → Boss 额外升级可拿 5 张
     visualSetup(); reset(); state = 'playing'; choiceCount = 6;
     beginLevelUp(true);
@@ -2454,6 +2466,20 @@ async function visualChecks() {
       && buildUpgradePool().every(u => u.id !== 'scythe-block'),
       'V1.53 镰刀阻挡子弹第 2 次 +20%（25% → 45%），叠满 2 次后不再进池');
     enemies = []; bossArena = null; state = 'playing';
+    // V1.53：步枪 / 狙击进化的弹速加成去除（都是必中，弹速只作固定武器数值）
+    visualSetup(); reset(); state = 'playing';
+    addWeapon('rifle'); addWeapon('sniper');
+    const evoRifle153 = EVOLUTIONS.find(e => e.id === 'evo-rifle');
+    const evoSniper153 = EVOLUTIONS.find(e => e.id === 'evo-sniper');
+    const evoRifleW = getWeapon('rifle'), evoSniperW = getWeapon('sniper');
+    const evoRDmg0 = evoRifleW.dmgMul, evoSDmg0 = evoSniperW.dmgMul;
+    const evoRSpd0 = evoRifleW.speedMul, evoSSpd0 = evoSniperW.speedMul;
+    evoRifle153.apply(); evoSniper153.apply();
+    assert(!/弹速/.test(evoRifle153.desc) && !/弹速/.test(evoSniper153.desc)
+      && evoRifleW.speedMul === evoRSpd0 && evoSniperW.speedMul === evoSSpd0
+      && Math.abs(evoRifleW.dmgMul / evoRDmg0 - 1.5) < 1e-9 && Math.abs(evoSniperW.dmgMul / evoSDmg0 - 1.7) < 1e-9
+      && evoRifleW.pierce === 3 && evoSniperW.pierce === 4,
+      'V1.53 步枪 / 狙击进化去除弹速加成（穿透 +3、伤害 +50% / +70% 不变）');
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; obstacles = [];

@@ -528,12 +528,13 @@
       </div>
     </div>
 
-    <!-- 升级面板 -->
+    <!-- 升级面板（V1.53：普通升级 / 首领额外升级多选 / 首领奖励共用，由 setUpgradePanelMode 切换形态） -->
     <div id="upgrade" class="overlay hidden">
       <div class="panel">
-        <div class="eyebrow">CHOOSE YOUR POWER</div>
+        <div class="eyebrow" id="upgrade-eyebrow">CHOOSE YOUR POWER</div>
         <h2 id="upgrade-title">选择升级</h2>
-        <p class="panel-sub">每一次选择，都让小队更强。</p>
+        <p class="panel-sub" id="upgrade-sub">每一次选择，都让小队更强。</p>
+        <div id="upgrade-multi" class="multi-hint hidden"></div>
         <div id="upgrade-cards"></div>
         <button id="btn-reroll" class="ghost">重掷</button>
       </div>
