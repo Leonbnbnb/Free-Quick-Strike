@@ -1290,14 +1290,26 @@ const ENEMY_WARN_SHOT = 0.55;
 //        武器词条走**专属池** WEAPON_AFFIXES，伤害落在该武器自己的独立乘区 w.dmgMul。
 const WEAPON_DEFS = {
   // V1.39：步枪弹伤/弹速下调约 5%；散弹回调 7×6 / 560；狙击枪伤害回调 34；机枪伤害再次下调至 7.5；弹速与射速仍为下调后的值
+  // V1.47：步枪单发伤害回调为 16（DPS 16.0）；补强改由弱点概率 25% → 35% 承担
+  // V1.49：机枪白板射速下调（间隔 0.4 → 0.45，DPS 18.75 → 16.67）
   rifle:  { name: '步枪', cost: 0, desc: '单发直射', affixCount: 3, dmg: 16, reload: 1.0, speed: 610, range: 380, color: '#ffe066', baseCount: 1 },
   shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸', affixCount: 3, dmg: 7, reload: 1.5, speed: 560, range: 300, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）
-  laser:  { name: '机枪', cost: 900, desc: '高速连射', affixCount: 3, dmg: 7.5, reload: 0.4, speed: 800, range: 420, color: '#ff4d8d', baseCount: 1 },
+  laser:  { name: '机枪', cost: 900, desc: '高速连射', affixCount: 3, dmg: 7.5, reload: 0.45, speed: 800, range: 420, color: '#ff4d8d', baseCount: 1 },
   sniper: { name: '狙击枪', cost: 1200, desc: '高额单发伤害 · 自带穿透 · 射速很慢', affixCount: 3, dmg: 34, reload: 2.2, speed: 1090, range: 520, color: '#c8b3ff', baseCount: 1, pierce: 1, tracer: true },
 };
 
 // 机枪「狂暴」（V1.38）：开火时 15% 概率进入 3s 狂暴，期间射速 +50%；狂暴期间不重复触发 / 不刷新
 const LASER_BERZERK = { chance: 0.15, time: 3, rate: 1.5 };
+
+// 武器专属被动（V1.45）：四张「专属卡」各自只加机制、不加面板数值，均一次性（不可升级）
+// V1.46：狙击斩首线 25/15/10% → 20/10/5%（偏强回调）；V1.49：回调回 25/15/10%
+// V1.47：步枪基础伤害回调 16，弱点概率 25% → 35%
+const RIFLE_WEAKSPOT = { chance: 0.35, mul: 2 };                 // 步枪：弱点（命中概率 ×2，暴击样式）
+// V1.48 散弹专属卡「贴脸连喷」：近距倍率 1.25 → 1.4，并附带距离衰减降低（远距倍率 0.35 → 0.55）
+const SHOTGUN_BLAST = { near: 110, dmgMul: 1.4, chance: 0.2 };
+const SHOTGUN_FALLOFF = { farMul: 0.55 };
+const LASER_OVERHEAT = { maxLayers: 6, perLayer: 0.025, decaySec: 3, fullPierce: 2 }; // 机枪：过热层（敌人身上）
+const SNIPER_EXECUTE = { normal: 0.25, elite: 0.15, boss: 0.10 }; // 狙击：斩首线（普通 / 精英 / 首领）
 
 // 元素类（局内获得，走「元素伤害」乘区，不吃召唤物加成）
 const ELEMENT_DEFS = {
@@ -1756,9 +1768,11 @@ const SYNERGY_SWORD_CHANCE = 0.4;                    // 金雷竹剑 / 火焰刀
 const SYNERGY_LIGHTNING_PCT = 0.7;                   // 金雷竹剑：追加雷击 = 雷击伤害的 70%
 
 const BOSS_BUFFS = [
-  { id: 'buff-rage', name: '狂暴', desc: '射速 +66%、子弹伤害 -50%（仅一次）', once: true, apply() { weapons.forEach(w => w.rateMul = (w.rateMul || 1) * 1.66); addDamageBonus('bullet', -0.5); } },
-  { id: 'buff-might', name: '力量权柄', desc: '子弹伤害 +50%、元素伤害 -30%、射速 -20%（同类相加，与「元素亲和」二选一，仅一次）', once: true, exclusive: 'dmg-route', apply() { addDamageBonus('bullet', 0.5); addDamageBonus('ele', -0.3); weapons.forEach(w => w.rateMul = (w.rateMul || 1) * 0.8); } },
-  { id: 'buff-ele-affinity', name: '元素亲和', desc: '子弹伤害 -50%、元素伤害 +35%、点燃/减速/冰冻的持续时间 +35%（同类相加，与「力量权柄」二选一，仅一次）', once: true, exclusive: 'dmg-route', apply() { addDamageBonus('bullet', -0.5); addDamageBonus('ele', 0.35); stats.statusDuration = (stats.statusDuration || 1) * 1.35; } },
+  // V1.44：子弹系 Boss 奖励修正「净 DPS 为负」的问题（狂暴旧 1.66×0.5=0.83、力量权柄旧 1.5×0.8=1.20），
+  //   元素亲和对子弹的惩罚 -50% → -20%（不再把子弹路线打到 30% 地板）
+  { id: 'buff-rage', name: '狂暴', desc: '射速 +66%、子弹伤害 -20%（仅一次）', once: true, apply() { weapons.forEach(w => w.rateMul = (w.rateMul || 1) * 1.66); addDamageBonus('bullet', -0.2); } },
+  { id: 'buff-might', name: '力量权柄', desc: '子弹伤害 +50%、元素伤害 -30%、射速 -10%（同类相加，与「元素亲和」二选一，仅一次）', once: true, exclusive: 'dmg-route', apply() { addDamageBonus('bullet', 0.5); addDamageBonus('ele', -0.3); weapons.forEach(w => w.rateMul = (w.rateMul || 1) * 0.9); } },
+  { id: 'buff-ele-affinity', name: '元素亲和', desc: '子弹伤害 -20%、元素伤害 +35%、点燃/减速/冰冻的持续时间 +35%（同类相加，与「力量权柄」二选一，仅一次）', once: true, exclusive: 'dmg-route', apply() { addDamageBonus('bullet', -0.2); addDamageBonus('ele', 0.35); stats.statusDuration = (stats.statusDuration || 1) * 1.35; } },
   { id: 'buff-summon-power', name: '召唤之力', desc: '召唤物伤害 +50%、召唤物攻速 +50%（按各自机制生效，同类相加，仅一次）', once: true, apply() { addDamageBonus('summon', 0.5); summons.forEach(s => s.rateMul = (s.rateMul || 1) * 1.5); } },
   { id: 'buff-blink', name: '遁术', desc: '移动速度 +50%、闪避率 +30%（闪避上限仍为 60%，仅一次）', once: true, apply() { stats.moveSpeed *= 1.5; stats.dodge = Math.min(0.6, (stats.dodge || 0) + 0.3); } },
   // ===== 协同技（V1.35）：只在首领奖励池出现，**第一波首领不出**（见 openBossReward 的 bossKills 判断），
@@ -3089,7 +3103,7 @@ function moveSpeed() {
 function pickupRange() { return CFG.pickupBase * stats.pickupRange; }
 
 // ==================== 武器 / 召唤物工具 ====================
-function makeWeapon(type) { return { type, dmgMul: 1, extraCount: 0, rateMul: 1, speedMul: 1, spreadMul: 1, cd: 0, pierce: WEAPON_DEFS[type].pierce || 0, berserk: false, berserkT: 0 }; }
+function makeWeapon(type) { return { type, dmgMul: 1, extraCount: 0, rateMul: 1, speedMul: 1, spreadMul: 1, cd: 0, pierce: WEAPON_DEFS[type].pierce || 0, berserk: false, berserkT: 0, weakspot: false, closeBlast: false, falloffSoft: false, overheat: false, execute: false }; }
 function addWeapon(type) { weapons.push(makeWeapon(type)); }
 function getWeapon(type) { return weapons.find(w => w.type === type); }
 function weaponMul(type, mul) { const w = getWeapon(type); if (w) w.dmgMul *= mul; }
@@ -3225,10 +3239,11 @@ function buildUpgradePool() {
   }
 
   // 特殊选项
-  pool.push({ id: 'power-bullet', name: '强力子弹', desc: '子弹伤害 +30%（同类相加），击退 +10%，射速 -20%', weight: W_NORM, apply() { addDamageBonus('bullet', 0.3); stats.bulletKnockback = Math.min(1, stats.bulletKnockback + 0.1); weapons.forEach(w => w.rateMul = (w.rateMul || 1) * 0.8); } });
-  // 元素法师（子弹→元素 转换卡）：走加算区，且每局最多 2 次，避免反复相乘把子弹伤害压没
+  // V1.44：旧版带「射速 -20%」，净 DPS 只有 ×1.04（等于拿一张卡没变强）；现在子弹 +30% 不再扣射速，击退 +10% 保留
+  pool.push({ id: 'power-bullet', name: '强力子弹', desc: '子弹伤害 +30%（同类相加），击退 +10%', weight: W_NORM, apply() { addDamageBonus('bullet', 0.3); stats.bulletKnockback = Math.min(1, stats.bulletKnockback + 0.1); } });
+  // 元素法师（子弹→元素 转换卡）：走加算区，且每局最多 2 次；V1.44 子弹惩罚 -30% → -15%（避免压到 0.3 地板）
   if (poolGate(hasElementalSource()) && canPick('elemental-mage', 2)) {
-    pool.push({ id: 'elemental-mage', name: '元素法师', desc: '子弹加成 -30%、元素加成 +20%（同类相加，最多 2 次）', weight: W_NORM, apply() { markPick('elemental-mage'); addDamageBonus('bullet', -0.3); addDamageBonus('ele', 0.2); } });
+    pool.push({ id: 'elemental-mage', name: '元素法师', desc: '子弹加成 -15%、元素加成 +20%（同类相加，最多 2 次）', weight: W_NORM, apply() { markPick('elemental-mage'); addDamageBonus('bullet', -0.15); addDamageBonus('ele', 0.2); } });
   }
   if (poolGate(stats.dodge < 0.6)) {
     pool.push({ id: 'dodge', name: '闪避 +20%', desc: '概率规避伤害（最多 60%）', weight: W_NORM, apply() { stats.dodge = Math.min(0.6, stats.dodge + 0.2); } });
@@ -3275,8 +3290,26 @@ function buildUpgradePool() {
       apply() { markPick('bullet-pierce'); weapons.forEach(w => { w.pierce = (w.pierce || 0) + 1; weaponMul(w.type, 0.9); }); },
     });
   }
+  if (devW('rifle')) {
+    if (!appliedIds.has('rifle-weakspot')) {
+      pool.push({
+        id: 'rifle-weakspot', name: '步枪：弱点洞察',
+        desc: `命中敌人时 ${Math.round(RIFLE_WEAKSPOT.chance * 100)}% 概率触发弱点：该次伤害 ×${RIFLE_WEAKSPOT.mul}（金色加粗暴击「!」，仅一次）`,
+        weight: 0.4, route: 'rifle',
+        apply() { const w = getWeapon('rifle'); if (w) w.weakspot = true; },
+      });
+    }
+  }
   if (devW('shotgun')) {
     const w = getWeapon('shotgun') || {};
+    if (!appliedIds.has('shotgun-closeblast')) {
+      pool.push({
+        id: 'shotgun-closeblast', name: '散弹：贴脸连喷',
+        desc: `命中 ${SHOTGUN_BLAST.near}px 内敌人的弹丸伤害 ×${SHOTGUN_BLAST.dmgMul}；正常开火时若目标在 ${SHOTGUN_BLAST.near}px 内，${Math.round(SHOTGUN_BLAST.chance * 100)}% 概率追加一轮连喷（连喷不再触发连喷）；距离衰减降低：${WEAPON_DEFS.shotgun.falloff.far}px 外 ×${WEAPON_DEFS.shotgun.falloff.farMul} → ×${SHOTGUN_FALLOFF.farMul}（仅一次）`,
+        weight: 0.4, route: 'shotgun',
+        apply() { const w = getWeapon('shotgun'); if (w) { w.closeBlast = true; w.falloffSoft = true; } },
+      });
+    }
     if (poolGate((w.splitChance || 0) < 0.3)) {
       pool.push({ id: 'shotgun-split', name: '散弹：击杀分裂 +10%', desc: '击杀敌人概率分裂 2 枚弹丸（最多 30%）', weight: W_NORM, route: 'shotgun', apply() { const w = getWeapon('shotgun'); if (!w) return; w.splitChance = Math.min(0.3, (w.splitChance || 0) + 0.1); } });
     }
@@ -3289,11 +3322,30 @@ function buildUpgradePool() {
     if (!appliedIds.has('laser-special')) {
       pool.push({ id: 'laser-special', name: '机枪：狂暴', desc: '开火时 15% 概率进入狂暴 3 秒：射速 +50%（狂暴期间不可再次触发，仅一次）', weight: 0.3, route: 'laser', apply() { const w = getWeapon('laser'); if (w) w.berserk = true; } });
     }
+    // V1.45：过热膛线（敌人身上叠层，不要求停火）
+    if (!appliedIds.has('laser-overheat')) {
+      pool.push({
+        id: 'laser-overheat', name: '机枪：过热膛线',
+        desc: `机枪命中使敌人叠加「过热」（最多 ${LASER_OVERHEAT.maxLayers} 层，${LASER_OVERHEAT.decaySec} 秒未命中掉 1 层）：每层使其受到的伤害 +${(LASER_OVERHEAT.perLayer * 100).toFixed(1)}%；满层时对该目标的子弹穿透 +${LASER_OVERHEAT.fullPierce}（仅一次）`,
+        weight: 0.4, route: 'laser',
+        apply() { const w = getWeapon('laser'); if (w) w.overheat = true; },
+      });
+    }
   }
   if (devW('sniper')) {
     pool.push({ id: 'sniper-range', name: '狙击枪：射程 +20%', desc: '可以在更远处开火', weight: W_NORM, route: 'sniper', apply() { const w = getWeapon('sniper'); if (!w) return; w.rangeMul = (w.rangeMul || 1) * 1.2; } });
     if (!appliedIds.has('sniper-charge')) {
-      pool.push({ id: 'sniper-charge', name: '狙击枪：蓄力弹', desc: '子弹伤害加成 +30%（同类相加），射速 -25%（仅一次）', weight: 0.5, route: 'sniper', apply() { addDamageBonus('bullet', 0.3); weaponRate('sniper', 0.75); } });
+      // V1.44：旧 +30% / -25% 净 DPS ×0.975（反而降输出）；改为 +45% / -15%（净 ×1.2325）
+      pool.push({ id: 'sniper-charge', name: '狙击枪：蓄力弹', desc: '子弹伤害加成 +45%（同类相加），射速 -15%（仅一次）', weight: 0.5, route: 'sniper', apply() { addDamageBonus('bullet', 0.45); weaponRate('sniper', 0.85); } });
+    }
+    // V1.45：斩首（按怪档斩杀线处决）
+    if (!appliedIds.has('sniper-execute')) {
+      pool.push({
+        id: 'sniper-execute', name: '狙击：斩首',
+        desc: `狙击命中时若目标生命已低于斩杀线则直接处决：普通 ${Math.round(SNIPER_EXECUTE.normal * 100)}% / 精英 ${Math.round(SNIPER_EXECUTE.elite * 100)}% / 首领 ${Math.round(SNIPER_EXECUTE.boss * 100)}%（显示白色 999，仅一次）`,
+        weight: 0.4, route: 'sniper',
+        apply() { const w = getWeapon('sniper'); if (w) w.execute = true; },
+      });
     }
   }
 
@@ -3953,6 +4005,11 @@ function restoreRun(s) {
     weapons.forEach(w => {
       if (w.berserkT === undefined) w.berserkT = 0;
       if (w.type === 'laser' && appliedIds.has('laser-special')) w.berserk = true;
+      // V1.45 武器专属被动：按已获得卡补齐标记
+      if (w.type === 'rifle' && appliedIds.has('rifle-weakspot')) w.weakspot = true;
+      if (w.type === 'shotgun' && appliedIds.has('shotgun-closeblast')) { w.closeBlast = true; w.falloffSoft = true; }
+      if (w.type === 'laser' && appliedIds.has('laser-overheat')) w.overheat = true;
+      if (w.type === 'sniper' && appliedIds.has('sniper-execute')) w.execute = true;
     });
     squadRootedT = s.squadRootedT || 0;
     enemySlowT = s.enemySlowT || 0;
@@ -4760,6 +4817,13 @@ function updateWeapons(dt) {
         // 于是「增援」提高的是总弹量，而不是闪电的判定次数
         const volleyTag = { spent: false };
         soldiers.forEach(s => fireWeapon(w, s.x, s.y, target, volleyTag));
+        // V1.45 散弹「贴脸连喷」：只由正常开火判定，追加的一轮直接 fireWeapon（不再走这里，所以不会连锁）
+        if (w.closeBlast && Math.hypot(target.x - squad.x, target.y - squad.y) <= SHOTGUN_BLAST.near
+          && rngCombat() < SHOTGUN_BLAST.chance) {
+          const twinTag = { spent: false };
+          soldiers.forEach(s => fireWeapon(w, s.x, s.y, target, twinTag));
+          spawnFloatText(squad.x, squad.y - 38, '连喷！', '#9be060');
+        }
         // V1.38 机枪狂暴：开火时概率进入狂暴 3s（狂暴期间不重复触发、不刷新）
         if (w.berserk && w.berserkT <= 0 && rngCombat() < LASER_BERZERK.chance) {
           w.berserkT = LASER_BERZERK.time;
@@ -4776,7 +4840,9 @@ function fireWeapon(w, x, y, target, volleyTag) {
   const def = WEAPON_DEFS[w.type];
   const cnt = def.baseCount + w.extraCount;
   const dmg = def.dmg * w.dmgMul * stats.bulletDamage;
-  const pierce = w.pierce || 0;
+  let pierce = w.pierce || 0;
+  // V1.45 过热：开火时目标已满层 → 该发子弹穿透 +2
+  if (w.overheat && target && (target.heat || 0) >= LASER_OVERHEAT.maxLayers) pierce += LASER_OVERHEAT.fullPierce;
   const split = w.splitChance || 0;
   const splitCount = w.splitCount || 2;
   const speed = def.speed * (w.speedMul || 1);
@@ -4803,6 +4869,12 @@ function fireWeapon(w, x, y, target, volleyTag) {
       b.fo = def.falloff;
     }
     if (w.closeGuard) b.guard = true;  // 进化 · 铁壁霰弹：近距离击杀回馈
+    // V1.45 武器专属被动标记（只读来源，不在命中时查武器状态）
+    if (w.weakspot) b.weakspot = true;
+    if (w.closeBlast) b.closeBlast = true;
+    if (w.falloffSoft) b.falloffSoft = true;
+    if (w.overheat) b.overheat = true;
+    if (w.execute) b.exec = true;
     bullets.push(b);
   }
 }
@@ -4812,7 +4884,8 @@ function falloffMul(b) {
   const f = b.fo;
   const d = Math.hypot(b.x - b.sx, b.y - b.sy);
   const t = Math.min(1, Math.max(0, (d - f.near) / (f.far - f.near)));
-  return f.nearMul + (f.farMul - f.nearMul) * t;
+  const farMul = b.falloffSoft ? SHOTGUN_FALLOFF.farMul : f.farMul;   // V1.48 散弹「衰减抑制」
+  return f.nearMul + (farMul - f.nearMul) * t;
 }
 
 // 进化 · 铁壁霰弹：近距离击杀回复队伍生命与护盾（提示做节流，避免刷屏）
@@ -6101,12 +6174,22 @@ function stepBullet(b, dt) {
       if (b.hit.has(e)) continue;
       b.hit.add(e);
       rollLightningOnHit(b.volley);   // 闪电：本轮子弹打到敌人时才判定（每轮一次）
-      const dmg = b.fo ? b.dmg * falloffMul(b) : b.dmg;   // 距离衰减（散弹）
+      if (b.overheat) applyOverheat(e);   // V1.45 机枪过热：命中叠层（先叠层，本次命中即吃到易伤）
+      let dmg = b.fo ? b.dmg * falloffMul(b) : b.dmg;   // 距离衰减（散弹）
+      // V1.45 散弹：命中 110px 内的敌人该发弹丸 ×1.25
+      if (b.closeBlast && Math.hypot(squad.x - e.x, squad.y - e.y) <= SHOTGUN_BLAST.near) dmg *= SHOTGUN_BLAST.dmgMul;
+      // V1.45 步枪：弱点（命中概率 ×2）
+      let crit = false;
+      if (b.weakspot && rngCombat() < RIFLE_WEAKSPOT.chance) { dmg *= RIFLE_WEAKSPOT.mul; crit = true; }
+      // V1.45 狙击：斩首（按怪档较低血量时直接处决）
+      let exec = false;
+      if (b.exec && e.hp > 0 && e.hp <= (e.maxHp || 0) * executeLineOf(e)) exec = true;
+      const hitOpts = exec ? { exec: true } : (crit ? { crit: true } : null);
       const near = b.guard && b.fo && Math.hypot(b.x - b.sx, b.y - b.sy) <= b.fo.near;
       if (b.pierce > 0) {
         b.pierce--;                       // 消耗一次穿透，子弹继续飞行
         applyBulletKnockback(e, b);
-        hitEnemy(e, dmg, b.burnDps, b.burnTime);
+        hitEnemy(e, dmg, b.burnDps, b.burnTime, hitOpts);
         if (!b.petShot) rollEnchants(e);  // 子弹附魔：命中时按概率挂点燃 / 减速
         if (near && e.dead) closeKillReward();
         if (b.frost) applyIceHit(b, e);
@@ -6116,7 +6199,7 @@ function stepBullet(b, dt) {
           explode(b);
         } else {
           applyBulletKnockback(e, b);
-          hitEnemy(e, dmg, b.burnDps, b.burnTime);
+          hitEnemy(e, dmg, b.burnDps, b.burnTime, hitOpts);
           if (!b.petShot) rollEnchants(e);
           if (b.petShot) petOnHit(b, e, dmg);
           if (near && e.dead) closeKillReward();
@@ -6426,14 +6509,30 @@ function burstArea(src, radius, dmg, refuel) {
   }
 }
 
-function hitEnemy(e, dmg, burnDps, burnTime) {
+// V1.45 机枪过热：命中叠 1 层（上限 6），并刷新衰减计时
+function applyOverheat(e) {
+  e.heat = Math.min(LASER_OVERHEAT.maxLayers, (e.heat || 0) + 1);
+  e.heatT = gameTime;
+}
+// V1.45 狙击斩首线：普通 / 精英（含树怪）/ 首领三档
+function executeLineOf(e) {
+  if (e.type === 'boss') return SNIPER_EXECUTE.boss;
+  if (e.type === 'elite' || e.type === 'treant') return SNIPER_EXECUTE.elite;
+  return SNIPER_EXECUTE.normal;
+}
+
+function hitEnemy(e, dmg, burnDps, burnTime, opts) {
+  const exec = !!(opts && opts.exec);       // V1.45 狙击斩首：直接打穿剩余血量
+  const crit = !!(opts && opts.crit);       // V1.45 步枪弱点：暴击样式数字
   if (devOneShot) dmg = e.hp + (e.shield || 0) + 1;   // 调试：秒杀（连盾一起打穿）
+  if (exec) dmg = (e.shield || 0) + e.hp;
   e.hitFlashUntil = gameTime + 0.09;
   // 易伤：敌人受到的伤害加成（同类加算，只乘一次）。剑印（被飞剑标记）、嗜血、宠物标记（龙威 / 绝对零度）共用这个加算区
   const markLv = e.markT > 0 ? cardLv('sword-mark') : 0;
   const markVuln = markLv > 0 ? SWORD_MARK_VULN[markLv - 1] : 0;
   const petVuln = petVulnOf(e);
-  if (stats.vuln > 0 || markVuln > 0 || petVuln > 0) dmg *= 1 + stats.vuln + markVuln + petVuln;
+  const heatVuln = (e.heat || 0) * LASER_OVERHEAT.perLayer;   // V1.45 机枪过热：每层 +2.5%
+  if (stats.vuln > 0 || markVuln > 0 || petVuln > 0 || heatVuln > 0) dmg *= 1 + stats.vuln + markVuln + petVuln + heatVuln;
   if (stats.vulnGear > 0) dmg *= 1 + stats.vulnGear;    // 装备「破甲」：独立乘区（不被加算区稀释）
   // 敌方护盾优先吸收（破盾后 3 秒开始恢复）
   const shielded = e.shieldMax > 0 && e.shield > 0;
@@ -6451,15 +6550,19 @@ function hitEnemy(e, dmg, burnDps, burnTime) {
     if (e.shield <= 0) spawnParticles(e.x, e.y, '#7fd8ff', 10);
     if (dmg <= 0) return;
   }
+  // V1.45：斩首显示白色「999」暴击样式；弱点显示金色加粗暴击
+  const shown = exec ? 999 : dmg;
+  const dmgColor = exec ? '#ffffff' : (crit ? '#ffb02e' : '#ffe066');
+  const big = exec || crit;
   // 调试：怪物无敌 —— 伤害数字与打击反馈照常，但不掉血也不破盾（用来核对数值）
   if (god) {
-    spawnDamageNumber(e.x, e.y - e.r, dmg, '#ffe066');
+    spawnDamageNumber(e.x, e.y - e.r, shown, dmgColor, big);
     sfxHit();
     spawnParticles(e.x, e.y, '#ffffff', 2);
     return;
   }
   e.hp -= dmg;
-  spawnDamageNumber(e.x, e.y - e.r, dmg, '#ffe066');
+  spawnDamageNumber(e.x, e.y - e.r, shown, dmgColor, big);
   sfxHit();
   if (stats.lifesteal > 0) leechHeal(dmg * stats.lifesteal);   // 嗜血：造成伤害的 1% 回血
   if (stats.bloodOrb > 0 && rngCombat() < stats.bloodOrb) leechHeal(dmg * 0.05);   // 血珠
@@ -7114,6 +7217,13 @@ function enemyBuffMark(e) {
 
 function updateEnemies(dt) {
   refreshEnemyAuras();
+  // V1.45 机枪过热：3 秒未命中掉 1 层（持续命中可维持满层）
+  for (const e of enemies) {
+    if ((e.heat || 0) > 0 && gameTime - (e.heatT || 0) >= LASER_OVERHEAT.decaySec) {
+      e.heat--;
+      e.heatT = gameTime;
+    }
+  }
   for (const e of enemies) {
     const burn = burnTotalDps(e);
     if (burn > 0) {
@@ -7796,6 +7906,7 @@ function spawnEnemy(type, px, py, opts = {}) {
     eliteKind: t === 'elite' ? (opts.eliteKind && opts.eliteKind !== 'normal' ? opts.eliteKind : null) : null,
     netCd: 0,                 // 织网者投网冷却
     buffSpd: 1, buffDmg: 1,   // 增益精英光环：每帧刷新，1 = 无增益（取最高，不叠加）
+    heat: 0, heatT: 0,        // V1.45 机枪过热：叠层（上限 6）与最近一次命中时间（3 秒未命中掉 1 层）
     // 调试标记（V1.26 局内调试面板）：站桩 = 不移动 / 不吃击退，停手 = 不造成任何伤害
     devStatic: !!opts.devStatic, devPeaceful: !!opts.devPeaceful,
     bomberT: 0,      // 自爆怪引信倒计时（V1.31）
@@ -8265,10 +8376,10 @@ function stopMusic() {
   if (musicTimer) { clearInterval(musicTimer); musicTimer = null; }
 }
 
-function spawnDamageNumber(x, y, value, color) {
-  damageNumbers.push({ x, y, value: Math.round(value), color, life: 0.8, vy: -55 });
+function spawnDamageNumber(x, y, value, color, crit) {
+  damageNumbers.push({ x, y, value: Math.round(value), color, crit: !!crit, life: crit ? 1.0 : 0.8, vy: -55 });
   // V1.37 双人：房主把打击反馈攒起来，随快照一起下发（客机不跑模拟，否则它看不到任何伤害数字）
-  if (netRole === 'host') netFxQueue.push([r1(x), r1(y), Math.round(value), color, 0]);
+  if (netRole === 'host') netFxQueue.push([r1(x), r1(y), Math.round(value), color, 0, crit ? 1 : 0]);
 }
 
 // 浮动文字（提示类，如「树怪苏醒！」）
@@ -8287,9 +8398,11 @@ function drawDamageNumbers() {
   damageNumbers.forEach(d => {
     ctx.globalAlpha = Math.max(0, Math.min(1, d.life));
     ctx.fillStyle = d.color;
-    ctx.font = 'bold 14px sans-serif';
+    // V1.45：弱点 / 斩首用加粗放大的「暴击样式」（数字后带「!」）
+    ctx.font = d.crit ? 'bold 22px sans-serif' : 'bold 14px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(d.text !== undefined ? d.text : d.value, d.x, d.y);
+    const txt = d.text !== undefined ? d.text : (d.crit ? d.value + '!' : d.value);
+    ctx.fillText(txt, d.x, d.y);
   });
   ctx.globalAlpha = 1;
 }
@@ -10165,6 +10278,17 @@ function drawEnemies() {
     drawBar(e.x, barY, e.r * 2, 4, e.hp / e.maxHp, '#f66');
     if (e.shieldMax > 0) {
       drawBar(e.x, barY - 5, e.r * 2, 3, e.shield / e.shieldMax, '#7fd8ff');
+    }
+    // V1.45 机枪过热层数：血条下方 6 格橙色小条（满层转亮橙红）
+    if ((e.heat || 0) > 0) {
+      const n = LASER_OVERHEAT.maxLayers;
+      const full = e.heat >= n;
+      const pw = 4, pg = 2, total = n * pw + (n - 1) * pg;
+      const px0 = e.x - total / 2, py0 = barY + 9;
+      for (let i = 0; i < n; i++) {
+        ctx.fillStyle = i < e.heat ? (full ? '#ff7a2f' : '#ffb347') : 'rgba(255,255,255,0.14)';
+        ctx.fillRect(px0 + i * (pw + pg), py0, pw, 3);
+      }
     }
 
     // 被增益者光环覆盖的敌人（V1.41）：身周金色细环 + 头顶金色「▲」；光环翻倍（+60%）时转橙红并叠双箭头
@@ -13041,7 +13165,7 @@ function netGuestFx(p) {
   for (const a of list) {
     if (!a || a.length < 5) continue;
     if (a[4]) damageNumbers.push({ x: a[0], y: a[1], text: a[2], color: a[3], life: 1.4, vy: -40 });
-    else damageNumbers.push({ x: a[0], y: a[1], value: a[2], color: a[3], life: 0.8, vy: -55 });
+    else damageNumbers.push({ x: a[0], y: a[1], value: a[2], color: a[3], crit: !!a[5], life: a[5] ? 1.0 : 0.8, vy: -55 });
   }
   const s = Number(p && p.shake) || 0;
   if (s > shake) shake = s;
@@ -13073,7 +13197,7 @@ function netSnapshot() {
     })),
     enemies: enemies.map(e => [e.type, r1(e.x), r1(e.y), r1(e.hp), r1(e.maxHp), e.r, r1(e.facing || 0),
       (e.frostT > 0 ? 1 : 0) | (e.burnT > 0 ? 2 : 0) | (e.freezeT > 0 ? 4 : 0),
-      e.kind || '', e.elite ? 1 : 0, e.eliteKind || '']),
+      e.kind || '', e.elite ? 1 : 0, e.eliteKind || '', e.heat || 0]),
     bullets: bullets.map(b => [r1(b.x), r1(b.y), b.r, b.color]),
     drops: drops.map(d => [r1(d.x), r1(d.y), d.value, d.r]),
     enemyBullets: enemyBullets.map(b => [r1(b.x), r1(b.y), b.r, b.color, b.net ? 1 : 0]),
@@ -13169,6 +13293,7 @@ function netApplySnap(dt) {
     e.type = a[0]; e.hp = a[3]; e.maxHp = a[4]; e.r = a[5]; e.facing = a[6];
     e.frostT = (a[7] & 1) ? 1 : 0; e.burnT = (a[7] & 2) ? 1 : 0; e.freezeT = (a[7] & 4) ? 1 : 0;
     e.kind = a[8] || undefined; e.elite = !!a[9]; e.eliteKind = a[10] || undefined; e.dead = false;
+    e.heat = a[11] || 0;   // V1.45 过热层数（客机也显示）
   });
   applySnapList(drops, s.drops || [], k, true, (e, a) => { e.value = a[2]; e.r = a[3]; });
   // 子弹：数量多、寿命短、下标错位频繁 → 只复用对象、位置仍吸附（平滑反而会「滑向旁边的子弹」）

@@ -1807,6 +1807,179 @@ async function visualChecks() {
     swCard.apply(); scCard.apply();
     assert(Math.abs(getSummon('sword').rateMul - 1.1) < 1e-9 && Math.abs(getSummon('scythe').rateMul - 1.1) < 1e-9,
       '飞剑攻速 / 镰刀转速卡：+20% → +10%');
+    // ==================== V1.44：子弹路线净收益修正 + 软化跨路线惩罚 ====================
+    const pickV144 = (id, setup) => {
+      visualSetup(); reset(); state = 'playing'; enemies = []; weapons = [];
+      addWeapon('rifle');
+      if (setup) setup();
+      devForcePool = true;
+      let card;
+      try { card = buildUpgradePool().find(c => c.id === id) || BOSS_BUFFS.find(c => c.id === id); } finally { devForcePool = false; }
+      if (!card) throw new Error('V1.44 找不到卡：' + id);
+      card.apply();
+      return card;
+    };
+    pickV144('power-bullet');
+    assert(Math.abs(dmgBonus.bullet - 0.3) < 1e-9 && (getWeapon('rifle').rateMul || 1) === 1,
+      'V1.44 强力子弹：子弹 +30% 且不再扣射速（净 DPS ×1.04 → ×1.30）');
+    pickV144('buff-rage');
+    assert(Math.abs(dmgBonus.bullet + 0.2) < 1e-9 && Math.abs(weapons[0].rateMul - 1.66) < 1e-9
+      && Math.abs(1.66 * (1 + dmgBonus.bullet) - 1.328) < 1e-9,
+      'V1.44 狂暴：子弹惩罚 -50% → -20%（净 DPS ×0.83 → ×1.328）');
+    pickV144('buff-might');
+    assert(Math.abs(dmgBonus.bullet - 0.5) < 1e-9 && Math.abs(dmgBonus.ele + 0.3) < 1e-9 && Math.abs(weapons[0].rateMul - 0.9) < 1e-9,
+      'V1.44 力量权柄：射速 -20% → -10%（净 DPS ×1.20 → ×1.35）');
+    pickV144('buff-ele-affinity');
+    assert(Math.abs(dmgBonus.bullet + 0.2) < 1e-9 && Math.abs(dmgBonus.ele - 0.35) < 1e-9,
+      'V1.44 元素亲和：子弹惩罚 -50% → -20%（不再把子弹打到 30% 地板）');
+    pickV144('elemental-mage');
+    assert(Math.abs(dmgBonus.bullet + 0.15) < 1e-9 && Math.abs(dmgBonus.ele - 0.2) < 1e-9,
+      'V1.44 元素法师：子弹惩罚 -30% → -15%（两次 + 元素亲和共 -50%，不再撞 0.3 地板）');
+    pickV144('sniper-charge', () => addWeapon('sniper'));
+    const sniperW = getWeapon('sniper');
+    assert(Math.abs(dmgBonus.bullet - 0.45) < 1e-9 && Math.abs(sniperW.rateMul - 0.85) < 1e-9
+      && Math.abs(1.45 * 0.85 - 1.2325) < 1e-9,
+      'V1.44 狙击蓄力弹：+30%/-25% → +45%/-15%（净 DPS ×0.975 → ×1.2325）');
+    // ==================== V1.45：四张武器专属被动卡（只加机制、不加面板数值、一次性） ====================
+    const perkV145 = (wtype, id) => {
+      visualSetup(); reset(); state = 'playing'; enemies = []; weapons = [];
+      addWeapon(wtype);
+      devForcePool = true;
+      let c;
+      try { c = buildUpgradePool().find(x => x.id === id); } finally { devForcePool = false; }
+      if (!c) throw new Error('V1.45 找不到卡：' + id);
+      const w = weapons[0];
+      const before = { dmg: dmgBonus.bullet, rate: w.rateMul, dmgMul: w.dmgMul, ele: dmgBonus.ele, summon: dmgBonus.summon, pet: dmgBonus.pet };
+      c.apply();
+      return { c, w, before };
+    };
+    let pk = perkV145('rifle', 'rifle-weakspot');
+    assert(pk.w.weakspot === true && dmgBonus.bullet === pk.before.dmg && pk.w.rateMul === pk.before.rate && pk.w.dmgMul === pk.before.dmgMul
+      && dmgBonus.ele === pk.before.ele && dmgBonus.summon === pk.before.summon && dmgBonus.pet === pk.before.pet
+      && pk.c.desc.includes('35%') && pk.c.desc.includes('×2'),
+      'V1.47 步枪「弱点洞察」：只写 weapon.weakspot，35% 概率 ×2（原 25%），不加任何面板数值');
+    pk = perkV145('shotgun', 'shotgun-closeblast');
+    assert(pk.w.closeBlast === true && pk.w.falloffSoft === true && pk.w.rateMul === pk.before.rate && pk.w.dmgMul === pk.before.dmgMul
+      && pk.c.desc.includes('110px') && pk.c.desc.includes('×1.4') && pk.c.desc.includes('20%')
+      && pk.c.desc.includes('170px') && pk.c.desc.includes('0.35') && pk.c.desc.includes('0.55'),
+      'V1.48 散弹「贴脸连喷」：贴脸 110px 内 ×1.4（原 1.25）+ 20% 连喷 + 距离衰减降低（170px 外 0.35 → 0.55），只写 closeBlast / falloffSoft');
+    visualSetup(); reset(); state = 'playing'; weapons = []; addWeapon('shotgun');
+    devForcePool = true;
+    let hasSepCard = false;
+    try { hasSepCard = buildUpgradePool().some(x => x.id === 'shotgun-falloff'); } finally { devForcePool = false; }
+    assert(!hasSepCard, 'V1.48 衰减降低并入原专属卡，不再存在单独的 shotgun-falloff 卡');
+    pk = perkV145('laser', 'laser-overheat');
+    assert(pk.w.overheat === true && pk.w.dmgMul === pk.before.dmgMul && pk.w.rateMul === pk.before.rate
+      && pk.c.desc.includes('6 层') && pk.c.desc.includes('2.5%') && pk.c.desc.includes('穿透 +2'),
+      'V1.45 机枪「过热膛线」：敌人最多 6 层、每层 +2.5%、满层穿透 +2，只写 weapon.overheat');
+    pk = perkV145('sniper', 'sniper-execute');
+    assert(pk.w.execute === true && pk.w.dmgMul === pk.before.dmgMul && pk.w.rateMul === pk.before.rate
+      && pk.c.desc.includes('25%') && pk.c.desc.includes('15%') && pk.c.desc.includes('10%') && pk.c.desc.includes('999'),
+      'V1.49 狙击「斩首」：回调为普通 25% / 精英 15% / 首领 10%，处决显示 999，只写 weapon.execute');
+    // 步枪弱点：强制触发时 ×2 且伤害数字为金色暴击样式
+    visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; damageNumbers = []; weapons = [];
+    addWeapon('rifle');
+    spawnEnemy('grunt', squad.x + 60, squad.y, { affixes: [] });
+    const wrEnemy = enemies[0]; wrEnemy.hp = wrEnemy.maxHp = 1e6; wrEnemy.devStatic = true; wrEnemy.devPeaceful = true;
+    const rngC0 = window.rngCombat;
+    window.rngCombat = () => 0;      // 必定触发弱点
+    const bWeak = { x: wrEnemy.x, y: wrEnemy.y, vx: 0, vy: 0, dmg: 16, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, weakspot: true };
+    stepBullet(bWeak, 1 / 60);
+    window.rngCombat = () => 0.99;   // 不触发弱点
+    const bPlain = { x: wrEnemy.x, y: wrEnemy.y, vx: 0, vy: 0, dmg: 16, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, weakspot: true };
+    stepBullet(bPlain, 1 / 60);
+    window.rngCombat = rngC0;
+    assert(Math.abs((1e6 - wrEnemy.hp) - (32 + 16)) < 1e-6
+      && damageNumbers.some(d => d.crit && d.value === 32 && d.color === '#ffb02e'),
+      'V1.45 步枪弱点：触发时该次伤害 ×2（16 → 32，金色暴击样式），未触发保持 16');
+    // 散弹贴脸：110px 内 ×1.25（叠在近距 1.4× 之上），110px 外不吃
+    visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; damageNumbers = []; weapons = [];
+    addWeapon('shotgun');
+    spawnEnemy('grunt', squad.x + 50, squad.y, { affixes: [] });
+    const sgNear = enemies[0]; sgNear.hp = sgNear.maxHp = 1e6; sgNear.devStatic = true; sgNear.devPeaceful = true;
+    const bNear = { x: sgNear.x, y: sgNear.y, vx: 0, vy: 0, dmg: 10, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, fo: WEAPON_DEFS.shotgun.falloff, sx: squad.x, sy: squad.y, closeBlast: true };
+    stepBullet(bNear, 1 / 60);
+    assert(Math.abs((1e6 - sgNear.hp) - 10 * 1.4 * 1.4) < 1e-6, 'V1.48 散弹贴脸：50px 命中 = 10 × 1.4（近距）× 1.4（贴脸连喷）= 19.6');
+    enemies = []; spawnEnemy('grunt', squad.x + 300, squad.y, { affixes: [] });
+    const sgFar = enemies[0]; sgFar.hp = sgFar.maxHp = 1e6; sgFar.devStatic = true; sgFar.devPeaceful = true;
+    const bFar = { x: sgFar.x, y: sgFar.y, vx: 0, vy: 0, dmg: 10, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, fo: WEAPON_DEFS.shotgun.falloff, sx: squad.x, sy: squad.y, closeBlast: true };
+    stepBullet(bFar, 1 / 60);
+    assert(Math.abs((1e6 - sgFar.hp) - 10 * 0.35) < 1e-6, 'V1.45 散弹贴脸：300px 外不触发（只有远距 0.35×）');
+    // 散弹连喷：正常开火时强制触发 → 一次开火打出两轮弹丸（6 → 12），且不会连锁
+    visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; bullets = []; weapons = [];
+    addWeapon('shotgun');
+    const sgW = getWeapon('shotgun'); sgW.closeBlast = true; sgW.cd = 0;
+    spawnEnemy('grunt', squad.x + 60, squad.y, { affixes: [] });
+    const sgT = enemies[0]; sgT.hp = sgT.maxHp = 1e6; sgT.devStatic = true; sgT.devPeaceful = true;
+    window.rngCombat = () => 0;
+    updateWeapons(1 / 60);
+    window.rngCombat = rngC0;
+    assert(bullets.length === 12 && bullets.every(b => b.closeBlast),
+      'V1.45 散弹连喷：正常开火触发一轮追加（6 弹丸 → 12，且不再连锁）');
+    // V1.48 散弹「贴脸连喷」扩展：附带距离衰减降低（falloffSoft）；远距倍率 0.35 → 0.55、中段同步抬高、贴脸不变
+    visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; damageNumbers = []; weapons = [];
+    addWeapon('shotgun');
+    spawnEnemy('grunt', squad.x + 300, squad.y, { affixes: [] });
+    const foFar = enemies[0]; foFar.hp = foFar.maxHp = 1e6; foFar.devStatic = true; foFar.devPeaceful = true;
+    const mkFo = (dist, soft) => { enemies[0].x = squad.x + dist; return { x: squad.x + dist, y: squad.y, sx: squad.x, sy: squad.y, vx: 0, vy: 0, dmg: 10, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, fo: WEAPON_DEFS.shotgun.falloff, falloffSoft: soft }; };
+    stepBullet(mkFo(300, true), 1 / 60);
+    assert(Math.abs((1e6 - foFar.hp) - 10 * 0.55) < 1e-6, 'V1.48 散弹贴脸连喷：300px 外伤害 10 × 0.55 = 5.5（原 0.35）');
+    enemies[0].hp = 1e6;
+    stepBullet(mkFo(140, true), 1 / 60);
+    assert(Math.abs((1e6 - foFar.hp) - 10 * 0.975) < 1e-6, 'V1.48 散弹贴脸连喷：中段 140px 倍率同步抬高（1.4 → 0.55 线性中点 0.975）');
+    enemies[0].hp = 1e6;
+    stepBullet(mkFo(60, true), 1 / 60);
+    assert(Math.abs((1e6 - foFar.hp) - 10 * 1.4) < 1e-6, 'V1.48 散弹贴脸连喷：贴脸 60px 基础衰减仍为 1.4（卡片 ×1.4 另行相乘）');
+    enemies[0].hp = 1e6;
+    stepBullet(mkFo(300, false), 1 / 60);
+    assert(Math.abs((1e6 - foFar.hp) - 10 * 0.35) < 1e-6, 'V1.48 散弹贴脸连喷：未拿卡时 300px 外仍为原 10 × 0.35');
+    // 机枪过热：上限 6 层、每层 +2.5% 受伤、满层开火穿透 +2、3 秒未命中掉 1 层
+    visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; damageNumbers = []; weapons = [];
+    addWeapon('laser');
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    const ohE = enemies[0]; ohE.hp = ohE.maxHp = 1e6; ohE.devStatic = true; ohE.devPeaceful = true;
+    for (let i = 0; i < 8; i++) applyOverheat(ohE);
+    assert(ohE.heat === 6, 'V1.45 机枪过热：层数上限 6（叠 8 次仍为 6）');
+    const ohBefore = ohE.hp;
+    hitEnemy(ohE, 100, 0, 0);
+    assert(Math.abs((ohBefore - ohE.hp) - 115) < 1e-6, 'V1.45 机枪过热：满 6 层使敌人受到的伤害 +15%（100 → 115）');
+    const lwP = getWeapon('laser'); lwP.overheat = true; lwP.pierce = 0;
+    bullets = [];
+    fireWeapon(lwP, squad.x, squad.y, ohE, { spent: false });
+    assert(bullets[0].pierce === 2, 'V1.45 机枪过热：目标满层时该发子弹穿透 +2');
+    ohE.heat = 5; bullets = [];
+    fireWeapon(lwP, squad.x, squad.y, ohE, { spent: false });
+    assert(bullets[0].pierce === 0, 'V1.45 机枪过热：未满层不触发穿透 +2');
+    ohE.heat = 3; ohE.heatT = gameTime - (LASER_OVERHEAT.decaySec + 0.1);
+    updateEnemies(1 / 60);
+    assert(ohE.heat === 2, 'V1.45 机枪过热：3 秒未命中掉 1 层（3 → 2）');
+    // 狙击斩首：按怪档斩杀线（普通 25% / 精英 15% / 树怪 15% / 首领 10%），处决显示白色 999
+    visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; damageNumbers = []; weapons = [];
+    addWeapon('sniper');
+    spawnEnemy('grunt', squad.x + 60, squad.y, { affixes: [] });
+    const exGrunt = enemies[0]; exGrunt.hp = exGrunt.maxHp * 0.19; exGrunt.devStatic = true; exGrunt.devPeaceful = true;
+    assert(executeLineOf(exGrunt) === 0.25 && executeLineOf({ type: 'elite' }) === 0.15
+      && executeLineOf({ type: 'treant' }) === 0.15 && executeLineOf({ type: 'boss' }) === 0.10,
+      'V1.49 狙击斩首线：回调为普通 25% / 精英与树怪 15% / 首领 10%（V1.46 曾降为 20/10/5%）');
+    const bExec = { x: exGrunt.x, y: exGrunt.y, vx: 0, vy: 0, dmg: 1, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, exec: true };
+    stepBullet(bExec, 1 / 60);
+    assert(exGrunt.dead === true && exGrunt.hp <= 0
+      && damageNumbers.some(d => d.crit && d.value === 999 && d.color === '#ffffff'),
+      'V1.45 狙击斩首：19% 血的普通怪被直接处决（1 伤子弹即击杀），显示白色 999 暴击样式');
+    enemies = []; spawnEnemy('elite', squad.x + 60, squad.y, { affixes: [] });
+    const exElite = enemies[0]; exElite.hp = exElite.maxHp * 0.18; exElite.devStatic = true; exElite.devPeaceful = true;
+    const bExec2 = { x: exElite.x, y: exElite.y, vx: 0, vy: 0, dmg: 1, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, exec: true };
+    stepBullet(bExec2, 1 / 60);
+    assert(exElite.dead !== true && exElite.hp > 0, 'V1.49 狙击斩首：精英 18% 血（高于 15% 线）不会被处决');
+    enemies = []; spawnEnemy('elite', squad.x + 60, squad.y, { affixes: [] });
+    const exElite2 = enemies[0]; exElite2.hp = exElite2.maxHp * 0.14; exElite2.devStatic = true; exElite2.devPeaceful = true;
+    const bExec3 = { x: exElite2.x, y: exElite2.y, vx: 0, vy: 0, dmg: 1, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, exec: true };
+    stepBullet(bExec3, 1 / 60);
+    assert(exElite2.dead === true, 'V1.49 狙击斩首：精英 14% 血（低于 15% 线）被处决');
+    // 过热 / 暴击 / 处决的表现层不抛错
+    let v145RenderThrew = false;
+    try { render(); } catch (err) { v145RenderThrew = true; }
+    assert(!v145RenderThrew, 'V1.45 过热血条 / 暴击与处决数字渲染不抛错');
     // 机枪狂暴：不再永久扣移速 / 伤害，改为开火时 15% 概率 3s 狂暴（射速 ×1.5）
     visualSetup(); reset(); state = 'playing'; enemies = []; weapons = []; addWeapon('laser');
     const laserCard = buildUpgradePool().find(c => c.id === 'laser-special');
@@ -1885,9 +2058,9 @@ async function visualChecks() {
     // ==================== V1.39：武器初始数值微调 + 怪物成长线性化 ====================
     assert(WEAPON_DEFS.rifle.dmg === 16 && WEAPON_DEFS.rifle.speed === 610 && WEAPON_DEFS.rifle.reload === 1.0
       && WEAPON_DEFS.shotgun.dmg === 7 && WEAPON_DEFS.shotgun.speed === 560 && WEAPON_DEFS.shotgun.reload === 1.5
-      && WEAPON_DEFS.laser.dmg === 7.5 && WEAPON_DEFS.laser.speed === 800 && WEAPON_DEFS.laser.reload === 0.4
+      && WEAPON_DEFS.laser.dmg === 7.5 && WEAPON_DEFS.laser.speed === 800 && WEAPON_DEFS.laser.reload === 0.45
       && WEAPON_DEFS.sniper.dmg === 34 && WEAPON_DEFS.sniper.speed === 1090 && WEAPON_DEFS.sniper.reload === 2.2,
-      'V1.39 武器初始值：步枪下调、散弹回调 7/560、狙击伤害回调 34/间隔 2.2、机枪伤害再降至 7.5/弹速 800/间隔 0.4');
+      'V1.39 武器初始值：散弹回调 7/560、狙击伤害回调 34/间隔 2.2、机枪伤害 7.5/弹速 800；V1.47 步枪回调为 16；V1.49 机枪间隔 0.4 → 0.45');
     visualSetup(); reset(); state = 'playing';
     wave = 1; bossKills = 0;
     assert(Math.abs(enemyHpScale() - 1) < 1e-9 && Math.abs(enemyDmgScale() - 1) < 1e-9 && Math.abs(xpScale() - 1) < 1e-9,
