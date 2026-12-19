@@ -1372,7 +1372,7 @@ const SUMMON_DEFS = {
     init: { orbitAngle: 0, sizeMul: 1, blockChance: 0.10, knockback: false, lifesteal: 0 },
   },
   sword: {
-    cls: 'summon', name: '飞剑', dmg: 9, hitCd: 0.6, speed: 380, range: 300, color: '#dff3ff', baseCount: 1,
+    cls: 'summon', name: '飞剑', dmg: 10, hitCd: 0.6, speed: 380, range: 300, color: '#dff3ff', baseCount: 1,
     orbitRadius: 48, orbitSpeed: 2.0,   // 无敌人时绕角色环绕的半径与角速度
     exitTime: 0.22,                     // 贯穿敌人后惯性滑行的时长（滑出去一段再冲下一个目标）
     awayDist: 60,                       // 滑行后若还没拉开这个距离，就再补一点再折返
@@ -3562,7 +3562,7 @@ function buildUpgradePool() {
     }
     pool.push({ id: 'sword-cd', name: '飞剑攻速 +10%', desc: '穿梭斩击更频繁', weight: W_NORM, route: 'sword', apply() { summonRate('sword', 1.1); } });
     if (canPick('sword-more', 4)) {
-      pool.push({ id: 'sword-more', name: '飞剑 +1', desc: '多一柄飞剑同时穿梭，飞剑伤害 ×0.9（独立乘算，最多 4 次）', weight: W_NORM, route: 'sword', apply() { markPick('sword-more'); getSummon('sword').extraCount += 1; summonMore('sword', 0.9); } });
+      pool.push({ id: 'sword-more', name: '飞剑 +1', desc: '多一柄飞剑同时穿梭，飞剑伤害 ×0.93（独立乘算，最多 4 次）', weight: W_NORM, route: 'sword', apply() { markPick('sword-more'); getSummon('sword').extraCount += 1; summonMore('sword', 0.93); } });
     }
     pool.push({ id: 'sword-range', name: '飞剑：索敌范围 +20%', desc: '视野更远，敌人一进视野就出剑', weight: W_NORM, route: 'sword', apply() { const s = getSummon('sword'); s.rangeMul = (s.rangeMul || 1) * 1.2; } });
     pool.push({ id: 'sword-speed', name: '飞剑：飞行速度 +20%', desc: '飞剑穿梭得更快', weight: W_NORM, route: 'sword', apply() { const s = getSummon('sword'); s.speedMul = (s.speedMul || 1) * 1.2; } });
@@ -7134,8 +7134,8 @@ const FIRE_MASTERY_TIME = [0.3, 0.8, 1.5];           // 火焰专精：点燃时
 const LIGHTNING_MASTERY_DMG = [0.10, 0.20, 0.35];    // 闪电专精：闪电伤害 +10% / +20% / +35%
 const LIGHTNING_SPLASH_R = [90, 130, 180];           // 闪电专精：落雷范围伤害的半径（第 1 段就开出范围）
 const LIGHTNING_SPLASH_PCT = [0.30, 0.45, 0.60];     // 闪电专精：范围伤害 = 本次雷击伤害 × 该比例
-const SWORD_MASTERY_DMG = [2, 5, 9];                 // 飞剑专精：固定伤害
-const SWORD_MASTERY_CD = [0.08, 0.15, 0.25];         // 飞剑专精：命中冷却 -8% / -15% / -25%
+const SWORD_MASTERY_DMG = [3, 7, 12];                // 飞剑专精：固定伤害（V1.53 加强：2/5/9 → 3/7/12）
+const SWORD_MASTERY_CD = [0.10, 0.18, 0.28];         // 飞剑专精：命中冷却 -10% / -18% / -28%（V1.53 加强：8/15/25 → 10/18/28）
 const SCYTHE_MASTERY_DMG = [2, 5, 9];                // 镰刀专精：固定伤害
 const SCYTHE_MASTERY_CD = [0.08, 0.15, 0.25];        // 镰刀专精：命中冷却 -8% / -15% / -25%
 

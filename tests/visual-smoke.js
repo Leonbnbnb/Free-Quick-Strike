@@ -1056,14 +1056,15 @@ async function visualChecks() {
     assert(!cardOf('sword-dmg') && !cardOf('scythe-dmg'), 'V1.53 飞剑 / 镰刀专精未满 3 段时，伤害 +30% 卡不进池');
     cardOf('sword-mastery').apply();
     cardOf('scythe-mastery').apply();
-    assert(stats.swordFlat === 2 && Math.abs(stats.swordHitCdMul - 0.92) < 1e-9, '飞剑专精第 1 段：+2 固定伤害 / 命中冷却 -8%');
+    assert(stats.swordFlat === 3 && Math.abs(stats.swordHitCdMul - 0.90) < 1e-9, '飞剑专精第 1 段：+3 固定伤害 / 命中冷却 -10%（V1.53 加强）');
     assert(stats.scytheFlat === 2 && Math.abs(stats.scytheHitCdMul - 0.92) < 1e-9, '镰刀专精第 1 段：+2 固定伤害 / 命中冷却 -8%');
     cardOf('sword-mastery').apply(); cardOf('scythe-mastery').apply();
     assert(!cardOf('sword-dmg') && !cardOf('scythe-dmg'), 'V1.53 飞剑 / 镰刀专精 2 段时，伤害 +30% 卡仍未进池');
     cardOf('sword-mastery').apply(); cardOf('scythe-mastery').apply();
-    assert(stats.swordFlat === 9 && Math.abs(stats.swordHitCdMul - 0.75) < 1e-9
-      && stats.scytheFlat === 9 && Math.abs(stats.scytheHitCdMul - 0.75) < 1e-9,
-      '飞剑 / 镰刀专精三段累计：+9 固定伤害 / 命中冷却 -25%');
+    assert(stats.swordFlat === 12 && Math.abs(stats.swordHitCdMul - 0.72) < 1e-9,
+      'V1.53 飞剑专精三段累计：+3 / +7 / +12 固定伤害 / 命中冷却 -10% / -18% / -28%');
+    assert(stats.scytheFlat === 9 && Math.abs(stats.scytheHitCdMul - 0.75) < 1e-9,
+      '镰刀专精三段累计：+9 固定伤害 / 命中冷却 -25%');
     assert(cardOf('sword-dmg') && cardOf('scythe-dmg'), 'V1.53 飞剑 / 镰刀专精 3 段选满后，伤害 +30% 卡才进池');
     // V1.31：宠物技能特效分层绘制（此前 drawPetFx 从未被 render 调用，特效全不可见）+ 进化阶段
     meta.equipped.pet = 'fairy';
@@ -2517,6 +2518,16 @@ async function visualChecks() {
       && !document.querySelectorAll('#upgrade-cards .card')[1].classList.contains('weapon'),
       'V1.53 武器专属卡渲染为独立冷蓝样式（card.weapon + 「武器专属」标签），普通卡不受影响');
     upgrades = [];
+    // V1.53：飞剑加强 —— 基础伤害 9 → 10、专精固定伤害 / 冷却上调、多剑惩罚 ×0.9 → ×0.93
+    visualSetup(); reset(); state = 'playing';
+    addSummon('sword');
+    const swMore = buildUpgradePool().find(u => u.id === 'sword-more');
+    const swMoreMul0 = getSummon('sword').dmgMore || 1;
+    swMore.apply();
+    assert(SUMMON_DEFS.sword.dmg === 10 && SWORD_MASTERY_DMG.join() === '3,7,12' && SWORD_MASTERY_CD.join() === '0.1,0.18,0.28'
+      && Math.abs((getSummon('sword').dmgMore || 1) / swMoreMul0 - 0.93) < 1e-9
+      && swMore.desc.indexOf('0.93') >= 0,
+      'V1.53 飞剑加强：基础伤害 10、专精 +3/+7/+12 与 -10%/-18%/-28%、多剑惩罚 ×0.93');
     // V1.53：协同「我摊牌了不装了」追加免伤 +66%，子弹伤害 +100% → +200%
     visualSetup(); reset(); state = 'playing';
     addSummon('lightning');
