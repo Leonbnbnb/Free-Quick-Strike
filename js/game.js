@@ -3144,7 +3144,9 @@ function setLoginMode(on) {
 }
 
 // ==================== 属性派生 ====================
-function soldierMaxHp() { return CFG.soldierMaxHp * stats.maxHp; }
+// V1.53：每次升级队伍基础最大生命 +10（按等级派生，读档自动恢复；外层仍乘 stats.maxHp 的百分比加成）
+const LEVEL_HP_BONUS = 10;
+function soldierMaxHp() { return (CFG.soldierMaxHp + Math.max(0, level - 1) * LEVEL_HP_BONUS) * stats.maxHp; }
 // 移速：「守护」的「有盾加速」是条件倍率，放在最终值上乘（不写回 stats.moveSpeed，
 // 这样破盾/回盾会实时切换，不需要反复增减）
 function moveSpeed() {
@@ -3206,9 +3208,7 @@ function buildUpgradePool() {
   pool.push({ id: 'speed', name: '移速 +12%', desc: '部队移动更快', weight: W_LOW, apply() { stats.moveSpeed *= 1.12; } });
   pool.push({ id: 'hp', name: '生命上限 +20%', desc: '小兵更抗打（血池上限同步提升）', weight: W_MED, apply() { stats.maxHp *= 1.2; const before = squadMaxHp; refreshSquadPool(); squadHp += Math.max(0, squadMaxHp - before); } });
   pool.push({ id: 'heal', name: '医疗包', desc: '全队回复 40% 生命', weight: W_LOW, apply() { healAll(CFG.healAmount); } });
-  if (canPick('add', 4)) {
-    pool.push({ id: 'add', name: '增援 +1（子弹加成 -10%）', desc: '新增一名小兵，子弹加成 -10%（同类相加，最多 4 次）', weight: 0.8, apply() { markPick('add'); addSoldier(); addDamageBonus('bullet', -0.1); } });
-  }
+  // V1.53：增援卡已移除（队伍规模固定）；弹速固定为武器数值（弹速卡已移除）
   pool.push({ id: 'pickup', name: '拾取范围 +30%', desc: '经验光球磁吸更远', weight: W_NORM, apply() { stats.pickupRange *= 1.3; } });
   pool.push({ id: 'shield', name: '护盾 +20', desc: '护盾抵挡伤害，破盾 5 秒后恢复', weight: W_NORM, apply() { squad.shieldMax += 20; squad.shield += 20; learnTag('护盾：受伤先扣盾，破盾 5 秒后恢复'); } });
   // ===== 守护线（V1.35）：守护 → 盾反 → 坚定守护，严格按顺序解锁 =====
@@ -3325,7 +3325,7 @@ function buildUpgradePool() {
     if (canPick(`${wtype}-pellet`, 4)) {
       pool.push({ id: `${wtype}-pellet`, name: `${def.name}：弹丸 +${def.baseCount}`, desc: `每次攻击多射出一组弹丸（${def.baseCount} 发），子弹伤害 ×0.9（独立乘算，最多 4 次）`, weight: W_NORM, route: wtype, apply() { markPick(`${wtype}-pellet`); getWeapon(wtype).extraCount += def.baseCount; weaponMul(wtype, 0.9); } });
     }
-    pool.push({ id: `${wtype}-bulletSpeed`, name: `${def.name}：弹速 +20%`, desc: '子弹飞得更快，更容易命中移动中的敌人', weight: W_NORM, route: wtype, apply() { const ww = getWeapon(wtype); ww.speedMul = (ww.speedMul || 1) * 1.2; } });
+    // V1.53：弹速不再作为局内卡牌（固定为武器基础数值，见 WEAPON_DEFS[].speed）
   });
 
   // 武器特殊选项
@@ -4623,7 +4623,7 @@ function tryHiddenBossRevive() {
   for (const p of players) {
     if (soldiersOf(p).length) continue;
     withCtx(p, () => {
-      const wantCount = Math.max(1, CFG.soldierCount + (pickCount.add || 0));
+      const wantCount = Math.max(1, CFG.soldierCount);   // V1.53：「增援 +1」卡已移除，复活固定回到初始小兵数
       while (soldiers.length < wantCount) soldiers.push(makeSoldier());
       refreshSquadPool();
       squadHp = Math.max(1, squadMaxHp * HIDDEN_BOSS.reviveFrac);
@@ -9476,6 +9476,12 @@ function xpRequirementAfter(cur, level) {
 function beginLevelUp() {
   level++;
   xpToNext = xpRequirementAfter(xpToNext, level);
+  // V1.53：每次升级队伍最大生命 +10（soldierMaxHp 按等级派生；这里同步抬高血池上限并把新增部分补进当前血量）
+  players.forEach(p => withCtx(p, () => {
+    const beforeMax = squadMaxHp;
+    refreshSquadPool();
+    squadHp = Math.min(squadMaxHp, squadHp + Math.max(0, squadMaxHp - beforeMax));
+  }));
   // 每名玩家各抽一份候选；抽空了就置 null（**不能用空数组**：空数组是真值，会让「等所有人选完」永远判不成立）
   players.forEach(p => { const c = rollPickFor(p); p.pendingPick = (c && c.length) ? c : null; });
   if (!players.some(p => p.pendingPick)) return;      // 全员都没得选：当作没升级，世界不冻结

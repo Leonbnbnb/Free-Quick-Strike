@@ -2417,6 +2417,18 @@ async function visualChecks() {
       'V1.52 击杀 Boss：首领奖励选完后自动弹出升级选卡（升一级）');
     applyUpgrade(P1.pendingPick[0].id);
     assert(state === 'playing', 'V1.52 Boss 升级选卡选完回到对局');
+    // V1.53：移除增援 / 弹速卡；每次升级最大生命 +10
+    visualSetup(); reset(); state = 'playing';
+    const poolV153 = buildUpgradePool();
+    assert(poolV153.every(u => u.id !== 'add') && poolV153.every(u => !/-bulletSpeed$/.test(u.id)),
+      'V1.53 卡池：不再出现「增援 +1」与「弹速」卡牌');
+    const hpLv1 = soldierMaxHp(), maxLv1 = squadMaxHp, curLv1 = squadHp;
+    beginLevelUp();
+    const lvHpAdd = LEVEL_HP_BONUS * stats.maxHp;
+    assert(level === 2 && Math.abs((soldierMaxHp() - hpLv1) - lvHpAdd) < 1e-9
+      && Math.abs((squadMaxHp - maxLv1) - lvHpAdd) < 1e-9 && Math.abs((squadHp - curLv1) - lvHpAdd) < 1e-6,
+      'V1.53 每次升级队伍最大生命 +10（并同步补进当前血量）');
+    applyUpgrade(P1.pendingPick[0].id);
     enemies = []; bossArena = null; state = 'playing';
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
