@@ -1995,29 +1995,65 @@ async function visualChecks() {
     for (let i = 0; i < 3600 && !proc; i++) { squadHp = squadMaxHp; update(1 / 60); if (lw.berserkT > 0) proc = true; }
     assert(proc && Math.abs(effectiveWeaponRate(lw) - 1.5) < 1e-9 && Math.abs(lw.cd - (WEAPON_DEFS.laser.reload / 1.5)) < 1e-6,
       '机枪开火概率触发狂暴：射速倍率 1 → 1.5（冷却按 1.5 倍射速重算）');
-    // 织网者：0.55s 蓄力 → 投网 → 命中禁锢 1.5s；网结束后 3s 内免疫
+    // 织网者（V1.50）：补网改为落点范围（红圈预警 0.8s → 半径 78 藤蔓网禁锢 1.5s）；网冷却期间投落石（红圈预警 → 范围伤害）
     visualSetup(); reset(); state = 'playing';
-    enemies = []; enemyBullets = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
     spawnEnemy('elite', squad.x + 200, squad.y, { eliteKind: 'net', affixes: [] });
     const netter = enemies[0];
-    netter.hp = netter.maxHp = 1e5; netter.netCd = 0;
+    netter.hp = netter.maxHp = 1e5; netter.netCd = 0; netter.rockCd = 5; netter.devStatic = true;
     assert(netter.eliteKind === 'net' && eliteColorOf(netter) === ELITE_NET.color, '织网者为绿色精英变体');
-    let sawWarn = false, sawNet = false, rooted = false;
-    for (let i = 0; i < 240 && !rooted; i++) {
-      squadHp = squadMaxHp;
+    let sawWarn = false, sawNetWarn = false, rooted = false;
+    for (let i = 0; i < 120 && !rooted; i++) {
+      squadHp = squadMaxHp; state = 'playing';
       update(1 / 60);
       if (netter.warnT > 0) sawWarn = true;
-      if (enemyBullets.some(b => b.net)) sawNet = true;
+      if (enemyStrikes.some(s => s.kind === 'net' && s.phase === 'warn')) sawNetWarn = true;
       if (squadRootedT > 0) rooted = true;
     }
-    assert(sawWarn && sawNet && rooted && Math.abs(squadRootedT - ELITE_NET.root) < 0.05 && (squad.netT || 0) > 0,
-      '织网者 0.55s 蓄力后投网，命中禁锢 1.5s（并显示网）');
+    assert(sawWarn && sawNetWarn && rooted && Math.abs(squadRootedT - ELITE_NET.root) < 0.05 && (squad.netT || 0) > 0
+      && enemyStrikes.some(s => s.kind === 'net' && s.phase === 'active'),
+      'V1.50 织网者补网：落点红圈预警 0.8s 后成网（范围禁锢 1.5s，并显示藤蔓网）');
+    let netRenderThrew = false;
+    try { render(); } catch (err) { netRenderThrew = true; }
+    assert(!netRenderThrew, 'V1.50 落点红圈预警 / 藤蔓网渲染不抛错');
     squadRootedT = 0; squad.netT = 0;
     assert((squad.rootImmuneT || 0) > 0, '被网结束后进入免疫窗口');
     applyNetRoot(soldiers[0]);
     assert(squadRootedT === 0, '免疫窗口内再次命中不会续上禁锢');
     squad.rootImmuneT = 0; applyNetRoot(soldiers[0]);
     assert(Math.abs(squadRootedT - ELITE_NET.root) < 1e-9, '免疫窗口结束后可以再次被网住');
+    // 落点范围判定：圈外不吃效果，圈内才生效；落网未命中也会留在原地显示一段时间
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    squadRootedT = 0; squad.netT = 0; squad.rootImmuneT = 0;
+    const hpBeforeRock = squadHp;
+    enemyStrikes.push({ kind: 'rock', x: squad.x + 200, y: squad.y, r: ELITE_NET.rockR, t: 0.01, maxT: ELITE_NET.rockWind, phase: 'warn', dmg: 30 });
+    updateEnemyStrikes(1 / 60);
+    assert(enemyStrikes.length === 0 && squadHp === hpBeforeRock, 'V1.50 落石：落在圈外不受伤');
+    enemyStrikes.push({ kind: 'rock', x: squad.x, y: squad.y, r: ELITE_NET.rockR, t: 0.01, maxT: ELITE_NET.rockWind, phase: 'warn', dmg: 30 });
+    updateEnemyStrikes(1 / 60);
+    assert(Math.abs((hpBeforeRock - squadHp) - 30) < 1e-6 && enemyStrikes.length === 0, 'V1.50 落石：落点圈内造成范围伤害（30）');
+    enemyStrikes.push({ kind: 'net', x: squad.x + 300, y: squad.y, r: ELITE_NET.netR, t: 0.01, maxT: ELITE_NET.netWind, phase: 'warn', dmg: 0 });
+    updateEnemyStrikes(1 / 60);
+    assert(squadRootedT === 0 && enemyStrikes.some(s => s.kind === 'net' && s.phase === 'active'),
+      'V1.50 补网：玩家在圈外不吃禁锢，落点仍会张开藤网');
+    updateEnemyStrikes(2);
+    assert(enemyStrikes.length === 0, 'V1.50 落网显示到时自动消失');
+    // 不用补网时投落石：网冷却期间自动投石（先红圈预警，落地才造成伤害）
+    squadHp = squadMaxHp; squadRootedT = 0; squad.netT = 0; squad.rootImmuneT = 0;
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    spawnEnemy('elite', squad.x + 200, squad.y, { eliteKind: 'net', affixes: [] });
+    const rocker = enemies[0];
+    rocker.hp = rocker.maxHp = 1e5; rocker.devStatic = true; rocker.netCd = 5; rocker.rockCd = 0;   // 网在冷却 → 投石
+    let sawRockWarn = false, rockDrop = 0;
+    for (let i = 0; i < 180 && !rockDrop; i++) {
+      squadHp = squadMaxHp; state = 'playing';
+      update(1 / 60);
+      if (enemyStrikes.some(s => s.kind === 'rock' && s.phase === 'warn')) sawRockWarn = true;
+      if (squadHp < squadMaxHp) rockDrop = squadMaxHp - squadHp;
+    }
+    assert(sawRockWarn && Math.abs(rockDrop - enemyDmg(rocker) * ELITE_NET.rockMul) < 0.05,
+      'V1.50 织网者不用补网时投落石：红圈预警后落地造成范围伤害（精英伤害 ×1.4）');
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; obstacles = [];

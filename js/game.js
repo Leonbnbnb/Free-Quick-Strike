@@ -1182,12 +1182,17 @@ const AFFIX_DEFS = {
 
 // ---- 精英变体（V1.38）----
 // 普通精英仍是紫色；另两种用 eliteKind 区分（不另开 ENEMY_TYPES，复用精英的全部词缀与判定）：
-//   net    织网者（绿色）：中距离 0.55s 蓄力后投网，命中禁锢 1.5s；禁锢结束后同一玩家 3s 内免疫再次被网
+//   net    织网者（绿色）：中距离远程压制（V1.50 重做）——
+//             · 补网：在目标落点画红色预警圈，0.8s 后落下一张藤蔓大网（半径 78），范围内玩家被禁锢 1.5s；
+//               禁锢结束后同一玩家 3s 内免疫再次被网；
+//             · 落石：网在冷却时不补网，改为投掷落石（落点红圈预警 0.75s，半径 58，范围伤害 = 精英伤害 ×1.4）
 //   buffer 增益者（金色）：半径 220 光环内其他敌人（含精英与首领）移速 / 伤害 +30%；
 //                          自身血量 < 10% 时增益翻倍为 +60%；多个光环不叠加，取最高
 const ELITE_NET = {
   color: '#3ecf6e', name: '织网者',
-  range: 300, keep: 170, cd: 5, speed: 280, root: 1.5, immune: 3, bulletR: 9,
+  range: 300, keep: 170, cd: 5, root: 1.5, immune: 3,
+  netWind: 0.8, netR: 78,                       // 补网：预警时长 / 落点范围半径
+  rockCd: 2.0, rockWind: 0.75, rockR: 58, rockMul: 1.4,  // 落石：间隔 / 预警 / 半径 / 伤害倍率（相对精英基础伤害）
 };
 const ELITE_BUFFER = {
   color: '#e8b33a', name: '增益者',
@@ -2062,6 +2067,7 @@ let petRunExp = 0;  // 本局宠物熟练度（结算时写入局外养成）
 let enemies = [];
 let bullets = [];
 let enemyBullets = [];
+let enemyStrikes = []; // V1.50 敌方落点技能（织网者的网 / 落石）：{ kind, x, y, r, t, maxT, phase:'warn'|'active', dmg }
 let bombs = [];      // 自爆怪的引信（V1.31）：{ x, y, t, r, dmg } —— 延迟到 t 用完才引爆
 let drops = [];      // 经验光球
 let particles = [];
@@ -3875,7 +3881,7 @@ function snapshotRun() {
     squad, soldiers, weapons, summons, pet,
     enemies: enemies.map(e => Object.assign({}, e, { skillHit: null })),
     bullets: bullets.map(b => Object.assign({}, b, { hit: null, target: null })),
-    enemyBullets, drops, obstacles, vines,
+    enemyBullets, enemyStrikes, drops, obstacles, vines,
     stats, camera, skills, bossArena,
     dmgBonus, dmgBase, pickCount,
     appliedIds: [...appliedIds],
@@ -3942,6 +3948,7 @@ function restoreRun(s) {
     enemies = s.enemies || [];
     bullets = s.bullets || [];
     enemyBullets = s.enemyBullets || [];
+    enemyStrikes = s.enemyStrikes || [];
     drops = s.drops || [];
     obstacles = s.obstacles || [];
     vines = s.vines || [];
@@ -4431,6 +4438,7 @@ function reset(seed) {
   enemies = [];
   bullets = [];
   enemyBullets = [];
+  enemyStrikes = [];
   bombs = [];
   drops = [];
   particles = [];
@@ -4471,6 +4479,7 @@ function reset(seed) {
   resumeT = 0;             // 新对局不带走上一局的续玩倒计时
   bossDrop = null;
   bossDropDone = false;    // 首王出场演出每局播一次（V1.31）
+  enemyStrikes = [];
   bombs = [];
   aimMode = 'nearest';     // 目标优先级每局回到默认（V1.31）
   devResetTransient();     // 调试：新对局把「无敌 / 秒杀 / 冻结波次 / 速度」恢复默认，避免带进正常游玩
@@ -6679,6 +6688,101 @@ function drawBombs() {
   }
 }
 
+// V1.50 织网者的网：用藤蔓 + 叶片织出的圆形大网（斜向菱格 + 辐射藤条 + 外圈藤环），明显区别于普通藤蔓
+// 纯读取（只读参数与 gameTime），不写实体、不消耗随机流
+function drawVineNet(x, y, r, fade) {
+  const a = Math.max(0, Math.min(1, fade));
+  const sway = Math.sin(gameTime * 2.2 + x * 0.01) * 0.03;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = 0.25 + 0.75 * a;
+  ctx.rotate(sway);
+  // 淡绿底色
+  ctx.fillStyle = 'rgba(40,120,60,0.16)';
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  // 菱形网面（裁剪在圆内）
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0, 0, r - 2, 0, Math.PI * 2); ctx.clip();
+  const step = Math.max(14, r * 0.34);
+  ctx.strokeStyle = '#3c8a3f';
+  ctx.lineWidth = 2.2;
+  for (let k = -r * 2; k <= r * 2; k += step) {
+    ctx.beginPath(); ctx.moveTo(k - r, -r); ctx.lineTo(k + r, r); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(k + r, -r); ctx.lineTo(k - r, r); ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(150,235,150,0.55)';
+  ctx.lineWidth = 1;
+  for (let k = -r * 2; k <= r * 2; k += step) {
+    ctx.beginPath(); ctx.moveTo(k - r + 1, -r); ctx.lineTo(k + r + 1, r); ctx.stroke();
+  }
+  ctx.restore();
+  // 外圈藤环（深色藤 + 亮色高光）
+  ctx.strokeStyle = '#2f6f33';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = '#8fe06a';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(0, 0, r - 2, 0, Math.PI * 2); ctx.stroke();
+  // 辐射藤条 + 叶片
+  for (let i = 0; i < 8; i++) {
+    const ang = (Math.PI * 2 / 8) * i + 0.35;
+    const ex = Math.cos(ang) * r, ey = Math.sin(ang) * r;
+    const mx = Math.cos(ang + 0.25) * r * 0.5, my = Math.sin(ang + 0.25) * r * 0.5;
+    drawTaper(0, 0, mx, my, ex, ey, 4.2, 1.6, i % 2 ? '#4c8c2c' : '#3c7a30');
+    drawLeaf(ex, ey, ang + 0.5, 9, '#8fe06a');
+  }
+  // 中心绳结
+  ctx.fillStyle = '#5aaa45';
+  ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// V1.50 敌方落点技能预警 / 落网显示：补网与落石都在落点画红色预警圈（内圈收缩读条），时间到才生效
+function drawEnemyStrikes() {
+  if (!enemyStrikes.length) return;
+  for (const s of enemyStrikes) {
+    if (s.phase === 'active') {
+      if (s.kind === 'net') drawVineNet(s.x, s.y, s.r, (s.t || 0) / (s.maxT || 1));
+      continue;
+    }
+    const p = 1 - Math.max(0, s.t) / (s.maxT || 1);          // 0 → 1
+    const hot = p > 0.7;
+    ctx.save();
+    // 红色落点预警圈（网 / 落石共用）
+    ctx.fillStyle = `rgba(255,70,60,${0.08 + p * 0.16})`;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = hot ? `rgba(255,130,120,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(255,90,80,0.75)';
+    ctx.lineWidth = hot ? 3.5 : 2.5;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
+    // 内圈收缩读条（缩到中心 = 落地）
+    ctx.strokeStyle = `rgba(255,215,200,${0.5 + p * 0.45})`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(5, s.r * (1 - p * 0.88)), 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    if (s.kind === 'net') {
+      // 落点中心：待张开的藤网提示
+      ctx.strokeStyle = 'rgba(150,235,160,0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.32, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(s.x - s.r * 0.28, s.y); ctx.lineTo(s.x + s.r * 0.28, s.y);
+      ctx.moveTo(s.x, s.y - s.r * 0.28); ctx.lineTo(s.x, s.y + s.r * 0.28);
+      ctx.moveTo(s.x - s.r * 0.2, s.y - s.r * 0.2); ctx.lineTo(s.x + s.r * 0.2, s.y + s.r * 0.2);
+      ctx.moveTo(s.x - s.r * 0.2, s.y + s.r * 0.2); ctx.lineTo(s.x + s.r * 0.2, s.y - s.r * 0.2);
+      ctx.stroke();
+    } else {
+      // 落石：从上方朝落点砸下的石块（随读条下降）
+      const fy = s.y - (1 - p) * 110;
+      ctx.fillStyle = 'rgba(70,52,38,0.85)';
+      ctx.beginPath(); ctx.arc(s.x, fy, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(170,140,105,0.95)';
+      ctx.beginPath(); ctx.arc(s.x - 3, fy - 3, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
 // 增益精英（V1.38）的光环倍率：移速 / 伤害分别走 buffSpd / buffDmg（各取最高光环，不叠加）
 function enemySpeed(e) { return e.speed * (e.buffSpd || 1); }
 function enemyDmg(e, base) { return (base === undefined ? e.dmg : base) * (e.buffDmg || 1); }
@@ -6709,20 +6813,56 @@ function fireEnemyBullet(e, target) {
   });
 }
 
-// 织网者：向目标投出慢速网弹（命中后由 updateEnemyBullets 转成禁锢，不造成伤害）
-function fireNetShot(e, target) {
-  const dx = target.x - e.x, dy = target.y - e.y;
-  const len = Math.hypot(dx, dy) || 1;
-  enemyBullets.push({
-    x: e.x, y: e.y,
-    vx: (dx / len) * ELITE_NET.speed,
-    vy: (dy / len) * ELITE_NET.speed,
-    speed: ELITE_NET.speed, dmg: 0, r: ELITE_NET.bulletR,
-    net: true, color: ELITE_NET.color,
+// 织网者（V1.50 重做）：所有攻击都是「落点预警 → 范围结算」
+// 落点处先出现红色预警圈（drawEnemyStrikes），时间到才生效；网与落岩都走这里。
+function beginEliteStrike(e, kind, target) {
+  const net = kind === 'net';
+  const wind = net ? ELITE_NET.netWind : ELITE_NET.rockWind;
+  e.castKind = kind;
+  e.castX = target.x; e.castY = target.y;
+  e.warnT = wind;
+  enemyStrikes.push({
+    kind, x: target.x, y: target.y,
+    r: net ? ELITE_NET.netR : ELITE_NET.rockR,
+    t: wind, maxT: wind, phase: 'warn',
+    dmg: net ? 0 : enemyDmg(e) * ELITE_NET.rockMul,
   });
 }
 
-// 网弹命中：给受击小兵所属玩家上禁锢（1.5s），结束后 3s 内免疫再次被网，避免多只织网者无限连控
+// 落点结算：网 → 范围内所有玩家小兵尝试禁锢（各自走免疫检查）；落石 → 范围内所有玩家小兵受范围伤害
+function resolveEnemyStrike(s) {
+  const hits = [];
+  forEachSoldierAll(so => { if (Math.hypot(so.x - s.x, so.y - s.y) <= s.r + 6) hits.push(so); });
+  if (s.kind === 'net') {
+    hits.forEach(so => applyNetRoot(so));
+    spawnParticles(s.x, s.y, ELITE_NET.color, hits.length ? 16 : 8);
+    if (hits.length) shake = Math.min(8, shake + 2);
+  } else {
+    hits.forEach(so => damageSoldier(so, s.dmg, 'aoe'));
+    spawnBlast(s.x, s.y, s.r);
+    spawnParticles(s.x, s.y, '#b08a5a', 18);
+    spawnParticles(s.x, s.y, '#7a6a58', 10);
+    sfxExplode();
+    shake = Math.min(10, shake + (hits.length ? 3 : 1));
+  }
+}
+
+function updateEnemyStrikes(dt) {
+  if (!enemyStrikes.length) return;
+  for (const s of enemyStrikes) {
+    s.t -= dt;
+    if (s.phase === 'warn' && s.t <= 0) {
+      resolveEnemyStrike(s);
+      if (s.kind === 'net') { s.phase = 'active'; s.t = ELITE_NET.root; s.maxT = ELITE_NET.root; }
+      else s.dead = true;
+    } else if (s.phase === 'active' && s.t <= 0) {
+      s.dead = true;
+    }
+  }
+  enemyStrikes = enemyStrikes.filter(s => !s.dead);
+}
+
+// 被网缠住：给小兵所属玩家上禁锢（1.5s），结束后 3s 内免疫再次被网，避免多只织网者无限连控
 function applyNetRoot(s) {
   const owner = playerOf(s);
   if (!owner) return;
@@ -7400,16 +7540,21 @@ function updateEnemies(dt) {
       }
     } else if (e.type === 'elite') {
       if (e.eliteKind === 'net') {
-        // 织网者（V1.38）：保持中距离，蓄力 0.55s 后投网；自己不做近战挥击
+        // 织网者（V1.50）：保持中距离；补网冷却好了就网（范围禁锢），网冷却期间投掷落石（范围高伤）
+        if (e.netCd === undefined) e.netCd = 0;
+        if (e.rockCd === undefined) e.rockCd = 0;
         if (t) {
           const d = Math.hypot(t.x - e.x, t.y - e.y);
           if (e.devPeaceful) {
             moveEnemy(e, target, dt);
           } else if (e.warnT > 0) {
             e.warnT -= dt;
-            if (e.warnT <= 0) { fireNetShot(e, t); e.netCd = ELITE_NET.cd; }
+            if (e.warnT <= 0) {
+              if (e.castKind === 'rock') e.rockCd = ELITE_NET.rockCd;
+              else e.netCd = ELITE_NET.cd;
+            }
           } else {
-            e.netCd -= dt;
+            e.netCd -= dt; e.rockCd -= dt;
             if (d > ELITE_NET.range) moveEnemy(e, t, dt);
             else if (d < ELITE_NET.keep) {
               const ax = e.x - t.x, ay = e.y - t.y, al = Math.hypot(ax, ay) || 1;
@@ -7417,7 +7562,9 @@ function updateEnemies(dt) {
               e.x += (ax / al) * enemySpeed(e) * slow * dt;
               e.y += (ay / al) * enemySpeed(e) * slow * dt;
             } else if (e.netCd <= 0) {
-              e.warnT = ENEMY_WARN_SHOT;
+              beginEliteStrike(e, 'net', t);
+            } else if (e.rockCd <= 0) {
+              beginEliteStrike(e, 'rock', t);
             }
           }
         } else {
@@ -7904,7 +8051,8 @@ function spawnEnemy(type, px, py, opts = {}) {
     affixes: [], affixSplit: false, affixVolatile: false, affixBerserk: false, affixWard: false,
     berserkOn: false, wardCd: 0,
     eliteKind: t === 'elite' ? (opts.eliteKind && opts.eliteKind !== 'normal' ? opts.eliteKind : null) : null,
-    netCd: 0,                 // 织网者投网冷却
+    netCd: 0, rockCd: 0,      // 织网者：补网 / 落石冷却（V1.50 新增 rockCd）
+    castKind: '', castX: 0, castY: 0,  // 织网者当前落点技能的蓄力类型与落点（V1.50）
     buffSpd: 1, buffDmg: 1,   // 增益精英光环：每帧刷新，1 = 无增益（取最高，不叠加）
     heat: 0, heatT: 0,        // V1.45 机枪过热：叠层（上限 6）与最近一次命中时间（3 秒未命中掉 1 层）
     // 调试标记（V1.26 局内调试面板）：站桩 = 不移动 / 不吃击退，停手 = 不造成任何伤害
@@ -7915,7 +8063,7 @@ function spawnEnemy(type, px, py, opts = {}) {
 
   // 精英：生成时一次性挂上词缀（护盾 / 迅捷 直接改面板，其余在行为与死亡逻辑里生效）
   if (t === 'elite') {
-    if (e.eliteKind === 'net') e.netCd = 1.2;   // 首次投网留一点起手时间
+    if (e.eliteKind === 'net') { e.netCd = 1.2; e.rockCd = 1.2; }   // 首次补网留一点起手时间，之后网冷却期间落石
     for (const id of (opts.affixes || rollAffixes())) {
       const a = AFFIX_DEFS[id];
       if (!a) continue;
@@ -8036,7 +8184,7 @@ function spawnEliteGroup(n) {
     const a = (Math.PI * 2 / n) * i;
     spawnEnemy('elite', bx + Math.cos(a) * 70, by + Math.sin(a) * 70, { eliteKind: kinds[i] });
   }
-  showBanner(first ? '精英怪来袭！红圈是近战前摇，绿网会定身，金环会增益' : `精英来袭 ×${n}`, first ? 3.0 : 1.6);
+  showBanner(first ? '精英怪来袭！落点红圈预警，绿网定身，金环增益' : `精英来袭 ×${n}`, first ? 3.0 : 1.6);
 }
 
 // 分裂词缀：死亡时裂成 2 只「无词缀的残血小精英」（不再带分裂，避免无限递归）
@@ -9368,19 +9516,26 @@ function drawSoldiers(nameOverride) {
     // 手持模型跟着**当前主武器**走（局内捡到别的武器时剪影也会跟着换）
     drawCharacter(ctx, s.x, s.y, r, ang, meta.character, { time: gameTime, phase: i * .73, weaponType: (weapons[0] && weapons[0].type) || meta.equipped.weapon });
 
-    // 被网缠住（V1.38）：身上套一张绿色网（与藤蔓的绿色藤条区分开）
+    // 被网缠住（V1.50）：身上套一张明显的藤蔓网（外圈 + 菱形网面 + 两片叶子）
     if ((squad.netT || 0) > 0) {
       const R = r + 7;
-      ctx.strokeStyle = 'rgba(126,230,145,0.9)';
-      ctx.lineWidth = 1.6;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(120,225,140,0.95)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, Math.PI * 2); ctx.stroke();
-      ctx.beginPath();
-      for (let k = 0; k < 4; k++) {
-        const a = gameTime * 1.6 + k * Math.PI / 4;
-        ctx.moveTo(s.x - Math.cos(a) * R, s.y - Math.sin(a) * R);
-        ctx.lineTo(s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
+      ctx.save();
+      ctx.beginPath(); ctx.arc(s.x, s.y, R, 0, Math.PI * 2); ctx.clip();
+      const st = 8;
+      ctx.strokeStyle = 'rgba(140,235,155,0.75)';
+      ctx.lineWidth = 1.2;
+      for (let k = -R * 2; k <= R * 2; k += st) {
+        ctx.beginPath(); ctx.moveTo(s.x + k - R, s.y - R); ctx.lineTo(s.x + k + R, s.y + R); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(s.x + k + R, s.y - R); ctx.lineTo(s.x + k - R, s.y + R); ctx.stroke();
       }
-      ctx.stroke();
+      ctx.restore();
+      drawLeaf(s.x + Math.cos(0.6) * R, s.y + Math.sin(0.6) * R, 0.6, 6, '#9be060');
+      drawLeaf(s.x + Math.cos(3.6) * R, s.y + Math.sin(3.6) * R, 3.6, 6, '#9be060');
+      ctx.restore();
     }
 
     if (squad.shield > 0) {
@@ -10100,18 +10255,33 @@ function drawAvatar(c, x, y, r, av, character, opt = {}) {
 //   biteWind   分裂者撕咬前摇：更宽的外圈警示
 function drawEnemyWarnings(e) {
   if (e.warnT > 0 && (e.type === 'ranged' || e.type === 'hunter' || (e.type === 'elite' && e.eliteKind === 'net'))) {
-    const k = 1 - Math.max(0, Math.min(1, e.warnT / ENEMY_WARN_SHOT));   // 0 → 1 越来越亮
-    const t = nearestSoldier(e.x, e.y);
-    const net = e.type === 'elite';
-    if (t) {
-      ctx.strokeStyle = net ? `rgba(110,235,145,${0.18 + k * 0.45})` : `rgba(255,110,110,${0.16 + k * 0.4})`;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(t.x, t.y); ctx.stroke();
-      ctx.setLineDash([]);
+    const isNetter = e.type === 'elite';
+    const wind = isNetter ? (e.castKind === 'rock' ? ELITE_NET.rockWind : ELITE_NET.netWind) : ENEMY_WARN_SHOT;
+    const k = 1 - Math.max(0, Math.min(1, e.warnT / wind));   // 0 → 1 越来越亮
+    if (isNetter) {
+      // 织网者（V1.50）：拉一条虚线到**锁定的落点**（落点另有红色预警圈），本体蓄力光按招式着色
+      const rock = e.castKind === 'rock';
+      if (e.castX || e.castY) {
+        ctx.strokeStyle = rock ? `rgba(255,160,120,${0.18 + k * 0.4})` : `rgba(110,235,145,${0.18 + k * 0.45})`;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.castX, e.castY); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = rock ? `rgba(255,170,120,${0.3 + k * 0.55})` : `rgba(100,225,135,${0.3 + k * 0.55})`;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (0.45 + k * 0.7), 0, Math.PI * 2); ctx.fill();
+    } else {
+      const t = nearestSoldier(e.x, e.y);
+      if (t) {
+        ctx.strokeStyle = `rgba(255,110,110,${0.16 + k * 0.4})`;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = `rgba(255,140,120,${0.3 + k * 0.6})`;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (0.45 + k * 0.7), 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = net ? `rgba(100,225,135,${0.3 + k * 0.55})` : `rgba(255,140,120,${0.3 + k * 0.6})`;
-    ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (0.45 + k * 0.7), 0, Math.PI * 2); ctx.fill();
   }
   if (e.burstWarnT > 0) {
     const k = 1 - Math.max(0, Math.min(1, e.burstWarnT / ENEMY_WARN_MIN));
@@ -10765,6 +10935,7 @@ function render() {
   drawObstacles();
   drawPetFx('ground');            // 宠物技能的地面层：熔岩池 / 领域 / 漩涡 / 新星…（压在单位下方）
   drawBombs();                    // 自爆怪的引信预警圈（V1.31）
+  drawEnemyStrikes();             // 织网者的落点红圈预警 / 落网藤网（V1.50）
   drawBossDropRing();             // 首王落点预警圈（V1.31）
   drawAllPlayers();   // V1.37：双人时两名玩家都画（各自的手持武器 / 护盾 / 血条）
   drawVines();
@@ -10873,6 +11044,7 @@ function update(dt) {
   updatePetFx(dt);
   updateBullets(dt);
   updateEnemies(dt);
+  updateEnemyStrikes(dt);       // 织网者的落点技能（补网 / 落石，V1.50）
   updateBombs(dt);              // 自爆怪的延迟引信（V1.31）
   updateBossDrop(dt);           // 首王砸落读秒（V1.31）
   updateDps();                  // 实时 DPS 窗口滚动（V1.31 调试）
@@ -13201,6 +13373,8 @@ function netSnapshot() {
     bullets: bullets.map(b => [r1(b.x), r1(b.y), b.r, b.color]),
     drops: drops.map(d => [r1(d.x), r1(d.y), d.value, d.r]),
     enemyBullets: enemyBullets.map(b => [r1(b.x), r1(b.y), b.r, b.color, b.net ? 1 : 0]),
+    // V1.50：织网者落点技能（补网 / 落石）—— [kind(1=网), x, y, r, t, maxT, active?1:0]
+    strikes: enemyStrikes.map(s => [s.kind === 'net' ? 1 : 0, r1(s.x), r1(s.y), s.r, r1(s.t), r1(s.maxT || 1), s.phase === 'active' ? 1 : 0]),
   };
 }
 
@@ -13299,6 +13473,7 @@ function netApplySnap(dt) {
   // 子弹：数量多、寿命短、下标错位频繁 → 只复用对象、位置仍吸附（平滑反而会「滑向旁边的子弹」）
   applySnapList(bullets, s.bullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.vx = 0; e.vy = 0; });
   applySnapList(enemyBullets, s.enemyBullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.net = !!a[4]; });
+  applySnapList(enemyStrikes, s.strikes || [], k, false, (e, a) => { e.kind = a[0] ? 'net' : 'rock'; e.r = a[3]; e.t = a[4]; e.maxT = a[5]; e.phase = a[6] ? 'active' : 'warn'; });
   gameTime = s.t; wave = s.wave; kills = s.kills; runCoins = s.runCoins;
   level = s.level; xp = s.xp; xpToNext = s.xpToNext;
 }
