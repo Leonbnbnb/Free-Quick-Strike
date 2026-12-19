@@ -2055,7 +2055,7 @@ async function visualChecks() {
     assert(sawRockWarn && Math.abs(rockDrop - enemyDmg(rocker) * ELITE_NET.rockMul) < 0.05,
       'V1.50 织网者不用补网时投落石：红圈预警后落地造成范围伤害（精英伤害 ×1.4）');
     // ==================== V1.51 隐藏 BOSS · 毁灭树人 ====================
-    // 触发：绿色精英击杀达到阈值 → 没树先补种 → 全部树苏醒 → 5 只汇聚融合 → 毁灭树人（无场地限制）
+    // 触发：绿色精英击杀达到阈值 → 场上无树则先长树（2.6s）→ 全部树苏醒倒计时（2.4s）→ 5 只汇聚融合 → 毁灭树人（无场地限制）
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
     vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = 0;
@@ -2063,25 +2063,49 @@ async function visualChecks() {
     forestBlessed = false; bossArena = null;
     netEliteKills = HIDDEN_BOSS.killsNeed;
     maybeTriggerHiddenBoss();
-    assert(hiddenBossDone && hiddenBossState && enemies.filter(e => e.type === 'treant' && e.conv).length === HIDDEN_BOSS.mergeNeed,
-      'V1.51 隐蔽触发：绿色精英击杀达到阈值且场上无树时自动补种并全部苏醒，选出 5 只树怪开始汇聚');
-    let convBoss = null, convFail = false;
+    assert(hiddenBossDone && hiddenBossState && hiddenBossState.phase === 'grow'
+      && obstacles.filter(o => o.type === 'tree').length === HIDDEN_BOSS.mergeNeed
+      && obstacles.every(o => o.type !== 'tree' || o.grow === 0)
+      && enemies.every(e => e.type !== 'treant'),
+      'V1.51 隐蔽触发：绿色精英击杀达到阈值且场上无树 → 先触发长树（0 → 1 生长动画），尚未苏醒');
+    let sawWakePhase = false, sawConv = false, convBoss = null, convFail = false;
     for (let i = 0; i < 60 * 20 && !convBoss; i++) {
       squadHp = squadMaxHp; state = 'playing';
       update(1 / 60);
+      if (hiddenBossState && hiddenBossState.phase === 'wake') sawWakePhase = true;
+      if (enemies.some(e => e.type === 'treant' && e.conv)) sawConv = true;
       if (state === 'bossreward') { convFail = true; break; }
       convBoss = enemies.find(e => e.type === 'boss' && e.kind === 'ruin') || null;
     }
-    assert(!!convBoss && !convFail && hiddenBossActive && bossArena === null,
-      'V1.51 树怪汇聚融合（越融越大）→ 凑满 5 只生成毁灭树人，且没有场地限制');
+    assert(sawWakePhase && sawConv && !!convBoss && !convFail && hiddenBossActive && bossArena === null,
+      'V1.51 长树完成后进入苏醒倒计时 → 全部苏醒并汇聚融合（越融越大）→ 凑满 5 只生成毁灭树人，且没有场地限制');
     assert(convBoss && convBoss.maxHp > 0 && convBoss.ruinState === '' && convBoss.deathStarted === false,
       'V1.51 毁灭树人入场为满血、可正常行动');
+    // 场上有树时：直接进入苏醒倒计时（不补种、不瞬醒）；倒计时结束才统一苏醒并进入汇聚
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false;
+    for (let i = 0; i < 5; i++) obstacles.push({ x: squad.x + 150 + i * 30, y: squad.y + 100, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
+    maybeTriggerHiddenBoss();
+    assert(hiddenBossState && hiddenBossState.phase === 'wake' && obstacles.filter(o => o.type === 'tree').length === 5
+      && enemies.every(e => e.type !== 'treant'),
+      'V1.51 隐蔽触发：场上有树时直接开始苏醒倒计时（不补种、不立刻苏醒）');
+    updateHiddenConverge(1 / 60);
+    assert(hiddenBossState.phase === 'wake' && enemies.every(e => e.type !== 'treant'),
+      'V1.51 苏醒倒计时期间树木尚未苏醒');
+    for (let i = 0; i < 60 * 5 && hiddenBossState && hiddenBossState.phase === 'wake'; i++) updateHiddenConverge(1 / 60);
+    assert(enemies.filter(e => e.type === 'treant').length === 5 && enemies.filter(e => e.type === 'treant' && e.conv).length === 5
+      && hiddenBossState && hiddenBossState.phase === 'gather',
+      'V1.51 苏醒倒计时结束：场上树木全部苏醒为树怪并选出 5 只进入汇聚');
     // 汇聚失败：汇聚期间场上树怪总质量被打到 5 以下 → 不出完整 BOSS，改为出现「失智的毁灭树人」
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
     vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
     hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false;
+    for (let i = 0; i < 5; i++) obstacles.push({ x: squad.x + 150 + i * 30, y: squad.y + 100, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
     maybeTriggerHiddenBoss();
+    for (let i = 0; i < 60 * 5 && hiddenBossState && hiddenBossState.phase !== 'gather'; i++) updateHiddenConverge(1 / 60);
     enemies.filter(e => e.type === 'treant').slice(0, 2).forEach(e => { e.dead = true; });
     enemies = enemies.filter(e => !e.dead);
     updateHiddenConverge(1 / 60);

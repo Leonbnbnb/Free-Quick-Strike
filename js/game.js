@@ -1237,6 +1237,7 @@ const BOSS_SKILL = { chargeTime: 1.0, dashSpeed: 880, dashTime: 0.42, cooldown: 
 const HIDDEN_BOSS = {
   killsNeed: 6,                 // 绿色精英累计击杀触发数
   mergeNeed: 5,                 // 汇聚成 BOSS 所需树怪数
+  triggerWake: 2.4,             // 触发后「树木苏醒倒计时」（场上已有树时直接开始；没树先长树 2.6s 再开始）
   mergeSpeed: 190, mergeStop: 16, mergeGap: 0.35,
   throwRange: 200,              // 拔树 / 踢树索敌半径
   uprootWind: 0.55,             // 拔树前摇
@@ -3929,13 +3930,13 @@ function awakenTree(o) {
 //   两两交融（体积 / 血量随融合数变大）→ 凑满 5 只时生成「毁灭树人」；剩余树怪停在原地逐渐灰化后与 BOSS 连携。
 //   汇聚期间场上树怪总质量掉到 5 以下 → 汇聚失败，改为出现「失智的毁灭树人」（低血低伤快移速、只会近战），击败它才给 BOSS 奖励。
 // 战斗中：刷怪 / 波次暂停，场内持续长树并延迟自动苏醒；BOSS 不会设场地限制；BOSS 战期间藤蔓活化（触发范围更大、前摇更短）。
-function spawnHiddenTrees(n) {
+function spawnHiddenTrees(n, growStart = 1) {
   let added = 0, guard = 0;
   while (added < n && guard++ < 400) {
     const p = floraSpot(170, 460);
     if (Math.hypot(p.x - squad.x, p.y - squad.y) < 150) continue;
     if (obstacles.some(o => o.type === 'tree' && Math.hypot(o.x - p.x, o.y - p.y) < o.r + FLORA_CFG.tree.r + 40)) continue;
-    obstacles.push({ x: p.x, y: p.y, r: FLORA_CFG.tree.r, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
+    obstacles.push({ x: p.x, y: p.y, r: FLORA_CFG.tree.r, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: growStart });
     spawnParticles(p.x, p.y + FLORA_CFG.tree.r * 0.9, '#6b8f4a', 8);
     added++;
   }
@@ -3991,18 +3992,36 @@ function maybeTriggerHiddenBoss() {
   if (hiddenBossDone || hiddenBossActive || hiddenBossState) return;
   if (netEliteKills < HIDDEN_BOSS.killsNeed) return;
   hiddenBossDone = true;           // 触发即消耗（失败也不再来一次）
-  // 场上没有足够的树就立刻随机补种（长成状态）
-  let treeCount = obstacles.filter(o => !o.dead && o.type === 'tree').length;
-  if (treeCount < HIDDEN_BOSS.mergeNeed) spawnHiddenTrees(HIDDEN_BOSS.mergeNeed - treeCount);
-  // 所有场上的树同时苏醒
-  for (const o of obstacles.filter(o => !o.dead && o.type === 'tree')) awakenTree(o);
+  const trees = obstacles.filter(o => !o.dead && o.type === 'tree');
+  if (trees.length === 0) {
+    // 场上没有树：先触发长树（破土生长动画 2.6s），长齐后再进入苏醒倒计时
+    spawnHiddenTrees(HIDDEN_BOSS.mergeNeed, 0);
+    hiddenBossState = { phase: 'grow' };
+    showBanner('异变：大地开始长出树木……', 2.4);
+  } else {
+    // 场上已有树：直接开始苏醒倒计时（还没长成的树会先长成，见 updateHiddenConverge）
+    beginHiddenWake(trees);
+  }
+  shake = Math.min(10, shake + 4);
+  sfxExplode();
+}
+
+// 树木「苏醒倒计时」：树冠逐渐透红 + 红色进度环，倒计时（triggerWake = 2.4s）结束才全部苏醒
+function beginHiddenWake(trees) {
+  hiddenBossState = { phase: 'wake', t: HIDDEN_BOSS.triggerWake };
+  for (const o of trees) o.wakeT = HIDDEN_BOSS.triggerWake;
+  showBanner('异变：所有树木开始苏醒……', 2.6);
+}
+
+// 树木全部苏醒后：选离玩家最近的 5 只树怪作为汇聚主体，其余灰化，进入融合
+function beginHiddenGather() {
   const treants = enemies.filter(e => !e.dead && e.type === 'treant');
   if (treants.length < HIDDEN_BOSS.mergeNeed) {
-    // 极端情况（树被瞬间秒光）：不生成完整 BOSS，改为出现失智的毁灭树人（击败后才给 BOSS 奖励）
+    // 场上的树不足 5 棵（苏醒后不够融合）：不生成完整 BOSS，改为出现失智的毁灭树人
+    hiddenBossState = null;
     spawnMindlessRuin(squad.x + 140, squad.y);
     return;
   }
-  // 选离玩家最近的 5 只作为汇聚主体
   treants.sort((a, b) => Math.hypot(a.x - squad.x, a.y - squad.y) - Math.hypot(b.x - squad.x, b.y - squad.y));
   const chosen = treants.slice(0, HIDDEN_BOSS.mergeNeed);
   const rest = treants.slice(HIDDEN_BOSS.mergeNeed);
@@ -4043,6 +4062,29 @@ function spawnMindlessRuin(x, y) {
 function updateHiddenConverge(dt) {
   const st = hiddenBossState;
   if (!st) return;
+  // 阶段一：场上原本没有树 → 等新树长成（grow 由 updateObstacles 推进）
+  if (st.phase === 'grow') {
+    const trees = obstacles.filter(o => !o.dead && o.type === 'tree');
+    if (!trees.length) { hiddenBossState = null; spawnMindlessRuin(squad.x + 140, squad.y); return; }
+    if (trees.every(o => (o.grow || 0) >= 1)) beginHiddenWake(trees);
+    return;
+  }
+  // 阶段二：苏醒倒计时（倒计时结束才统一苏醒，然后进入汇聚）
+  if (st.phase === 'wake') {
+    st.t -= dt;
+    for (const o of obstacles) {
+      if (o.dead || o.type !== 'tree') continue;
+      o.wakeT = Math.max(0, st.t);            // 供表现层画进度环（倒计时途中才长成的树也跟上）
+    }
+    if (st.t <= 0) {
+      const trees = obstacles.filter(o => !o.dead && o.type === 'tree' && (o.grow || 0) >= 1);
+      hiddenBossState = { phase: 'gather' };  // 先占位，避免 awakenTree 期间再次进入触发判断
+      for (const o of trees) { o.wakeT = undefined; awakenTree(o); }
+      beginHiddenGather();
+    }
+    return;
+  }
+  // 阶段三：汇聚融合
   const aliveTreants = enemies.filter(e => !e.dead && e.type === 'treant');
   const totalMass = aliveTreants.reduce((s, e) => s + (e.mergeMass || 1), 0);
   if (totalMass < HIDDEN_BOSS.mergeNeed) {
@@ -10191,7 +10233,10 @@ function drawTree(o, def) {
   const g = Math.min(1, o.grow === undefined ? 1 : o.grow);
   const s = Math.max(0.02, g * g * (3 - 2 * g));      // smoothstep：整段生长都在放大，不早早定住
   const base = o.r * 1.05;                            // 从根部向上长
-  const ag = g < 1 ? 0 : Math.min(1, (o.aggro || 0) / FLORA_CFG.tree.aggroTime);
+  // V1.51 隐藏 BOSS 触发后：场上树木进入苏醒倒计时（复用 ag 画枯黄树冠 / 红光 / 红色进度环）
+  const wakeP = (hiddenBossState && hiddenBossState.phase === 'wake' && o.wakeT !== undefined)
+    ? 1 - Math.max(0, Math.min(1, o.wakeT / HIDDEN_BOSS.triggerWake)) : 0;
+  const ag = g < 1 ? 0 : Math.min(1, Math.max((o.aggro || 0) / FLORA_CFG.tree.aggroTime, wakeP));
   const sway = Math.sin(gameTime * 1.4 + o.x * 0.02) * (1.2 + ag * 2.4);
 
   // 地面阴影（不随生长缩放，避免「缩成一个点」）
