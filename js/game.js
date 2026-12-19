@@ -2331,6 +2331,7 @@ function renderGuide() {
 
 let upgrades = []; // 当前待选的升级
 let bossRewardOptions = [];
+let bossLevelUpPending = false;   // V1.52：击杀 Boss 补满经验条后待触发的升级（首领奖励选完再弹升级选卡）
 let keys = {};
 let damageNumbers = [];
 let shake = 0;
@@ -4657,7 +4658,7 @@ function snapshotRun() {
     routePicks,
     squadRootedT, enemySlowT, squadHp, squadMaxHp,
     wave, kills, runCoins, level, xp, xpToNext, choiceCount, gameTime,
-    bossKills, spawnTimer, waveT,
+    bossKills, spawnTimer, waveT, bossLevelUpPending,
     dividers, decorations,
     // 本局随机种子 + 三条流已取用的次数（V1.32）：读出这份存档就能复现同一张地图与同一套战斗判定
     seed: runSeed,
@@ -4816,6 +4817,7 @@ function restoreRun(s) {
     choiceCount = s.choiceCount || 3;
     gameTime = s.gameTime || 0;
     bossKills = s.bossKills || 0;
+    bossLevelUpPending = !!s.bossLevelUpPending;
     spawnTimer = s.spawnTimer || 1;
     waveT = s.waveT || 0;
     dividers = s.dividers || [];
@@ -5245,6 +5247,7 @@ function reset(seed) {
   choiceCount = 3;
   gameTime = 0;
   bossKills = 0;
+  bossLevelUpPending = false;
   spawnTimer = 1;
   waveT = 0;
   // 首局引导（V1.35）：没引导过就这次走一遍；结算页的「本局学到的机制」也在这里清空
@@ -7418,6 +7421,7 @@ function killEnemy(e, byId) {
   statusDeathBurst(e);                           // 爆裂 / 凛冬：状态死亡爆炸
   if (e.type === 'elite' && e.eliteKind === 'net') netEliteKills++;   // V1.51：绿色精英（灌木）累计击杀，用于触发隐藏 BOSS
   if (e.type === 'boss') {
+    queueBossLevelUp();                            // V1.52：击杀 Boss 补满当前经验条 → 升一级（等首领奖励选完后弹升级选卡）
     if (e.kind === 'ruin') {
       if (e.mindless) finishMindlessVictory();     // 失智的毁灭树人：死亡后才给一次 BOSS 奖励（不给树林庇护）
       else finishHiddenBossVictory();              // V1.51 隐藏 BOSS：额外「树林庇护」+ BOSS 奖励（不占普通首领进度）
@@ -9651,6 +9655,18 @@ function renderUpgradeCards() {
   });
 }
 
+// V1.52：击杀 Boss 直接升一级 —— 先把当前经验条补满，首领奖励选完后再弹出升级选卡
+function queueBossLevelUp() {
+  xp = xpToNext;
+  bossLevelUpPending = true;
+}
+function triggerBossLevelUp() {
+  if (!bossLevelUpPending) return;
+  bossLevelUpPending = false;
+  if (xp >= xpToNext) xp -= xpToNext;
+  beginLevelUp();
+}
+
 // Boss 奖励：候选全部来自首领专属奖励池（不混入普通升级卡），且只选 1 项
 function openBossReward() {
   const cap = choiceCount;                                         // 面板张数跟随升级选项数（3~6）
@@ -9683,6 +9699,7 @@ function openBossReward() {
   if (!bossRewardOptions.length) {
     showBanner('首领奖励已全部获得', 2.2);
     setState('playing');
+    triggerBossLevelUp();        // V1.52：没有奖励面板可等 → 立刻把 Boss 击杀的升级弹出来
     return;
   }
   renderBossRewardCards();
@@ -9711,6 +9728,7 @@ function pickBossReward(u) {
   if (u.route) routePicks[u.route] = (routePicks[u.route] || 0) + 1;
   bossRewardOptions = [];
   setState('playing');     // 收起首领奖励面板
+  triggerBossLevelUp();    // V1.52：首领奖励选完 → 弹出 Boss 击杀带来的升级选卡
 }
 
 // ==================== 渲染 ====================

@@ -2404,6 +2404,19 @@ async function visualChecks() {
       && xpRequirementAfter(255, 10) === 304 && xpRequirementAfter(1350, 20) === 1585
       && xpRequirementAfter(1585, 21) === 1860,
       'V1.51 中后期升级经验减负：1~9 级保持 ×1.20+6，10 级起 ×1.17+6（Lv20 需 2086 → 1585）');
+    // V1.52：击杀 Boss 直接升一级（补满当前经验条）—— 先选首领奖励，再弹升级选卡
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; bossArena = null; wave = 10; bossKills = 0; level = 5; xp = 120; xpToNext = 500;
+    spawnEnemy('boss', squad.x + 600, squad.y, { bossKind: 'charge', noDrop: true });
+    hitEnemy(enemies[0], 99999, 0, 0);
+    assert(state === 'bossreward' && bossLevelUpPending && xp === 500 && level === 5,
+      'V1.52 击杀 Boss：补满当前经验条（升一级待触发），先弹首领奖励面板');
+    pickBossReward(bossRewardOptions[0]);
+    assert(state === 'upgrade' && level === 6 && !bossLevelUpPending && xp === 0
+      && players.every(p => p.pendingPick && p.pendingPick.length > 0),
+      'V1.52 击杀 Boss：首领奖励选完后自动弹出升级选卡（升一级）');
+    applyUpgrade(P1.pendingPick[0].id);
+    assert(state === 'playing', 'V1.52 Boss 升级选卡选完回到对局');
     enemies = []; bossArena = null; state = 'playing';
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
