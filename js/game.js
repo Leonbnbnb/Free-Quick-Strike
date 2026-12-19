@@ -2144,6 +2144,8 @@ let appliedIds = new Set();
 let rerollLeft = 0;
 // 本局各路线（武器 / 元素 / 召唤物）获得的强化次数：进化需要攒够次数才有概率出现
 let routePicks = {};
+// V1.53 路线亲和：选过某路线卡后，该路线后续卡加权（只叠一层、随后的选择会衰减；与上面 routePicks 分开）
+let affinity = {};
 
 // 成长属性（伤害类型分列）
 let stats = {
@@ -4674,7 +4676,7 @@ function snapshotRun() {
     stats, camera, skills, bossArena,
     dmgBonus, dmgBase, pickCount,
     appliedIds: [...appliedIds],
-    routePicks,
+    routePicks, affinity,
     squadRootedT, enemySlowT, squadHp, squadMaxHp,
     wave, kills, runCoins, level, xp, xpToNext, choiceCount, gameTime,
     bossKills, spawnTimer, waveT, bossLevelUpPending,
@@ -4807,6 +4809,7 @@ function restoreRun(s) {
     if (appliedIds.delete('buff-ele-mastery')) appliedIds.add('buff-ele-affinity');  // 元素专精 → 元素亲和
     if (appliedIds.delete('buff-reload100')) appliedIds.add('buff-rage');            // 射速 +100% → 狂暴
     routePicks = s.routePicks || {};
+    affinity = s.affinity || {};
     // V1.38：旧快照没有狂暴计时 / 标记，读档时按已获得卡补齐（否则旧档的机枪狂暴失效）
     weapons.forEach(w => {
       if (w.berserkT === undefined) w.berserkT = 0;
@@ -4951,7 +4954,7 @@ function makePlayer(id) {
     weapons: [], summons: [], pet: null, skills: {},
     stats: defaultStats(),
     dmgBonus: 0, dmgBase: 0,
-    pickCount: {}, routePicks: {}, appliedIds: new Set(),
+    pickCount: {}, routePicks: {}, affinity: {}, appliedIds: new Set(),
     // 对局内的「按玩家分」的零散状态（V1.37）：雷电那条线的硬性触发间隔、受伤来源统计、宠物熟练度。
     // 这些原本是全局单份，双人下会互相干扰（客机打出的雷会卡住房主的雷、两人的受伤混进同一份阵亡原因）。
     lightningCdT: 0, lightningPending: false,
@@ -4976,7 +4979,7 @@ function captureCtx(p) {
   p.squad = squad; p.soldiers = soldiers; p.hp = squadHp; p.hpMax = squadMaxHp; p.rootedT = squadRootedT;
   p.weapons = weapons; p.summons = summons; p.pet = pet; p.skills = skills; p.stats = stats;
   p.dmgBonus = dmgBonus; p.dmgBase = dmgBase;
-  p.pickCount = pickCount; p.routePicks = routePicks; p.appliedIds = appliedIds;
+  p.pickCount = pickCount; p.routePicks = routePicks; p.affinity = affinity; p.appliedIds = appliedIds;
   p.lightningCdT = lightningCdT; p.lightningPending = lightningPending;
   p.hurtBy = hurtBy; p.lastHurt = lastHurt; p.petRunExp = petRunExp;
 }
@@ -4985,7 +4988,7 @@ function loadCtx(p) {
   squad = p.squad; soldiers = p.soldiers; squadHp = p.hp; squadMaxHp = p.hpMax; squadRootedT = p.rootedT;
   weapons = p.weapons; summons = p.summons; pet = p.pet; skills = p.skills; stats = p.stats;
   dmgBonus = p.dmgBonus; dmgBase = p.dmgBase;
-  pickCount = p.pickCount; routePicks = p.routePicks; appliedIds = p.appliedIds;
+  pickCount = p.pickCount; routePicks = p.routePicks; affinity = p.affinity || {}; appliedIds = p.appliedIds;
   lightningCdT = p.lightningCdT; lightningPending = p.lightningPending;
   hurtBy = p.hurtBy; lastHurt = p.lastHurt; petRunExp = p.petRunExp;
 }
@@ -5325,6 +5328,7 @@ function reset(seed) {
   enemySlowT = 0;
   appliedIds = new Set();
   routePicks = {};
+  affinity = {};
   rerollLeft = 3 + (gearRerollBonus || 0);   // 基础 3 次 + 装备「灵巧」词条
   lastRunAutosaveAt = performance.now();     // 新局先等满一个自动保存周期
   updateCamera();
@@ -9701,6 +9705,7 @@ function applyUpgradeCard(card) {
   card.apply();
   appliedIds.add(card.id);
   if (card.route) routePicks[card.route] = (routePicks[card.route] || 0) + 1;   // 累计本路线强化次数（进化门槛）
+  bumpAffinity(card);                                                           // V1.53：刷新所选路线亲和并衰减其它路线
   // 结算页的「本局学到的机制」：记下这次选了什么（最多记 4 张，避免列表过长）
   if (runLearned.filter(t => t.startsWith('升级卡：')).length < 4) learnTag('升级卡：' + card.name);
   if (card.evo) learnTag('终极进化：' + card.name);
@@ -9803,16 +9808,55 @@ function updateRerollButton() {
   btn.disabled = rerollLeft <= 0;
 }
 
+// ===== 路线亲和（V1.53）=====
+// 选过某路线的一张卡后，该路线后续卡权重 +10%（只叠一层：同路线再选只刷新回 +10%，不会累加）；
+// 之后每做一次选择（无论选了什么）所有路线的亲和 ×0.75 衰减，约 4~5 次选择后回到基准。
+// 只加不减：不降低其它路线权重；与 routePicks（进化门槛）完全分开，不影响进化条件。
+const AFFINITY_BOOST = 0.10;
+const AFFINITY_DECAY = 0.75;
+const AFFINITY_MIN = 0.01;
+function cardAffinityOf(u) {
+  if (!u) return null;
+  const id = u.id || '';
+  if (id === 'bullet-pierce') return null;                 // 通用穿透卡：不算武器路线
+  if (/^rifle-/.test(id)) return 'rifle';
+  if (/^shotgun-/.test(id)) return 'shotgun';
+  if (/^laser-/.test(id)) return 'laser';
+  if (/^sniper-/.test(id)) return 'sniper';
+  if (/^lightning-/.test(id) || id === 'unlock-lightning') return 'lightning';
+  if (/^scythe-/.test(id) || id === 'unlock-scythe') return 'scythe';
+  if (/^sword-/.test(id) || id === 'unlock-sword') return 'sword';
+  if (/^pet-/.test(id)) return 'pet';
+  if (id === 'enchant-fire' || id === 'burn-boost' || id === 'blast' || id === 'fire-mastery') return 'fire';
+  if (id === 'enchant-frost' || id === 'frostbite' || id === 'winter') return 'frost';
+  if (id === 'shield' || id === 'guardian' || id === 'shield-thorns' || id === 'guardian-steady') return 'guard';
+  if (u.route && /^(rifle|shotgun|laser|sniper|lightning|scythe|sword)$/.test(u.route)) return u.route;   // 进化卡（evo-*）等
+  return null;
+}
+function affinityWeightMul(u) {
+  const a = cardAffinityOf(u);
+  return a ? 1 + (affinity[a] || 0) : 1;
+}
+function cardDrawWeight(u) { return (u.weight || 1) * affinityWeightMul(u); }
+function bumpAffinity(card) {
+  for (const k of Object.keys(affinity)) {
+    affinity[k] *= AFFINITY_DECAY;
+    if (affinity[k] < AFFINITY_MIN) delete affinity[k];
+  }
+  const a = cardAffinityOf(card);
+  if (a) affinity[a] = AFFINITY_BOOST;   // 只叠一层：刷新回基础值，不累加
+}
+
 function pickUpgrades(n) {
   const pool = buildUpgradePool();
   const copy = pool.slice();
   const picked = [];
   while (picked.length < n && copy.length > 0) {
-    const total = copy.reduce((s, u) => s + (u.weight || 1), 0);
+    const total = copy.reduce((s, u) => s + cardDrawWeight(u), 0);
     let r = rngCombat() * total;
     let idx = 0;
     for (let i = 0; i < copy.length; i++) {
-      r -= (copy[i].weight || 1);
+      r -= cardDrawWeight(copy[i]);
       if (r <= 0) { idx = i; break; }
     }
     picked.push(copy[idx]);

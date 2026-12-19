@@ -2518,6 +2518,37 @@ async function visualChecks() {
       && !document.querySelectorAll('#upgrade-cards .card')[1].classList.contains('weapon'),
       'V1.53 武器专属卡渲染为独立冷蓝样式（card.weapon + 「武器专属」标签），普通卡不受影响');
     upgrades = [];
+    // V1.53：路线亲和 —— 选卡后对应路线权重 +10%，只叠一层，随后每选一张 ×0.75 衰减
+    visualSetup(); reset(); state = 'playing';
+    markPick('enchant-fire');
+    const affOf = id => buildUpgradePool().find(u => u.id === id);
+    const affFire1 = affOf('enchant-fire');
+    const affBurn1 = affOf('burn-boost');
+    const affSpeed1 = affOf('speed');
+    assert(affFire1 && cardAffinityOf(affFire1) === 'fire' && cardAffinityOf(affBurn1) === 'fire'
+      && cardAffinityOf(affSpeed1) === null && cardAffinityOf(affOf('bullet-pierce')) === null
+      && affinityWeightMul(affFire1) === 1,
+      'V1.53 路线亲和：火焰附魔 / 严重灼伤归入火焰线，通用卡（移速 / 子弹穿透）中性，初始权重为基准');
+    applyUpgradeCard(affFire1);
+    assert(Math.abs(affinity.fire - 0.10) < 1e-9
+      && Math.abs(cardDrawWeight(affOf('enchant-fire')) - 1.1) < 1e-9
+      && Math.abs(cardDrawWeight(affOf('burn-boost')) - 1.1) < 1e-9
+      && affinityWeightMul(affOf('speed')) === 1,
+      'V1.53 路线亲和：选了「火焰附魔」后火焰线权重 ×1.10（通用卡不受影响）');
+    applyUpgradeCard(affOf('speed'));
+    assert(Math.abs(affinity.fire - 0.075) < 1e-9
+      && Math.abs(affinityWeightMul(affOf('enchant-fire')) - 1.075) < 1e-9,
+      'V1.53 路线亲和：之后选了别的卡，火焰线亲和 ×0.75 衰减（+10% → +7.5%）');
+    applyUpgradeCard(affOf('enchant-fire'));
+    assert(Math.abs(affinity.fire - 0.10) < 1e-9,
+      'V1.53 路线亲和：再次选火焰线只刷新回 +10%，不叠加（不是 +17.5%）');
+    for (let i = 0; i < 10; i++) bumpAffinity({ id: 'speed' });
+    assert(affinity.fire === undefined && affinityWeightMul(affOf('enchant-fire')) === 1,
+      'V1.53 路线亲和：连续多次其它选择后衰减回基准并被清理');
+    affinity.fire = 0.075;
+    const affSnap = snapshotRun();
+    reset(); restoreRun(affSnap);
+    assert(Math.abs((affinity.fire || 0) - 0.075) < 1e-9, 'V1.53 路线亲和进入对局快照并在读档后恢复');
     // V1.53：飞剑加强 —— 基础伤害 9 → 10、专精固定伤害 / 冷却上调、多剑惩罚 ×0.9 → ×0.93
     visualSetup(); reset(); state = 'playing';
     addSummon('sword');
