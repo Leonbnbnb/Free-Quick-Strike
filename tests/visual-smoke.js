@@ -2529,6 +2529,13 @@ async function visualChecks() {
       && cardAffinityOf(affSpeed1) === null && cardAffinityOf(affOf('bullet-pierce')) === null
       && affinityWeightMul(affFire1) === 1,
       'V1.53 路线亲和：火焰附魔 / 严重灼伤归入火焰线，通用卡（移速 / 子弹穿透）中性，初始权重为基准');
+    assert(cardAffinityOf({ id: 'evo-rifle' }) === 'rifle' && cardAffinityOf({ id: 'evo-shotgun' }) === 'shotgun'
+      && cardAffinityOf({ id: 'evo-shotgun-guard' }) === 'shotgun'
+      && cardAffinityOf({ id: 'evo-laser' }) === 'laser' && cardAffinityOf({ id: 'evo-sniper' }) === 'sniper'
+      && cardAffinityOf({ id: 'evo-lightning' }) === 'lightning' && cardAffinityOf({ id: 'evo-scythe' }) === 'scythe'
+      && cardAffinityOf({ id: 'evo-sword' }) === 'sword'
+      && cardAffinityOf({ id: 'pet-dmg' }) === 'pet' && cardAffinityOf({ id: 'pet-skill-awe' }) === 'pet',
+      'V1.53 路线亲和：8 张进化卡（卡池对象不带 route）与宠物卡按 id 归入对应路线');
     applyUpgradeCard(affFire1);
     assert(Math.abs(affinity.fire - 0.10) < 1e-9
       && Math.abs(cardDrawWeight(affOf('enchant-fire')) - 1.1) < 1e-9

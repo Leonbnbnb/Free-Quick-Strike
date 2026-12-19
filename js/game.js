@@ -9830,7 +9830,14 @@ function cardAffinityOf(u) {
   if (id === 'enchant-fire' || id === 'burn-boost' || id === 'blast' || id === 'fire-mastery') return 'fire';
   if (id === 'enchant-frost' || id === 'frostbite' || id === 'winter') return 'frost';
   if (id === 'shield' || id === 'guardian' || id === 'shield-thorns' || id === 'guardian-steady') return 'guard';
-  if (u.route && /^(rifle|shotgun|laser|sniper|lightning|scythe|sword)$/.test(u.route)) return u.route;   // 进化卡（evo-*）等
+  // 进化卡在卡池对象里**不带 route**（routePicks 只靠 applyUpgradeCard 的 card.route 累计，进化卡刻意不算），按 id 归组
+  if (id === 'evo-rifle') return 'rifle';
+  if (id === 'evo-shotgun' || id === 'evo-shotgun-guard') return 'shotgun';
+  if (id === 'evo-laser') return 'laser';
+  if (id === 'evo-sniper') return 'sniper';
+  if (id === 'evo-lightning') return 'lightning';
+  if (id === 'evo-scythe') return 'scythe';
+  if (id === 'evo-sword') return 'sword';
   return null;
 }
 function affinityWeightMul(u) {
