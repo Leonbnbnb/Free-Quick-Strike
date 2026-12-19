@@ -2542,9 +2542,12 @@ async function visualChecks() {
     applyUpgradeCard(affOf('enchant-fire'));
     assert(Math.abs(affinity.fire - 0.10) < 1e-9,
       'V1.53 路线亲和：再次选火焰线只刷新回 +10%，不叠加（不是 +17.5%）');
-    for (let i = 0; i < 10; i++) bumpAffinity({ id: 'speed' });
+    bumpAffinity({ id: 'speed' }); bumpAffinity({ id: 'speed' });
+    assert(Math.abs(affinity.fire - 0.05625) < 1e-9,
+      'V1.53 路线亲和：连续 2 次其它选择后仍保留衰减值（+5.625%）');
+    bumpAffinity({ id: 'speed' });
     assert(affinity.fire === undefined && affinityWeightMul(affOf('enchant-fire')) === 1,
-      'V1.53 路线亲和：连续多次其它选择后衰减回基准并被清理');
+      'V1.53 路线亲和：第 3 次其它选择后亲和清零回基准');
     affinity.fire = 0.075;
     const affSnap = snapshotRun();
     reset(); restoreRun(affSnap);

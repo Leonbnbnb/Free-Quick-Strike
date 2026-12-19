@@ -9810,11 +9810,11 @@ function updateRerollButton() {
 
 // ===== 路线亲和（V1.53）=====
 // 选过某路线的一张卡后，该路线后续卡权重 +10%（只叠一层：同路线再选只刷新回 +10%，不会累加）；
-// 之后每做一次选择（无论选了什么）所有路线的亲和 ×0.75 衰减，约 4~5 次选择后回到基准。
+// 之后每做一次选择（无论选了什么）所有路线的亲和 ×0.75 衰减，第 3 次后续选择后清零（<0.05 清掉）。
 // 只加不减：不降低其它路线权重；与 routePicks（进化门槛）完全分开，不影响进化条件。
 const AFFINITY_BOOST = 0.10;
 const AFFINITY_DECAY = 0.75;
-const AFFINITY_MIN = 0.01;
+const AFFINITY_MIN = 0.05;
 function cardAffinityOf(u) {
   if (!u) return null;
   const id = u.id || '';
