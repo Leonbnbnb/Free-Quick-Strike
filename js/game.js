@@ -4099,23 +4099,25 @@ function updateHiddenConverge(dt) {
       o.wakeT = Math.max(0, st.t);            // 供表现层画进度环（倒计时途中才长成的树也跟上）
     }
     if (st.t <= 0) {
-      const trees = obstacles.filter(o => !o.dead && o.type === 'tree' && (o.grow || 0) >= 1);
+      const allTrees = obstacles.filter(o => !o.dead && o.type === 'tree');
+      // 还没长成的树（如 Boss 击杀后刚长出的 2.6s 树）等它长成再统一苏醒，避免少算树怪导致误判汇聚失败
+      if (!allTrees.every(o => (o.grow || 0) >= 1)) return;
       hiddenBossState = { phase: 'gather' };  // 先占位，避免 awakenTree 期间再次进入触发判断
-      for (const o of trees) { o.wakeT = undefined; awakenTree(o); }
+      for (const o of allTrees) { o.wakeT = undefined; awakenTree(o); }
       beginHiddenGather();
     }
     return;
   }
-  // 阶段三：汇聚融合
+  // 阶段三：汇聚融合（只统计参与汇聚的树怪质量；未参与、原地灰化的从属树怪不计入失败判定）
   const aliveTreants = enemies.filter(e => !e.dead && e.type === 'treant');
-  const totalMass = aliveTreants.reduce((s, e) => s + (e.mergeMass || 1), 0);
+  const group = aliveTreants.filter(e => e.conv);
+  const totalMass = group.reduce((s, e) => s + (e.mergeMass || 1), 0);
   if (totalMass < HIDDEN_BOSS.mergeNeed) {
     aliveTreants.forEach(e => { e.conv = false; e.mergeMass = 1; });
     hiddenBossState = null;
     spawnMindlessRuin(st.x, st.y);
     return;
   }
-  const group = aliveTreants.filter(e => e.conv);
   group.forEach(e => {
     const dx = st.x - e.x, dy = st.y - e.y, d = Math.hypot(dx, dy);
     if (d > HIDDEN_BOSS.mergeStop) {
@@ -9244,6 +9246,8 @@ function updateObstacles(dt) {
       o.wakeT -= dt;
       if (o.wakeT <= 0) { awakenTree(o); continue; }
     }
+    // 苏醒倒计时期间所有树统一等倒计时结束再苏醒，不因玩家靠近而提前变成树怪
+    if (hiddenBossState && (hiddenBossState.phase === 'wake' || hiddenBossState.phase === 'grow')) continue;
     // 树木：被长时间靠近会苏醒为树怪（离开则逐步消退）；树林庇护下树灵已满时不再继续读条
     const near = nearestSoldier(o.x, o.y);
     const d = near ? Math.hypot(near.x - o.x, near.y - o.y) : Infinity;

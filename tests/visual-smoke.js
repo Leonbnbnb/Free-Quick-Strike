@@ -2112,6 +2112,62 @@ async function visualChecks() {
     assert(enemies.filter(e => e.type === 'treant').length === 5 && enemies.filter(e => e.type === 'treant' && e.conv).length === 5
       && hiddenBossState && hiddenBossState.phase === 'gather',
       'V1.51 苏醒倒计时结束：场上树木全部苏醒为树怪并选出 5 只进入汇聚');
+    // V1.53 修复：倒计时会等未长成的树；倒计时期间靠近树不会提前苏醒
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false;
+    for (let i = 0; i < 5; i++) obstacles.push({ x: squad.x + (i === 0 ? 20 : 200 + i * 30), y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: i === 0 ? 3.2 : 0, grow: 0 });
+    maybeTriggerHiddenBoss();
+    let wakeFixEarly = false, wakeFixWaiting = false, wakeFixFrames = 0;
+    for (let i = 0; i < 60 * 6 && hiddenBossState && hiddenBossState.phase !== 'gather'; i++) {
+      updateObstacles(1 / 60);
+      if (hiddenBossState && hiddenBossState.phase === 'wake') {
+        wakeFixFrames++;
+        if (enemies.some(e => e.type === 'treant')) wakeFixEarly = true;
+        if (wakeFixFrames > 144 && obstacles.some(o => o.type === 'tree' && (o.grow || 0) < 1)) wakeFixWaiting = true;
+      }
+      updateHiddenConverge(1 / 60);
+    }
+    assert(!wakeFixEarly && wakeFixWaiting && hiddenBossState && hiddenBossState.phase === 'gather'
+      && enemies.filter(e => e.type === 'treant' && e.conv).length === 5 && obstacles.filter(o => o.type === 'tree' && !o.dead).length === 0,
+      'V1.53 修复：苏醒倒计时会等到所有树长成再统一苏醒，且倒计时期间靠近不会提前苏醒');
+    // V1.53 修复：多树场景只按参与汇聚的树怪质量判定失败，灰化从属不影响
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false;
+    for (let i = 0; i < 11; i++) obstacles.push({ x: squad.x + 150 + (i % 6) * 40, y: squad.y + 90 + Math.floor(i / 6) * 40, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
+    maybeTriggerHiddenBoss();
+    for (let i = 0; i < 60 * 5 && hiddenBossState && hiddenBossState.phase !== 'gather'; i++) updateHiddenConverge(1 / 60);
+    const manyConv = enemies.filter(e => e.type === 'treant' && e.conv);
+    const manyRest = enemies.filter(e => e.type === 'treant' && !e.conv);
+    assert(manyConv.length === 5 && manyRest.length === 6,
+      'V1.51 多树汇聚：11 棵树中 5 只参与汇聚、6 只原地灰化');
+    manyConv.forEach(e => { e.dead = true; });
+    enemies = enemies.filter(e => !e.dead);
+    updateHiddenConverge(1 / 60);
+    const manyMindless = enemies.find(e => e.type === 'boss' && e.kind === 'ruin' && e.mindless) || null;
+    assert(hiddenBossState === null && manyMindless,
+      'V1.53 修复：多树场景下只按参与汇聚的树怪质量判定失败（6 只灰化从属存在时也能正确触发失智体）');
+    // V1.53 复核：隐藏 BOSS 击杀同样触发「首领奖励 → Boss 额外升级多选」
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = [];
+    hiddenBossActive = true; hiddenBossDone = true; hiddenReviveUsed = false; forestBlessed = false;
+    level = 5; xp = 120; xpToNext = 500; bossLevelUpPending = false; bossRewardOptions = []; choiceCount = 3;
+    spawnHiddenBossAt(squad.x + 120, squad.y);
+    const hbReward = enemies.find(e => e.type === 'boss' && e.kind === 'ruin' && !e.mindless);
+    hbReward.devStatic = true; hbReward.seedCd = 999; hbReward.throwCd = 999; hbReward.eatCd = 999;
+    hitEnemy(hbReward, 99999, 0, 0);
+    for (let i = 0; i < 60 * 6 && state !== 'bossreward'; i++) { squadHp = squadMaxHp; state = 'playing'; update(1 / 60); }
+    assert(state === 'bossreward' && hbReward.dead && forestBlessed && !hiddenBossActive
+      && bossLevelUpPending && xp === 500 && level === 5,
+      'V1.53 隐藏 BOSS 击杀：垂死挣扎后获得树林庇护 + 一次首领奖励，并标记击杀升级');
+    if (state === 'bossreward' && bossRewardOptions.length) pickBossReward(bossRewardOptions[0]);
+    assert(state === 'upgrade' && level === 6 && P1.pickLeft === 2 && P1.pendingPick && P1.pendingPick.length === 3,
+      'V1.53 隐藏 BOSS 击杀升级：首领奖励选完后进入 Boss 额外升级多选（3 选 2）');
+    while (state === 'upgrade' && P1.pendingPick) applyUpgrade(P1.pendingPick[0].id);
     // 汇聚失败：汇聚期间场上树怪总质量被打到 5 以下 → 不出完整 BOSS，改为出现「失智的毁灭树人」
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
