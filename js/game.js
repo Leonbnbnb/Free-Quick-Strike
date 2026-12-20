@@ -1258,7 +1258,8 @@ const HIDDEN_BOSS = {
   reviveFrac: 0.5,              // 玩家首次阵亡复活后的血量比例（仅一次，且没有获胜后的友谊效果）
   revertTime: 3.5,              // V1.54：树林祝福复活后，绿色树怪逐渐减速并在此时间内变回树木
   xpMul: 3,                     // V1.54：隐藏 BOSS 期间树怪 / 灌木（织网者）经验 ×3（仅限事件期间）
-  blessTreeR: 130, blessPct: 0.01, blessRegenSec: 3, blessTreeRegenSec: 1,   // 树林庇护：3s 回 1%、树下 1s 回 1%
+  // V1.55：树林庇护削弱 —— 血量上限倍率 ×2 → ×1.5；常驻回血 1% / 3s → 0.5% / 4s；树下 1% / 1s → 0.5% / 2s
+  blessHpMul: 1.5, blessTreeR: 130, blessPct: 0.005, blessRegenSec: 4, blessTreeRegenSec: 2,
   allyMax: 5, allyHp: 1000, allyDmg: 30, allySpeed: 75, allyAtkCd: 1.0, allyAtkR: 110,   // V1.54：友方树灵大幅加血 + 范围攻击（站在树旁唤醒，沿用树怪苏醒读条）
   // 失智的毁灭树人（汇聚被阻止后出现）：血量 / 伤害低、移速快、只会近战，死亡后才给 BOSS 奖励
   mindlessHpMul: 0.32, mindlessSpeedMul: 2.7, mindlessDmgMul: 0.6,
@@ -1334,7 +1335,7 @@ const WEAPON_DEFS = {
   // V1.47：步枪单发伤害回调为 16（DPS 16.0）；补强改由弱点概率 25% → 35% 承担
   // V1.49：机枪白板射速下调（间隔 0.4 → 0.45，DPS 18.75 → 16.67）
   rifle:  { name: '步枪', cost: 0, desc: '单发直射', affixCount: 3, dmg: 16, reload: 1.0, speed: 610, range: 380, color: '#ffe066', baseCount: 1 },
-  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸', affixCount: 3, dmg: 7, reload: 1.5, speed: 560, range: 300, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）
+  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸', affixCount: 3, dmg: 6.5, reload: 1.5, speed: 560, range: 300, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）；V1.55：单颗伤害 7 → 6.5
   laser:  { name: '机枪', cost: 900, desc: '高速连射', affixCount: 3, dmg: 7.5, reload: 0.45, speed: 800, range: 420, color: '#ff4d8d', baseCount: 1 },
   sniper: { name: '狙击枪', cost: 1200, desc: '高额单发伤害 · 自带穿透 · 射速很慢', affixCount: 3, dmg: 34, reload: 2.2, speed: 1090, range: 520, color: '#c8b3ff', baseCount: 1, pierce: 1, tracer: true },
 };
@@ -4706,7 +4707,7 @@ function grantForestBless() {
   stats.forestBless = true;
   forestBlessed = true;
   const beforeMax = squadMaxHp;
-  stats.maxHp = (stats.maxHp || 1) * 2;
+  stats.maxHp = (stats.maxHp || 1) * HIDDEN_BOSS.blessHpMul;   // V1.55：×2 → ×1.5
   refreshSquadPool();
   squadHp = Math.min(squadMaxHp, squadHp + Math.max(0, squadMaxHp - beforeMax));
   spawnParticles(squad.x, squad.y, '#8fe06a', 30);
@@ -4792,7 +4793,7 @@ const FOREST_BUFFS = {
   },
   'forest-shelter': {
     name: '树林庇护',
-    desc: '血量上限 ×2；每 3 秒回复 1% 最大生命；站在树木 / 树灵 / 藤蔓旁每 1 秒再回复 1%；可在树旁唤醒友方树灵（上限 5，高血量、范围攻击）。',
+    desc: '血量上限 ×1.5；每 4 秒回复 0.5% 最大生命；站在树木 / 树灵 / 藤蔓旁每 2 秒再回复 0.5%；可在树旁唤醒友方树灵（上限 5，高血量、范围攻击）。',
   },
 };
 function forestBuffIconSvg(id) {
@@ -13422,7 +13423,7 @@ function updatePlayerCombat(p, dt) {
     updateSoldiers(dt);
     updateShield(dt);
     if (stats.regen > 0) healSquad(stats.regen * dt);   // 回血宝珠：每秒回血
-    // V1.51 树林庇护：常驻每 3s 回 1% 最大生命；站在树木 / 友方树灵附近每 1s 再回 1%
+    // 树林庇护：V1.55 削弱后常驻每 4s 回 0.5% 最大生命；站在树木 / 友方树灵 / 藤蔓旁每 2s 再回 0.5%
     if (stats.forestBless) {
       p.forestRegenT = (p.forestRegenT || 0) + dt;
       if (p.forestRegenT >= HIDDEN_BOSS.blessRegenSec) {

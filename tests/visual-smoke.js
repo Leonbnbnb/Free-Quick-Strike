@@ -2332,16 +2332,20 @@ async function visualChecks() {
       update(1 / 60);
       if (rb5.dead && state === 'announce') victory = true;
     }
-    assert(victory && rb5.dead && forestBlessed && Math.abs(stats.maxHp - maxHpBefore * 2) < 1e-9 && state === 'announce',
-      'V1.54 机制五/胜利：垂死挣扎后死亡 → 额外获得「树林庇护」（血量上限翻倍）并暂停展示 Buff 说明');
+    assert(victory && rb5.dead && forestBlessed && Math.abs(stats.maxHp - maxHpBefore * HIDDEN_BOSS.blessHpMul) < 1e-9 && state === 'announce',
+      'V1.55 机制五/胜利：垂死挣扎后死亡 → 额外获得「树林庇护」（血量上限 ×1.5，V1.55 削弱）并暂停展示 Buff 说明');
     confirmAnnounce();
     assert(state === 'bossreward' && resumeT === 0, 'V1.54 胜利说明确认后直接进入首领奖励（无倒计时）');
-    // 树林庇护：常驻回血（3s 回 1%）；树下 1s 回 1%；站在树旁按原读条方式唤醒友方树灵，小怪会主动打树灵
+    // 树林庇护（V1.55 削弱）：常驻回血 4s 回 0.5%；树下 2s 回 0.5%；站在树旁按原读条方式唤醒友方树灵，小怪会主动打树灵
     state = 'playing';
     squadHp = squadMaxHp - 50;
     const hpReg0 = squadHp;
-    for (let i = 0; i < 200; i++) updatePlayerCombat(P1, 1 / 60);   // ~3.33s
-    assert(squadHp > hpReg0 + squadMaxHp * 0.008, 'V1.51 树林庇护：常驻每 3s 回 1% 最大生命');
+    for (let i = 0; i < 200; i++) updatePlayerCombat(P1, 1 / 60);   // ~3.33s：旧版已回 1%，新值 4s 才回
+    assert(Math.abs(squadHp - hpReg0) < 1e-9, 'V1.55 树林庇护削弱：常驻回血改为每 4 秒一次（3.33 秒内不回血）');
+    for (let i = 0; i < 60; i++) updatePlayerCombat(P1, 1 / 60);    // 跨过 4s
+    assert(Math.abs((squadHp - hpReg0) - squadMaxHp * 0.005) < 0.01 && HIDDEN_BOSS.blessPct === 0.005
+      && HIDDEN_BOSS.blessRegenSec === 4 && HIDDEN_BOSS.blessTreeRegenSec === 2 && HIDDEN_BOSS.blessHpMul === 1.5,
+      'V1.55 树林庇护削弱：常驻 1% / 3s → 0.5% / 4s，树下 1% / 1s → 0.5% / 2s，血量上限 ×2 → ×1.5');
     obstacles = [{ x: squad.x + 30, y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 }];
     for (let i = 0; i < 60 * 7 && forestAllies.length < 1; i++) updateObstacles(1 / 60);   // V1.54：靠近苏醒 3.5 → 5.0s
     assert(forestAllies.length === 1 && forestAllies[0].maxHp === HIDDEN_BOSS.allyHp
@@ -2993,10 +2997,10 @@ async function visualChecks() {
 
     // ==================== V1.39：武器初始数值微调 + 怪物成长线性化 ====================
     assert(WEAPON_DEFS.rifle.dmg === 16 && WEAPON_DEFS.rifle.speed === 610 && WEAPON_DEFS.rifle.reload === 1.0
-      && WEAPON_DEFS.shotgun.dmg === 7 && WEAPON_DEFS.shotgun.speed === 560 && WEAPON_DEFS.shotgun.reload === 1.5
+      && WEAPON_DEFS.shotgun.dmg === 6.5 && WEAPON_DEFS.shotgun.speed === 560 && WEAPON_DEFS.shotgun.reload === 1.5
       && WEAPON_DEFS.laser.dmg === 7.5 && WEAPON_DEFS.laser.speed === 800 && WEAPON_DEFS.laser.reload === 0.45
       && WEAPON_DEFS.sniper.dmg === 34 && WEAPON_DEFS.sniper.speed === 1090 && WEAPON_DEFS.sniper.reload === 2.2,
-      'V1.39 武器初始值：散弹回调 7/560、狙击伤害回调 34/间隔 2.2、机枪伤害 7.5/弹速 800；V1.47 步枪回调为 16；V1.49 机枪间隔 0.4 → 0.45');
+      'V1.55 武器初始值：散弹单颗 7 → 6.5（6 发一轮 39）、弹速 560；狙击伤害 34/间隔 2.2、机枪伤害 7.5/弹速 800；V1.47 步枪回调为 16；V1.49 机枪间隔 0.4 → 0.45');
     visualSetup(); reset(); state = 'playing';
     wave = 1; bossKills = 0;
     assert(Math.abs(enemyHpScale() - 1) < 1e-9 && Math.abs(enemyDmgScale() - 1) < 1e-9 && Math.abs(xpScale() - 1) < 1e-9,
