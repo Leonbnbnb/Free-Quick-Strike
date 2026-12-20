@@ -2887,6 +2887,110 @@ async function visualChecks() {
     assert(v154AimStyle.bottom === '96px' && v154AimStyle.left === '12px',
       'V1.54 界面：选择攻击目标的按钮移到底部（不再挡住血条显示）');
 
+    // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
+    // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = [];
+    dropXp({ type: 'grunt', x: -240, y: WORLD.h + 900 });
+    const edgeDrop = drops[drops.length - 1];
+    assert(edgeDrop.x === DROP_EDGE_MARGIN && edgeDrop.y === WORLD.h - DROP_EDGE_MARGIN,
+      'V1.55 边缘外怪物死亡：经验掉落在最近的边缘处（左边缘 / 下边缘内侧 20px）');
+    dropXp({ type: 'grunt', x: 500, y: 600 });
+    const inDrop = drops[drops.length - 1];
+    assert(inDrop.x === 500 && inDrop.y === 600, 'V1.55 世界内怪物死亡：经验仍掉在原坐标');
+    // 2) 障碍物被清除 → 概率爆宝箱；宝箱开出少量 / 大量金币或 1~3 张已选路线卡牌
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = [];
+    addWeapon('rifle');
+    let cratesBroken = 0;
+    for (let i = 0; i < 160; i++) {
+      const o = {
+        x: 300 + (i % 10) * 20, y: 300 + Math.floor(i / 10) * 20, r: OBSTACLE_DEFS.crate.r, type: 'crate',
+        hp: OBSTACLE_DEFS.crate.hp, maxHp: OBSTACLE_DEFS.crate.hp, dead: false, hitT: 0,
+      };
+      obstacles.push(o);
+      damageObstacle(o, OBSTACLE_DEFS.crate.hp);
+      if (o.dead) cratesBroken++;
+    }
+    assert(cratesBroken === 160 && chests.length > 0 && chests.length < cratesBroken,
+      'V1.55 障碍物被清除时按概率爆出宝箱（160 个箱子掉 ' + chests.length + ' 个宝箱）');
+    const cRoutes = chosenBuildRoutes();
+    const cPool = chestCardPool();
+    assert(cRoutes.has('rifle') && cPool.length > 0 && cPool.every(c => {
+      const r = cardAffinityOf(c) || c.route;
+      return !!r && cRoutes.has(r);
+    }), 'V1.55 宝箱卡池只包含已选路线上的卡牌（当前仅步枪线）');
+    const chestKindsSeen = { small: false, large: false, cards: false };
+    let chestCardsDrawn = 0, chestCoinsDrawn = 0;
+    const appliedBeforeChest = appliedIds.size;
+    for (let i = 0; i < 80; i++) {
+      const res = openChestReward(squad.x, squad.y);
+      if (res.kind === 'cards') { chestKindsSeen.cards = true; chestCardsDrawn += res.cards.length; }
+      else { chestKindsSeen[res.kind] = true; if (res.coins > 0) chestCoinsDrawn++; }
+    }
+    assert(chestKindsSeen.small && chestKindsSeen.large && chestKindsSeen.cards
+      && chestCardsDrawn > 0 && chestCoinsDrawn > 0,
+      'V1.55 宝箱可开出少量金币 / 大量金币 / 1~3 张已选路线卡牌（抽到 ' + chestCardsDrawn + ' 张卡 / ' + chestCoinsDrawn + ' 次金币）');
+    assert(appliedIds.size > appliedBeforeChest, 'V1.55 宝箱开出的卡牌直接生效并记入已获得');
+    // 宝箱实体：走近自动开启并从场上移除
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; drops = []; chests = [{ x: squad.x, y: squad.y, r: 13 }]; obstacles = [];
+    updateDrops(1 / 60);
+    assert(chests.length === 0, 'V1.55 玩家走近宝箱时自动开启并移除宝箱实体');
+    // 3) 「最强」目标优先级：按 首领 > 精英 > 高级怪 > 小怪 分档，同档再比强度（血量上限）与距离
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; weapons = []; aimMode = 'strong';
+    assert(enemyAimTier({ type: 'grunt' }) === 0 && enemyAimTier({ type: 'fast' }) === 0 && enemyAimTier({ type: 'ranged' }) === 0
+      && enemyAimTier({ type: 'shielder' }) === 1 && enemyAimTier({ type: 'bomber' }) === 1 && enemyAimTier({ type: 'treant' }) === 1
+      && enemyAimTier({ type: 'elite' }) === 2 && enemyAimTier({ type: 'boss' }) === 3,
+      'V1.55「最强」分档表：小怪 0 / 高级怪 1（盾兵·炸弹兵·树怪等）/ 精英 2 / 首领 3');
+    spawnEnemy('grunt', squad.x + 30, squad.y, { affixes: [] });
+    const sGrunt = enemies[enemies.length - 1]; sGrunt.devStatic = true; sGrunt.hp = sGrunt.maxHp = 500;
+    spawnEnemy('shielder', squad.x + 90, squad.y, { affixes: [] });
+    const sShield = enemies[enemies.length - 1]; sShield.devStatic = true; sShield.hp = sShield.maxHp = 40;
+    spawnEnemy('elite', squad.x + 140, squad.y, { affixes: [] });
+    const sElite = enemies[enemies.length - 1]; sElite.devStatic = true; sElite.hp = sElite.maxHp = 10;
+    spawnEnemy('boss', squad.x + 200, squad.y, { noDrop: true });
+    const sBoss = enemies[enemies.length - 1]; sBoss.devStatic = true; sBoss.hp = sBoss.maxHp = 5;
+    assert(pickTarget(squad.x, squad.y, Infinity) === sBoss, 'V1.55「最强」：射程内有首领时先打首领（即使血量更低）');
+    sBoss.x = squad.x + 5000;
+    assert(pickTarget(squad.x, squad.y, 600) === sElite, 'V1.55「最强」：首领在射程外时打精英');
+    sElite.x = squad.x + 5000;
+    assert(pickTarget(squad.x, squad.y, 600) === sShield, 'V1.55「最强」：高级怪（盾兵）优先于小怪，即使小怪血量更高');
+    sShield.x = squad.x + 5000;
+    assert(pickTarget(squad.x, squad.y, 600) === sGrunt, 'V1.55「最强」：射程内只剩小怪时打小怪');
+    spawnEnemy('grunt', squad.x + 200, squad.y, { affixes: [] });
+    const weakGrunt = enemies[enemies.length - 1]; weakGrunt.devStatic = true; weakGrunt.hp = weakGrunt.maxHp = 50;
+    assert(pickTarget(squad.x, squad.y, 600) === sGrunt, 'V1.55「最强」同档：血量上限更高的小怪优先（500 > 50）');
+    weakGrunt.hp = weakGrunt.maxHp = 500; weakGrunt.x = squad.x + 100; weakGrunt.y = squad.y;
+    sGrunt.x = squad.x + 400;
+    assert(pickTarget(squad.x, squad.y, 600) === weakGrunt, 'V1.55「最强」同档同强度：更近的目标优先');
+    aimMode = 'nearest';
+    // 4) 血条：护盾条接在血条右侧的蓝色条；狙击斩首线仅在获得「斩首」后显示
+    const barEnemy = { x: 300, y: 300, r: 20, hp: 50, maxHp: 100, shield: 30, shieldMax: 40 };
+    const shGeo = enemyShieldBarGeom(barEnemy, 200);
+    assert(shGeo && shGeo.x === barEnemy.x + barEnemy.r + 2 && Math.abs(shGeo.w - barEnemy.r * 2 * 0.4) < 1e-9
+      && Math.abs(shGeo.fillW - shGeo.w * 0.75) < 1e-9,
+      'V1.55 血条：护盾条是血条右侧的蓝色条（宽度按护盾值 / 生命上限换算）');
+    assert(enemyShieldBarGeom({ x: 0, y: 0, r: 20, maxHp: 100, shieldMax: 0 }, 0) === null, 'V1.55 无护盾的敌人不画护盾条');
+    const v155ExNorm = executeMarkGeom({ x: 300, y: 300, r: 20, type: 'grunt' }, 200);
+    const v155ExElite = executeMarkGeom({ x: 300, y: 300, r: 20, type: 'elite' }, 200);
+    const v155ExBoss = executeMarkGeom({ x: 300, y: 300, r: 20, type: 'boss' }, 200);
+    assert(Math.abs(v155ExNorm.x - (300 - 20 + 40 * 0.25)) < 1e-9 && Math.abs(v155ExElite.x - (300 - 20 + 40 * 0.15)) < 1e-9
+      && Math.abs(v155ExBoss.x - (300 - 20 + 40 * 0.10)) < 1e-9,
+      'V1.55 血条：斩杀线按普通 25% / 精英 15% / 首领 10% 标在血条上');
+    weapons = [makeWeapon('sniper')];
+    assert(!hasExecuteWeapon(), 'V1.55 未获得狙击「斩首」时不显示斩杀线');
+    weapons[0].execute = true;
+    assert(hasExecuteWeapon(), 'V1.55 获得狙击「斩首」后才显示斩杀线');
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; drops = []; chests = [{ x: squad.x + 40, y: squad.y + 20, r: 13 }]; obstacles = []; bullets = [];
+    weapons = [makeWeapon('sniper')]; weapons[0].execute = true;
+    spawnEnemy('shielder', squad.x + 80, squad.y, {});
+    let v155RenderThrew = false;
+    try { render(); render(); } catch (err) { v155RenderThrew = true; }
+    assert(!v155RenderThrew, 'V1.55 渲染：带护盾条 / 斩杀线 / 宝箱不抛错');
+
     // ==================== V1.39：武器初始数值微调 + 怪物成长线性化 ====================
     assert(WEAPON_DEFS.rifle.dmg === 16 && WEAPON_DEFS.rifle.speed === 610 && WEAPON_DEFS.rifle.reload === 1.0
       && WEAPON_DEFS.shotgun.dmg === 7 && WEAPON_DEFS.shotgun.speed === 560 && WEAPON_DEFS.shotgun.reload === 1.5

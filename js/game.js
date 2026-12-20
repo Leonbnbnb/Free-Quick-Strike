@@ -1944,6 +1944,17 @@ const OBSTACLE_DEFS = {
   tree: { r: FLORA_CFG.tree.r, hp: Infinity, coin: 0, xp: 0, color: '#4e7a3a', dark: '#2f4a22' },
 };
 
+// V1.55：障碍物宝箱 —— 木桶 / 箱子被摧毁时按概率爆出，走上去自动开启。
+//   奖励三选一：少量金币 / 大量金币 / 1~3 张「已选路线」上的卡牌（随机流走 combat）。
+const CHEST_CFG = {
+  chance: 0.20,          // 木桶 / 箱子被摧毁时掉宝箱的概率
+  pickupR: 34,           // 走近多少像素自动开启
+  coinSmall: [8, 16],    // 少量金币（受「财富」词条 / 幸运币放大）
+  coinLarge: [30, 60],   // 大量金币
+  kindWeights: [['small', 45], ['large', 25], ['cards', 30]],
+  cardCounts: [[1, 55], [2, 30], [3, 15]],
+};
+
 // 商店 / 局外解锁配置（V1.21：价格统一 ×3，配合局内金币减半，拉长局外养成周期）
 // V1.31：装备四槽位 —— 武器 / 护甲 / 饰品 ×2（「物品」槽取消，并入饰品池）
 const SHOP = {
@@ -2120,6 +2131,7 @@ let forestAllies = [];       // 友方树灵：{ x, y, hp, maxHp, r, atkCd }（�
 let ruinShots = [];          // 毁灭树人投掷物（拔起的树 / 踢出的树怪）：{ kind, sx, sy, tx, ty, t, dur, treant }
 let ruinSeeds = [];          // 毁灭树人播撒的种子：{ x, y, t, maxT, kind:'treant'|'shrub' }
 let drops = [];      // 经验光球
+let chests = [];     // V1.55：障碍物爆出的宝箱（走近自动开启）
 let particles = [];
 let decorations = [];
 let lightningBolts = [];
@@ -3795,6 +3807,8 @@ function damageObstacle(o, dmg, crushed) {
   if (!crushed) {                                                         // 首领碾碎的残骸不给奖励：金币与经验都不掉
     runCoins += def.coin * (gearCoinMul || 1);
     if (def.xp > 0) drops.push({ x: o.x, y: o.y, r: 6, value: def.xp });
+    // V1.55：木桶 / 箱子被摧毁时有概率爆出宝箱（石柱 / 树木不可破坏，走不到这里）
+    if (rngCombat() < CHEST_CFG.chance) chests.push({ x: o.x, y: o.y, r: 13 });
   }
   spawnParticles(o.x, o.y, def.color, 14);
   sfxKill();
@@ -4889,7 +4903,7 @@ function snapshotRun() {
     squad, soldiers, weapons, summons, pet,
     enemies: enemies.map(e => Object.assign({}, e, { skillHit: null })),
     bullets: bullets.map(b => Object.assign({}, b, { hit: null, target: null })),
-    enemyBullets, enemyStrikes, drops, obstacles, vines,
+    enemyBullets, enemyStrikes, drops, chests, obstacles, vines,
     netEliteKills, hiddenBossState, hiddenBossActive, hiddenBossDone, hiddenReviveUsed,
     hiddenGrowT, forestBlessing, forestBlessed, forestAllies, ruinSeeds, seeds: ruinSeeds,
     ruinShots: ruinShots.map(s => ({ kind: s.kind, sx: s.sx, sy: s.sy, tx: s.tx, ty: s.ty, r: s.r, dmg: s.dmg, t: s.t, dur: s.dur })),
@@ -4972,6 +4986,7 @@ function restoreRun(s) {
     ruinShots = s.ruinShots || [];
     ruinSeeds = s.ruinSeeds || s.seeds || [];
     drops = s.drops || [];
+    chests = s.chests || [];
     obstacles = s.obstacles || [];
     vines = s.vines || [];
     stats = s.stats;
@@ -5477,6 +5492,7 @@ function reset(seed) {
   enemyStrikes = [];
   bombs = [];
   drops = [];
+  chests = [];
   particles = [];
   lightningBolts = [];
   iceSpikes = [];
@@ -5791,18 +5807,36 @@ function syncAimButton() {
   if (btn) btn.textContent = aimModeName();
 }
 
+// V1.55「最强」档：按怪物类型分档（首领 > 精英 > 高级怪 > 小怪），同档再比强度（血量上限）与距离。
+//   小怪 = 近战 / 远程小兵（grunt / fast / ranged）；高级怪 = 其余特殊怪（盾兵 / 炸弹兵 / 猎人 / 治疗 / 召唤 / 树怪）；
+//   精英 = elite（含织网者 / 增益者）；首领 = boss。
+function enemyAimTier(e) {
+  const t = e && e.type;
+  if (t === 'boss') return 3;
+  if (t === 'elite') return 2;
+  return (t === 'grunt' || t === 'fast' || t === 'ranged') ? 0 : 1;
+}
+
 // 取自动攻击目标：近战/远程的普攻都用这一处，保证「切了档位立刻生效」
 function pickTarget(x, y, maxDist) {
   if (aimMode === 'nearest') return nearestEnemy(x, y, maxDist);
   const md = maxDist * maxDist;
   let best = null, bestScore = -Infinity;
+  let bestTier = -1, bestHp = -1, bestD2 = Infinity;
   for (const e of enemies) {
     if (e.dead) continue;
     const d2 = (e.x - x) ** 2 + (e.y - y) ** 2;
     if (d2 > md) continue;
-    const score = aimMode === 'strong'
-      ? e.maxHp
-      : ((AIM_WEIGHT[aimMode] || {})[e.type] || 0) * 1e9 - d2;
+    if (aimMode === 'strong') {
+      const tier = enemyAimTier(e);
+      const hp = e.maxHp || 0;
+      if (tier > bestTier
+        || (tier === bestTier && (hp > bestHp || (hp === bestHp && d2 < bestD2)))) {
+        bestTier = tier; bestHp = hp; bestD2 = d2; best = e;
+      }
+      continue;
+    }
+    const score = ((AIM_WEIGHT[aimMode] || {})[e.type] || 0) * 1e9 - d2;
     if (score > bestScore) { bestScore = score; best = e; }
   }
   return best;
@@ -7732,13 +7766,17 @@ function killExplosionAt(x, y) {
   explodeAt(x, y, radius, dmg, burnDps, burnTime);
 }
 
+const DROP_EDGE_MARGIN = 20;   // V1.55：边缘外怪物死亡后，经验落在最近的边缘内侧（玩家可拾取范围）
 function dropXp(e) {
   let value = ENEMY_TYPES[e.type].xp;
   // V1.54：隐藏 BOSS 期间（触发 → 战斗结束）树怪 / 灌木（织网者）经验 ×3，仅限这段时间
   if ((hiddenBossActive || hiddenBossState) && (e.type === 'treant' || (e.type === 'elite' && e.eliteKind === 'net'))) {
     value *= HIDDEN_BOSS.xpMul;
   }
-  drops.push({ x: e.x, y: e.y, r: 6, value });
+  // V1.55：怪物在边缘外死亡（出怪点可能被推到世界外）时，经验落到最近的边缘处，不留在世界外吃不到
+  const x = Math.max(DROP_EDGE_MARGIN, Math.min(WORLD.w - DROP_EDGE_MARGIN, e.x));
+  const y = Math.max(DROP_EDGE_MARGIN, Math.min(WORLD.h - DROP_EDGE_MARGIN, e.y));
+  drops.push({ x, y, r: 6, value });
 }
 
 // 自爆怪爆炸结算（V1.31）：对小兵与**其它怪物**都造成范围伤害（敌我不分）
@@ -9037,6 +9075,85 @@ function atomicShieldBurst(s, dmg) {
   }
 }
 
+// ==================== 宝箱（V1.55） ====================
+// 开启结果三选一：少量金币 / 大量金币 / 1~3 张「已选路线」上的卡牌。
+function rollChestWeight(pairs) {
+  const total = pairs.reduce((s, p) => s + p[1], 0);
+  let r = rngCombat() * total;
+  for (const p of pairs) { r -= p[1]; if (r <= 0) return p[0]; }
+  return pairs[pairs.length - 1][0];
+}
+function chestCoinAmount(kind) {
+  const rg = kind === 'large' ? CHEST_CFG.coinLarge : CHEST_CFG.coinSmall;
+  return rg[0] + Math.floor(rngCombat() * (rg[1] - rg[0] + 1));
+}
+// 本局「已选择的路线」：选过对应路线卡（routePicks）+ 当前携带的武器（含通用武器卡 route）+
+//   已选过的宠物 / 火焰 / 霜冻 / 守护线（这些卡没有 route 字段，按卡牌 / 已获得 id 反推）。
+function chosenBuildRoutes() {
+  const set = new Set();
+  for (const k of Object.keys(routePicks)) if ((routePicks[k] || 0) > 0) set.add(k);
+  weapons.forEach(w => { if (w && w.type) set.add(w.type); });
+  if (cardLv('enchant-fire') > 0 || appliedIds.has('enchant-fire')) set.add('fire');
+  if (cardLv('enchant-frost') > 0 || appliedIds.has('enchant-frost')) set.add('frost');
+  if (appliedIds.has('shield') || appliedIds.has('guardian') || appliedIds.has('shield-thorns') || appliedIds.has('guardian-steady')) set.add('guard');
+  for (const id of appliedIds) { if (String(id).startsWith('pet-')) { set.add('pet'); break; } }
+  return set;
+}
+// 宝箱卡池：只从「已选择路线」上的当前可抽卡里取（buildUpgradePool 已处理前置 / 上限 / 已获得）
+function chestCardPool() {
+  const chosen = chosenBuildRoutes();
+  return buildUpgradePool().filter(u => {
+    const r = cardAffinityOf(u) || u.route;
+    return !!r && chosen.has(r);
+  });
+}
+// 逐张抽取并直接生效（每抽一张重建卡池：互斥卡 / 一次性卡 / 前置条件都按最新状态判定）
+function chestPickCards(n) {
+  const picked = [];
+  for (let i = 0; i < n; i++) {
+    const pool = chestCardPool();
+    if (!pool.length) break;
+    const total = pool.reduce((s, u) => s + cardDrawWeight(u), 0);
+    let r = rngCombat() * total;
+    let idx = 0;
+    for (let j = 0; j < pool.length; j++) {
+      r -= cardDrawWeight(pool[j]);
+      if (r <= 0) { idx = j; break; }
+    }
+    const card = pool[idx];
+    applyUpgradeCard(card);
+    picked.push(card.name);
+  }
+  return picked;
+}
+function chestGrantCoins(x, y, n) {
+  const gain = Math.max(0, Math.round(n * (gearCoinMul || 1)));
+  runCoins += gain;
+  spawnFloatText(x, y - 16, `+${gain} 金币`, '#ffd54f');
+  spawnParticles(x, y, '#ffd54f', 12);
+  sfxPickup();
+  return gain;
+}
+// 开启一个宝箱：返回本次结果（供测试 / 表现使用）
+function openChestReward(x, y) {
+  const kind = rollChestWeight(CHEST_CFG.kindWeights);
+  spawnParticles(x, y, '#ffd54f', 16);
+  if (kind === 'cards') {
+    const n = rollChestWeight(CHEST_CFG.cardCounts);
+    const names = chestPickCards(n);
+    if (names.length) {
+      spawnFloatText(x, y - 16, `宝箱：${names.join('、')}`, '#ffe066');
+      sfxPickup();
+      return { kind: 'cards', cards: names, coins: 0 };
+    }
+    // 已选路线暂时没有可抽卡（例如路线卡全满）→ 改为大量金币，宝箱不空
+    const gain = chestGrantCoins(x, y, chestCoinAmount('large'));
+    return { kind: 'large', cards: [], coins: gain };
+  }
+  const gain = chestGrantCoins(x, y, chestCoinAmount(kind));
+  return { kind, cards: [], coins: gain };
+}
+
 function updateDrops(dt) {
   const pr = pickupRange();
   for (const d of drops) {
@@ -9054,6 +9171,14 @@ function updateDrops(dt) {
     }
   }
   drops = drops.filter(d => !d.dead);
+  // V1.55：宝箱 —— 走近自动开启（不磁吸）
+  for (const c of chests) {
+    if (Math.hypot(squad.x - c.x, squad.y - c.y) < CHEST_CFG.pickupR) {
+      c.dead = true;
+      openChestReward(c.x, c.y);
+    }
+  }
+  chests = chests.filter(c => !c.dead);
 }
 
 // ==================== 怪物成长（V1.39：全部改为随波次线性、无阶跃） ====================
@@ -10326,6 +10451,22 @@ function drawBar(x, y, w, h, ratio, color) {
   ctx.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, ratio)), h);
 }
 
+// V1.55：敌人血条附加显示（纯读取世界，不消耗随机流）
+//   护盾条 = 接在血条**右侧**的蓝色条，长度按「护盾值 / 生命上限」换算（满盾时与血条等宽的比例）
+function hasExecuteWeapon() { return weapons.some(w => w && w.execute); }
+function enemyShieldBarGeom(e, barY) {
+  if (!e || !(e.shieldMax > 0)) return null;
+  const bw = (e.r || 0) * 2;
+  const maxW = bw * Math.max(0, Math.min(1, e.shieldMax / Math.max(1, e.maxHp || 0)));
+  const fillW = maxW * Math.max(0, Math.min(1, (e.shield || 0) / e.shieldMax));
+  return { x: e.x + bw / 2 + 2, y: barY, w: maxW, h: 4, fillW };
+}
+//   狙击斩首线 = 血条上按 executeLineOf(e) 比例（普通 25% / 精英·树怪 15% / 首领 10%）标出的竖线
+function executeMarkGeom(e, barY) {
+  const bw = (e.r || 0) * 2;
+  return { x: e.x - bw / 2 + bw * executeLineOf(e), y: barY };
+}
+
 // 首领竞技场：地面红环 + 呼吸脉冲，明确「能走到哪里」
 function drawBossArena() {
   if (!bossArena) return;
@@ -10361,6 +10502,46 @@ function drawDrops() {
   });
   ctx.restore();
 }
+// V1.55：宝箱（木箱 + 金边 + 锁扣 + 呼吸闪光）
+function drawChests() {
+  if (!chests.length) return;
+  ctx.save();
+  chests.forEach(c => {
+    if (c.x < camera.x - 30 || c.x > camera.x + viewW() + 30 || c.y < camera.y - 30 || c.y > camera.y + viewH() + 30) return;
+    const bob = Math.sin(gameTime * 3 + c.x * 0.02) * 1.5;
+    const x = c.x, y = c.y + bob;
+    if (richEffects()) {
+      const glow = ctx.createRadialGradient(x, y, 2, x, y, 26);
+      glow.addColorStop(0, 'rgba(255,214,92,0.28)');
+      glow.addColorStop(1, 'rgba(255,214,92,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(x, y, 26, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(6,25,28,0.35)';
+    ctx.beginPath(); ctx.ellipse(c.x, c.y + 12, 13, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#2e1d0e';
+    ctx.lineWidth = 1.6;
+    ctx.fillStyle = '#7a4f26';
+    ctx.beginPath(); ctx.roundRect(x - 12, y - 7, 24, 17, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#a56e34';
+    ctx.beginPath(); ctx.roundRect(x - 13, y - 12, 26, 9, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f2c94c';
+    ctx.fillRect(x - 12, y - 3, 24, 3);
+    ctx.fillRect(x - 2.5, y - 12, 5, 14);
+    ctx.fillStyle = '#fff3b0';
+    ctx.beginPath(); ctx.arc(x, y - 1, 2, 0, Math.PI * 2); ctx.fill();
+    const tw = 0.5 + 0.5 * Math.sin(gameTime * 5 + c.x * 0.05);
+    ctx.globalAlpha = 0.35 + tw * 0.6;
+    ctx.fillStyle = '#fff6c9';
+    ctx.beginPath();
+    ctx.moveTo(x + 9, y - 14); ctx.lineTo(x + 10.2, y - 11.2); ctx.lineTo(x + 13, y - 10); ctx.lineTo(x + 10.2, y - 8.8);
+    ctx.lineTo(x + 9, y - 6); ctx.lineTo(x + 7.8, y - 8.8); ctx.lineTo(x + 5, y - 10); ctx.lineTo(x + 7.8, y - 11.2);
+    ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+  ctx.restore();
+}
+
 // 木桶 / 箱子 / 石柱
 
 function drawBarrel(r) {
@@ -12503,6 +12684,7 @@ function drawEnemyWarnings(e) {
 }
 
 function drawEnemies() {
+  const showExecLine = hasExecuteWeapon();   // V1.55：只有拿到狙击「斩首」后才标斩杀线
   enemies.forEach(e => {
     if (e.dead) return;
     const def = ENEMY_TYPES[e.type];
@@ -12665,8 +12847,23 @@ function drawEnemies() {
     }
 
     drawBar(e.x, barY, e.r * 2, 4, e.hp / e.maxHp, '#f66');
-    if (e.shieldMax > 0) {
-      drawBar(e.x, barY - 5, e.r * 2, 3, e.shield / e.shieldMax, '#7fd8ff');
+    // V1.55：护盾改为接在血条右侧的蓝色条（按护盾值占生命上限的比例变长 / 变短）
+    const sg = enemyShieldBarGeom(e, barY);
+    if (sg) {
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(sg.x, sg.y, sg.w, sg.h);
+      if (sg.fillW > 0) {
+        ctx.fillStyle = '#7fd8ff';
+        ctx.fillRect(sg.x, sg.y, sg.fillW, sg.h);
+      }
+    }
+    // V1.55：拥有狙击「斩首」时，在血条上标出该敌人的斩杀线
+    if (showExecLine) {
+      const mk = executeMarkGeom(e, barY);
+      ctx.fillStyle = 'rgba(15,25,30,0.9)';
+      ctx.fillRect(mk.x - 1.5, mk.y - 2, 3, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(mk.x - 0.75, mk.y - 1.5, 1.5, 7);
     }
     // V1.45 机枪过热层数：血条下方 6 格橙色小条（满层转亮橙红）
     if ((e.heat || 0) > 0) {
@@ -13151,6 +13348,7 @@ function render() {
   drawBackground();
   drawBossArena();
   drawDrops();
+  drawChests();
   drawObstacles();
   drawPetFx('ground');            // 宠物技能的地面层：熔岩池 / 领域 / 漩涡 / 新星…（压在单位下方）
   drawBombs();                    // 自爆怪的引信预警圈（V1.31）
@@ -15623,9 +15821,11 @@ function netSnapshot() {
     })),
     enemies: enemies.map(e => [e.type, r1(e.x), r1(e.y), r1(e.hp), r1(e.maxHp), e.r, r1(e.facing || 0),
       (e.frostT > 0 ? 1 : 0) | (e.burnT > 0 ? 2 : 0) | (e.freezeT > 0 ? 4 : 0),
-      e.kind || '', (e.elite ? 1 : 0) | (e.mindless ? 2 : 0), e.eliteKind || '', e.heat || 0]),
+      e.kind || '', (e.elite ? 1 : 0) | (e.mindless ? 2 : 0), e.eliteKind || '', e.heat || 0,
+      r1(e.shield || 0), r1(e.shieldMax || 0)]),
     bullets: bullets.map(b => [r1(b.x), r1(b.y), b.r, b.color]),
     drops: drops.map(d => [r1(d.x), r1(d.y), d.value, d.r]),
+    chests: chests.map(c => [0, r1(c.x), r1(c.y)]),
     enemyBullets: enemyBullets.map(b => [r1(b.x), r1(b.y), b.r, b.color, b.net ? 1 : 0]),
     // V1.50：织网者落点技能（补网 / 落石）—— [kind(1=网), x, y, r, t, maxT, active?1:0]
     strikes: enemyStrikes.map(s => [s.kind === 'net' ? 1 : 0, r1(s.x), r1(s.y), s.r, r1(s.t), r1(s.maxT || 1), s.phase === 'active' ? 1 : 0]),
@@ -15726,8 +15926,10 @@ function netApplySnap(dt) {
     e.frostT = (a[7] & 1) ? 1 : 0; e.burnT = (a[7] & 2) ? 1 : 0; e.freezeT = (a[7] & 4) ? 1 : 0;
     e.kind = a[8] || undefined; e.elite = !!(a[9] & 1); e.mindless = !!(a[9] & 2); e.eliteKind = a[10] || undefined; e.dead = false;
     e.heat = a[11] || 0;   // V1.45 过热层数（客机也显示）
+    e.shield = a[12] || 0; e.shieldMax = a[13] || 0;   // V1.55：客机也显示护盾条
   });
   applySnapList(drops, s.drops || [], k, true, (e, a) => { e.value = a[2]; e.r = a[3]; });
+  applySnapList(chests, s.chests || [], k, false, (e, a) => { e.r = 13; });   // V1.55：宝箱同步
   // 子弹：数量多、寿命短、下标错位频繁 → 只复用对象、位置仍吸附（平滑反而会「滑向旁边的子弹」）
   applySnapList(bullets, s.bullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.vx = 0; e.vy = 0; });
   applySnapList(enemyBullets, s.enemyBullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.net = !!a[4]; });
