@@ -7594,9 +7594,9 @@ const PET_FX_GROUND = new Set(['lava', 'field', 'vortex', 'awe', 'nova', 'storm'
 //   外层柔光射流 → 三层顺流火舌（外焰橙红 / 中焰橙黄 / 内焰白热）→ 嘴部白热喷口 → 前飞火星。
 //   全部用 gameTime 的确定性相位驱动：渲染层只读 f，不改判定、不消耗随机流。
 const BREATH_TONGUE_LAYERS = [
-  { n: 9, spd: 1.25, len: 0.36, w: 0.105, a: 0.34, col: '#ff5a1a', lat: 0.95 },
-  { n: 8, spd: 1.75, len: 0.28, w: 0.070, a: 0.46, col: '#ffa431', lat: 0.72 },
-  { n: 6, spd: 2.30, len: 0.20, w: 0.040, a: 0.62, col: '#fff2c2', lat: 0.42 },
+  { n: 9, spd: 1.25, len: 0.36, w: 0.105, a: 0.22, col: '#ff5a1a', lat: 0.95 },
+  { n: 8, spd: 1.75, len: 0.28, w: 0.070, a: 0.30, col: '#ffa431', lat: 0.72 },
+  { n: 6, spd: 2.30, len: 0.20, w: 0.040, a: 0.42, col: '#fff2c2', lat: 0.42 },
 ];
 function drawFireBreath(f, k) {
   const age = f.maxLife - f.life;
@@ -7615,13 +7615,13 @@ function drawFireBreath(f, k) {
   // ① 外层柔光射流：不规则摆动边缘的锥形轮廓（弧度与判定扇形一致）
   const body = cachedGradient(ctx, `breathBody|${Math.round(R)}`, c => {
     const g = c.createRadialGradient(0, 0, 4, 0, 0, R);
-    g.addColorStop(0, 'rgba(255,132,38,0.46)');
-    g.addColorStop(0.42, 'rgba(255,88,22,0.26)');
+    g.addColorStop(0, 'rgba(255,132,38,0.30)');
+    g.addColorStop(0.42, 'rgba(255,88,22,0.15)');
     g.addColorStop(1, 'rgba(255,54,8,0)');
     return g;
   });
   const N = 10;
-  ctx.globalAlpha = fade * 0.9;
+  ctx.globalAlpha = fade * 0.8;
   ctx.fillStyle = body;
   ctx.beginPath();
   ctx.moveTo(0, 0);
@@ -7666,8 +7666,8 @@ function drawFireBreath(f, k) {
   // ③ 嘴部白热核心：短促亮锥 + 喷口光球
   const core = cachedGradient(ctx, `breathCore|${Math.round(R)}`, c => {
     const g = c.createRadialGradient(0, 0, 2, 0, 0, R * 0.44);
-    g.addColorStop(0, 'rgba(255,255,246,0.95)');
-    g.addColorStop(0.32, 'rgba(255,232,150,0.62)');
+    g.addColorStop(0, 'rgba(255,255,246,0.80)');
+    g.addColorStop(0.32, 'rgba(255,232,150,0.40)');
     g.addColorStop(1, 'rgba(255,150,40,0)');
     return g;
   });
@@ -7677,15 +7677,15 @@ function drawFireBreath(f, k) {
   ctx.ellipse(R * 0.16, 0, R * 0.28, R * 0.06 * (0.85 + 0.2 * Math.sin(t * 26)), 0, 0, Math.PI * 2);
   ctx.fill();
   const nozzle = cachedGradient(ctx, 'breathNozzle', c => {
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, 22);
-    g.addColorStop(0, 'rgba(255,255,244,0.95)');
-    g.addColorStop(0.45, 'rgba(255,206,110,0.55)');
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 18);
+    g.addColorStop(0, 'rgba(255,255,244,0.78)');
+    g.addColorStop(0.45, 'rgba(255,206,110,0.36)');
     g.addColorStop(1, 'rgba(255,140,40,0)');
     return g;
   });
   ctx.fillStyle = nozzle;
   ctx.beginPath();
-  ctx.arc(0, 0, 22 * (0.92 + 0.12 * Math.sin(t * 30)), 0, Math.PI * 2);
+  ctx.arc(0, 0, 18 * (0.92 + 0.12 * Math.sin(t * 30)), 0, Math.PI * 2);
   ctx.fill();
 
   // ④ 前飞火星：顺着射流飞出的亮点
@@ -7695,7 +7695,7 @@ function drawFireBreath(f, k) {
     const lat = ((i * 0.73) % 1) * 2 - 1;
     const x = R * (0.12 + 0.92 * ph);
     const y = R * spread * ph * lat * 0.78 + Math.sin(t * 9 + i * 2.7) * R * 0.025;
-    ctx.globalAlpha = fade * (1 - ph) * 0.9;
+    ctx.globalAlpha = fade * (1 - ph) * 0.72;
     ctx.fillStyle = i % 3 === 0 ? '#fff6d6' : '#ffb24c';
     ctx.beginPath();
     ctx.arc(x, y, 1.3 + (1 - ph) * 2.2, 0, Math.PI * 2);
