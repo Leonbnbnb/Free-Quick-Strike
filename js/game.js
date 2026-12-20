@@ -1841,15 +1841,15 @@ const BOSS_BUFFS = [
   },
   {
     id: 'syn-thunder-sword', name: '金雷竹剑', synergy: true, once: true, exclusive: 'sword-enchant',
-    desc: `飞剑攻击敌人时 ${Math.round(SYNERGY_SWORD_CHANCE * 100)}% 概率追加一次雷击（伤害为雷击的 ${Math.round(SYNERGY_LIGHTNING_PCT * 100)}%），刀身附带闪电特效（需「召唤：飞剑」+「元素：雷电」，与「火焰刀」二选一）`,
+    desc: `飞剑攻击敌人时 ${Math.round(SYNERGY_SWORD_CHANCE * 100)}% 概率追加一次雷击（伤害为雷击的 ${Math.round(SYNERGY_LIGHTNING_PCT * 100)}%），剑身附带闪电特效（需「召唤：飞剑」+「元素：雷电」，与「火焰刀」二选一）`,
     req: () => hasSummon('sword') && hasSummon('lightning'),
-    apply() { stats.swordLightning = true; },
+    apply() { stats.swordLightning = true; const s = getSummon('sword'); if (s) s.enchant = 'lightning'; },
   },
   {
     id: 'syn-fire-sword', name: '火焰刀', synergy: true, once: true, exclusive: 'sword-enchant',
-    desc: `飞剑攻击敌人时 ${Math.round(SYNERGY_SWORD_CHANCE * 100)}% 概率点燃目标，刀身附带火焰特效（需「召唤：飞剑」+「火焰附魔」，与「金雷竹剑」二选一）`,
+    desc: `飞剑攻击敌人时 ${Math.round(SYNERGY_SWORD_CHANCE * 100)}% 概率点燃目标，剑身附带火焰特效（需「召唤：飞剑」+「火焰附魔」，与「金雷竹剑」二选一）`,
     req: () => hasSummon('sword') && cardLv('enchant-fire') > 0,
-    apply() { stats.swordFire = true; },
+    apply() { stats.swordFire = true; const s = getSummon('sword'); if (s) s.enchant = 'fire'; },
   },
   {
     id: 'syn-thunder-scythe', name: '紫电雷镰', synergy: true, once: true, exclusive: 'scythe-enchant',
@@ -1897,6 +1897,9 @@ function hasExclusivePicked(group) {
 // 进化 · 死神镰刀（V1.56）：每次攻击 1% 概率直接秒杀敌人（精英同样秒杀）；Boss 改为受到生命上限 10% 的伤害
 const EVO_SCYTHE_KILL_CHANCE = 0.01;
 const EVO_SCYTHE_BOSS_HP = 0.10;
+const SOUL_HARVEST_PCT = 0.001;       // V1.57 灵魂收割：镰刀每击杀 1 名敌人，镰刀伤害 +0.1%（累加进独立乘区）
+// 进化 · 万剑归宗（V1.57）：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 10s（伤害减半、不触发技能效果、击杀不留新冢）
+const TOMB_SWORD = { life: 10, dmgMul: 0.5, max: 6 };
 
 // 进化（终极形态）：需要本路线强化达到一定次数 + 满足专属前置，之后以低权重随机出现
 const EVOLUTIONS = [
@@ -1937,16 +1940,16 @@ const EVOLUTIONS = [
     apply() { const s = getSummon('lightning'); s.chainLv = Math.min(4, (s.chainLv || 0) + 2); summonMul('lightning', 1.3); },
   },
   {
-    id: 'evo-scythe', name: '进化 · 死神镰刀', desc: `镰刀：数量 +2、伤害 +40%、吸血 30%、子弹碰到刀刃即被斩落；每次攻击 ${Math.round(EVO_SCYTHE_KILL_CHANCE * 100)}% 概率直接秒杀敌人（精英也会被秒杀；Boss 改为受到最大生命 ${Math.round(EVO_SCYTHE_BOSS_HP * 100)}% 的伤害）`,
+    id: 'evo-scythe', name: '进化 · 死神镰刀', desc: `镰刀：数量 +2、伤害 +40%、吸血 30%、子弹碰到刀刃即被斩落；每次攻击 ${Math.round(EVO_SCYTHE_KILL_CHANCE * 100)}% 概率直接秒杀敌人（精英也会被秒杀；Boss 改为受到最大生命 ${Math.round(EVO_SCYTHE_BOSS_HP * 100)}% 的伤害）；灵魂收割：镰刀每击杀一名敌人，镰刀伤害 +${(SOUL_HARVEST_PCT * 100).toFixed(1)}%（可无限累加）`,
     route: 'scythe', need: 3,
     req: () => { const s = getSummon('scythe'); return !!s && (s.lifesteal || 0) >= 0.10 && (s.blockChance || 0.10) > 0.10; },
     apply() { const s = getSummon('scythe'); s.extraCount += 2; summonMore('scythe', 1.4); s.blockChance = 1; s.lifesteal = 0.30; s.evolved = true; },
   },
   {
-    id: 'evo-sword', name: '进化 · 万剑归宗', desc: '飞剑：数量 +2、连斩 +2、伤害 +40%',
+    id: 'evo-sword', name: '进化 · 万剑归宗', desc: `飞剑：数量 +2、连斩 +2、伤害 +40%；无敌人时改为像镰刀一样环绕（环半径与转速同镰刀）；万剑：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 ${TOMB_SWORD.life}s（伤害 ×${TOMB_SWORD.dmgMul}，不触发剑印 / 剑气 / 协同等技能效果，击杀也不会产生剑冢，最多同时 ${TOMB_SWORD.max} 柄）`,
     route: 'sword', need: 3,
     req: () => { const s = getSummon('sword'); return !!s && (s.pierce || 0) >= 1; },
-    apply() { const s = getSummon('sword'); s.extraCount += 2; s.pierce = (s.pierce || 0) + 2; summonMore('sword', 1.4); },
+    apply() { const s = getSummon('sword'); s.extraCount += 2; s.pierce = (s.pierce || 0) + 2; summonMore('sword', 1.4); s.evolved = true; },
   },
 ];
 
@@ -2156,6 +2159,7 @@ let cages = [];      // V1.56：剑冢组合囚笼 { owner, members:[tid], poly,
 let tombSeq = 0;
 let cageQis = [];    // V1.56：囚笼内反弹的剑气（无协同持续斩击）
 let inTombDmg = 0;   // 剑冢伤害期间击杀不产生新剑冢（防无限续笼）
+let scytheKillDepth = 0;   // V1.57 灵魂收割：正在结算镰刀命中窗口（>0 时的击杀记作「镰刀击杀」）
 let particles = [];
 let decorations = [];
 let lightningBolts = [];
@@ -5023,6 +5027,7 @@ function restoreRun(s) {
     cageQis = [];
     tombSeq = s.tombSeq || 0;
     inTombDmg = 0;
+    scytheKillDepth = 0;
     obstacles = s.obstacles || [];
     vines = s.vines || [];
     stats = s.stats;
@@ -5144,11 +5149,16 @@ function restoreRun(s) {
       Object.entries(def.init || {}).forEach(([k, v]) => { if (s[k] === undefined) s[k] = v; });
       // 旧版雷电用 chain（链式反应，最多 3）描述额外闪电，迁移到新的 chainLv（1~4 道）
       if (s.type === 'lightning' && s.chain !== undefined && !s.chainLv) s.chainLv = Math.min(4, s.chain);
-      // V1.56：镰刀进化 / 协同的视觉标记按已获得状态补齐（旧快照没有 evolved / enchant）
+      // V1.56 / V1.57：镰刀、飞剑的进化 / 协同视觉标记按已获得状态补齐（旧快照没有 evolved / enchant）
       if (s.type === 'scythe') {
         if (appliedIds.has('evo-scythe')) s.evolved = true;
         if (stats.scytheLightning) s.enchant = 'lightning';
         else if (stats.scytheFire) s.enchant = 'fire';
+      } else if (s.type === 'sword') {
+        if (appliedIds.has('evo-sword')) s.evolved = true;
+        if (stats.swordLightning) s.enchant = 'lightning';
+        else if (stats.swordFire) s.enchant = 'fire';
+        if (!Array.isArray(s.tempBlades)) s.tempBlades = [];
       }
       refreshSummonMul(s);          // 旧快照的 dmgMul 里带着旧下限，统一重算
     });
@@ -5542,6 +5552,7 @@ function reset(seed) {
   cageQis = [];
   tombSeq = 0;
   inTombDmg = 0;
+  scytheKillDepth = 0;
   particles = [];
   lightningBolts = [];
   iceSpikes = [];
@@ -6086,7 +6097,9 @@ function updateScythe(s, prevAngle) {
   const def = SUMMON_DEFS.scythe;
   const cnt = def.baseCount + s.extraCount;
   // V1.33「镰刀专精」：固定伤害加在基础值上（割裂 / 噬魂都基于这同一份 dmg）
-  const dmg = def.dmg * s.dmgMul * powerBaseDamage(s) + (stats.scytheFlat || 0);
+  // V1.57「灵魂收割」（进化 · 死神镰刀）：每击杀 1 名敌人，镰刀伤害 +0.1%（累加，独立乘区）
+  const soulMul = 1 + (s.souls || 0) * SOUL_HARVEST_PCT;
+  const dmg = (def.dmg * s.dmgMul * powerBaseDamage(s) + (stats.scytheFlat || 0)) * soulMul;
   const rad = def.orbitRadius;                    // 环半径固定：变大只放大刀刃，不会把刀推远
   const hitR = def.hitR * (s.sizeMul || 1);       // 判定半径（含刀刃容差），贴身敌人也能扫到
   const anchor = scytheAnchor();
@@ -6116,27 +6129,31 @@ function updateScythe(s, prevAngle) {
         }
         const reapLv = e.bleedT > 0 ? cardLv('scythe-reap') : 0;
         const dealt = reapLv > 0 ? dmg * (1 + SCYTHE_REAP_DMG[reapLv - 1]) : dmg;
-        hitEnemy(e, dealt, 0, 0);
-        if (s.lifesteal > 0) leechHeal(dmg * s.lifesteal);       // 吸血（饮血卡 / 进化 · 死神镰刀）
-        if (reapLv > 0) leechHeal(dealt * SCYTHE_REAP_LEECH[reapLv - 1], '#ff8f9a');   // 噬魂：割裂目标额外回血
-        // 协同「紫电雷镰」/「烈焰镰」（V1.56）：镰刀命中时按概率追加雷击 / 点燃（二选一，见 exclusive）
-        if (e.hp > 0 && stats.scytheLightning && rngCombat() < SYNERGY_SCYTHE_CHANCE) {
-          strikeEnemy(e, lightningBoltDamage(SYNERGY_SCYTHE_LIGHTNING_PCT), new Set());
-        }
-        if (e.hp > 0 && stats.scytheFire && rngCombat() < SYNERGY_SCYTHE_CHANCE) {
-          applyBurn(e, BURN_DPS, BURN_TIME);
-        }
-        const reaped = !!(s.evolved && tryEvoScytheReap(e));     // 进化 · 死神镰刀：1% 概率直接秒杀（Boss 改为 10% 最大生命）
-        if (!reaped) {
-          tryExecute(e);                                        // 死神降临：处决线以下直接斩落
-          if (s.knockback && !e.dead && e.kbT <= 0 && e.type !== 'boss') {   // Boss 免疫击退
-            const kx = e.x - nx, ky = e.y - ny;
-            const kl = Math.hypot(kx, ky) || 1;
-            e.kbx = (kx / kl) * 240;
-            e.kby = (ky / kl) * 240;
-            e.kbT = 1; // 1 秒击退抗性
+        // 以下命中窗口内的击杀都记作「镰刀击杀」（灵魂收割 +1）
+        scytheKillDepth++;
+        try {
+          hitEnemy(e, dealt, 0, 0);
+          if (s.lifesteal > 0) leechHeal(dmg * s.lifesteal);       // 吸血（饮血卡 / 进化 · 死神镰刀）
+          if (reapLv > 0) leechHeal(dealt * SCYTHE_REAP_LEECH[reapLv - 1], '#ff8f9a');   // 噬魂：割裂目标额外回血
+          // 协同「紫电雷镰」/「烈焰镰」（V1.56）：镰刀命中时按概率追加雷击 / 点燃（二选一，见 exclusive）
+          if (e.hp > 0 && stats.scytheLightning && rngCombat() < SYNERGY_SCYTHE_CHANCE) {
+            strikeEnemy(e, lightningBoltDamage(SYNERGY_SCYTHE_LIGHTNING_PCT), new Set());
           }
-        }
+          if (e.hp > 0 && stats.scytheFire && rngCombat() < SYNERGY_SCYTHE_CHANCE) {
+            applyBurn(e, BURN_DPS, BURN_TIME);
+          }
+          const reaped = !!(s.evolved && tryEvoScytheReap(e));     // 进化 · 死神镰刀：1% 概率直接秒杀（Boss 改为 10% 最大生命）
+          if (!reaped) {
+            tryExecute(e);                                        // 死神降临：处决线以下直接斩落
+            if (s.knockback && !e.dead && e.kbT <= 0 && e.type !== 'boss') {   // Boss 免疫击退
+              const kx = e.x - nx, ky = e.y - ny;
+              const kl = Math.hypot(kx, ky) || 1;
+              e.kbx = (kx / kl) * 240;
+              e.kby = (ky / kl) * 240;
+              e.kbT = 1; // 1 秒击退抗性
+            }
+          }
+        } finally { scytheKillDepth--; }
         e.scytheT = gameTime;
       }
     }
@@ -6443,18 +6460,31 @@ function lightningBoltDamage(pct) {
 function updateSword(s, dt) {
   const def = SUMMON_DEFS.sword;
   const cnt = def.baseCount + s.extraCount;
+  // V1.57 万剑归宗：无敌人时改为像镰刀那样环绕（环半径 / 转速与镰刀一致）
+  const orbR = s.evolved ? SUMMON_DEFS.scythe.orbitRadius : def.orbitRadius;
+  const orbSpd = s.evolved ? SUMMON_DEFS.scythe.orbitSpeed : def.orbitSpeed;
   if (!s.blades) s.blades = [];
+  if (!s.tempBlades) s.tempBlades = [];
   while (s.blades.length < cnt) {
     const i = s.blades.length;
     const a = (Math.PI * 2 / cnt) * i;      // 直接落在环绕轨道上，多柄均匀分布
     s.blades.push({
-      x: squad.x + Math.cos(a) * def.orbitRadius, y: squad.y + Math.sin(a) * def.orbitRadius,
+      x: squad.x + Math.cos(a) * orbR, y: squad.y + Math.sin(a) * orbR,
       // 初始冷却按柄序等分错峰，多柄不会同一时刻一起撞上去
-      ang: Math.PI / 2, cool: (i / cnt) * def.hitCd, tgt: null, last: null, bob: a, exit: 0, spd: 0,
+      ang: s.evolved ? a + Math.PI / 2 : Math.PI / 2, cool: (i / cnt) * def.hitCd, tgt: null, last: null, bob: a, exit: 0, spd: 0,
       hot: false, hitSet: [], guardT: 0,
     });
   }
   if (s.blades.length > cnt) s.blades.length = cnt;
+  // V1.57 万剑：剑冢化成的临时飞剑，寿命 10s 后消散
+  for (let i = s.tempBlades.length - 1; i >= 0; i--) {
+    const b = s.tempBlades[i];
+    b.life -= dt;
+    if (b.life <= 0) {
+      spawnParticles(b.x, b.y, '#bfe8ff', 8);
+      s.tempBlades.splice(i, 1);
+    }
+  }
 
   // V1.33「飞剑专精」：固定伤害加在基础值上（后续的剑气 / 剑印都基于这同一份 dmg）
   const dmg = def.dmg * s.dmgMul * powerBaseDamage(s) + (stats.swordFlat || 0);
@@ -6463,11 +6493,14 @@ function updateSword(s, dt) {
   const hitCd = def.hitCd / ((s.rateMul || 1) * (stats.swordHitCdMul || 1));   // 专精的「命中冷却 -%」也在这里
   const chain = s.pierce || 0;
   const bladeR = 10 * (s.sizeMul || 1);         // 剑身判定半径：巨剑术放大体型后，碰到它的单位都会受伤
-  s.orbitAng = (s.orbitAng || 0) + def.orbitSpeed * dt;   // 回收状态的环绕相位
+  s.orbitAng = (s.orbitAng || 0) + orbSpd * dt;   // 回收状态的环绕相位
 
   // 沿途贯穿：把本帧位移线段上扫到的敌人全部结算（同一趟每只只吃一次）；
   // 冷却没走完时只穿身不结算，但同样会结束这一趟，避免贴着敌人反复穿刺
   const pierce = (b, x0, y0) => {
+    const tmp = !!b.tmp;                           // V1.57 万剑：剑冢化剑（伤害减半、不触发技能效果）
+    const bdmg = tmp ? dmg * TOMB_SWORD.dmgMul : dmg;
+    const bchain = tmp ? 0 : chain;
     const dx = b.x - x0, dy = b.y - y0;
     const L2 = dx * dx + dy * dy || 1;
     let first = null, ft = 2;
@@ -6481,15 +6514,21 @@ function updateSword(s, dt) {
       if (b.cool > 0 && !b.hot) continue;          // 冷却中：穿过去，不结算
       if (b.hitSet.indexOf(e) >= 0) continue;      // 同一趟已经吃过伤害
       b.hitSet.push(e);
-      hitEnemy(e, dmg, 0, 0);
-      rollSwordMark(e);                            // 剑印：命中留印，被标记的敌人吃更多伤害
-      swordQi(e, dmg);                            // 剑气：向四周溅射
-      // 协同「金雷竹剑」/「火焰刀」（V1.35）：飞剑命中时按概率追加雷击 / 点燃（二选一，见 exclusive）
-      if (e.hp > 0 && stats.swordLightning && rngCombat() < SYNERGY_SWORD_CHANCE) {
-        strikeEnemy(e, lightningBoltDamage(SYNERGY_LIGHTNING_PCT), new Set());
-      }
-      if (e.hp > 0 && stats.swordFire && rngCombat() < SYNERGY_SWORD_CHANCE) {
-        applyBurn(e, BURN_DPS, BURN_TIME);
+      if (tmp) {
+        // 万剑：只造成一半伤害；不触发剑印 / 剑气 / 协同；击杀不产生新剑冢（inTombDmg 护栏）
+        inTombDmg++;
+        try { hitEnemy(e, bdmg, 0, 0); } finally { inTombDmg--; }
+      } else {
+        hitEnemy(e, dmg, 0, 0);
+        rollSwordMark(e);                            // 剑印：命中留印，被标记的敌人吃更多伤害
+        swordQi(e, dmg);                            // 剑气：向四周溅射
+        // 协同「金雷竹剑」/「火焰刀」（V1.35）：飞剑命中时按概率追加雷击 / 点燃（二选一，见 exclusive）
+        if (e.hp > 0 && stats.swordLightning && rngCombat() < SYNERGY_SWORD_CHANCE) {
+          strikeEnemy(e, lightningBoltDamage(SYNERGY_LIGHTNING_PCT), new Set());
+        }
+        if (e.hp > 0 && stats.swordFire && rngCombat() < SYNERGY_SWORD_CHANCE) {
+          applyBurn(e, BURN_DPS, BURN_TIME);
+        }
       }
       e.swordT = gameTime;                         // 软避让标记
       spawnSwordSlash(e.x, e.y, b.ang);
@@ -6505,7 +6544,7 @@ function updateSword(s, dt) {
     sfxHit();
     shake = Math.min(10, shake + 1.2);
     if (gameTime - lastHitStopT > 0.25) { lastHitStopT = gameTime; triggerHitStop(def.hitStop); }
-    if (chain > 0) {                               // 连斩：波及命中点附近的敌人
+    if (bchain > 0) {                              // 连斩：波及命中点附近的敌人
       let n = 0;
       for (const o of enemies) {
         if (o === first || o.hp <= 0 || b.hitSet.indexOf(o) >= 0) continue;
@@ -6513,13 +6552,14 @@ function updateSword(s, dt) {
           b.hitSet.push(o);
           hitEnemy(o, dmg, 0, 0);
           rollSwordMark(o);
-          if (++n >= chain) break;
+          if (++n >= bchain) break;
         }
       }
     }
   };
 
-  s.blades.forEach((b, i) => {
+  // 单柄推进：常驻飞剑与「万剑」化成的临时飞剑共用同一套移动 / 索敌 / 贯穿逻辑
+  const stepBlade = (b, slot, total) => {
     if (b.cool > 0) b.cool -= dt;
     if (b.exit > 0) b.exit -= dt;
     if (b.guardT > 0) b.guardT -= dt;
@@ -6594,13 +6634,13 @@ function updateSword(s, dt) {
     }
 
     // 目标点：直冲敌人身上（穿身而过）/ 无敌人时回到角色身边的环绕轨道
+    const oa = s.orbitAng + (Math.PI * 2 / Math.max(1, total)) * slot;
     let tx, ty;
     if (b.tgt) {
       tx = b.tgt.x; ty = b.tgt.y;
     } else {
-      const oa = s.orbitAng + (Math.PI * 2 / cnt) * i;
-      tx = squad.x + Math.cos(oa) * def.orbitRadius;
-      ty = squad.y + Math.sin(oa) * def.orbitRadius;
+      tx = squad.x + Math.cos(oa) * orbR;
+      ty = squad.y + Math.sin(oa) * orbR;
     }
 
     const x0 = b.x, y0 = b.y;                     // 位移前坐标，用于线段穿身判定
@@ -6608,10 +6648,10 @@ function updateSword(s, dt) {
     const d = Math.hypot(dx, dy) || 1;
     const moveAng = Math.atan2(dy, dx);
     // 剑尖朝向：出击时顺行进方向（转向带惯性，出手有弧线感）；
-    // 回收到身侧后转为剑尖朝下轻摆
-    const faceWant = (b.tgt || d > def.orbitRadius * 1.2)
+    // 回收到身侧后：普通飞剑剑尖朝下轻摆；万剑归宗改为沿轨道切向（与镰刀刀刃同款环绕）
+    const faceWant = (b.tgt || d > orbR * 1.2)
       ? moveAng
-      : (Math.PI / 2 + Math.sin(gameTime * 2.2 + b.bob) * 0.12);
+      : (s.evolved ? oa + Math.PI / 2 : (Math.PI / 2 + Math.sin(gameTime * 2.2 + b.bob) * 0.12));
     const faceDiff = Math.atan2(Math.sin(faceWant - b.ang), Math.cos(faceWant - b.ang));
     b.ang += faceDiff * Math.min(1, dt * (b.tgt ? 13 : 9));
     b.turn = Math.abs(faceDiff);
@@ -6621,7 +6661,10 @@ function updateSword(s, dt) {
     b.x += Math.cos(moveAng) * sp * dt;
     b.y += Math.sin(moveAng) * sp * dt;
     pierce(b, x0, y0);
-  });
+  };
+  const totalBlades = cnt + s.tempBlades.length;
+  s.blades.forEach((b, i) => stepBlade(b, i, totalBlades));
+  s.tempBlades.forEach((b, i) => stepBlade(b, cnt + i, totalBlades));
 }
 
 // 宠物系统：龙蛋悬浮在角色右上方，轻微晃动，发射子弹并点燃
@@ -7595,6 +7638,17 @@ function tryExecute(e) {
   return true;
 }
 
+// V1.57 灵魂收割：只有「镰刀击杀」才给镰刀的灵魂计数 +1（进化 · 死神镰刀）。
+// 记在镰刀召唤物的 souls 上（随存档 / 快照保存）；按玩家 id 切上下文，双人下也记在出手者身上。
+function creditScytheSoul(pid) {
+  const p = players[pid] || players[0] || activePlayer;
+  if (!p) return;
+  withCtx(p, () => {
+    const s = getSummon('scythe');
+    if (s && s.evolved) s.souls = (s.souls || 0) + 1;
+  });
+}
+
 // 进化 · 死神镰刀（V1.56）：每次攻击 1% 概率直接秒杀敌人（精英同样秒杀），Boss 改为受到生命上限 10% 的伤害。
 // 秒杀 / Boss 伤害均不进任何伤害乘区（与「死神降临」同一口径），并记入当前生效玩家的战绩。
 function tryEvoScytheReap(e) {
@@ -7731,7 +7785,33 @@ function damageTomb(t, dmg) {
     t.dead = true;
     spawnParticles(t.x, t.y, '#bfe8ff', 14);
     spawnFloatText(t.x, t.y - 18, '剑冢破碎', '#bfe8ff');
+    spawnTombSword(t.x, t.y, t.owner);     // V1.57 万剑归宗：被击碎的剑冢也会化为飞剑
   }
+}
+// V1.57 万剑归宗 · 万剑：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 10s。
+//   · 伤害 ×0.5；不触发剑印 / 剑气 / 协同等技能效果（updateSword 里按 b.tmp 分支）
+//   · 击杀不产生新剑冢（updateSword 用 inTombDmg 护栏包住命中结算）
+//   · 仅当该玩家已进化「万剑归宗」（sword 召唤物 s.evolved）时触发；同时最多 TOMB_SWORD.max 柄，超出顶掉最旧的
+function spawnTombSword(x, y, owner) {
+  const p = players[owner === undefined ? idOfActive() : owner] || P1;
+  if (!p) return false;
+  return withCtx(p, () => {
+    const sw = getSummon('sword');
+    if (!sw || !sw.evolved) return false;
+    if (!sw.tempBlades) sw.tempBlades = [];
+    if (sw.tempBlades.length >= TOMB_SWORD.max) {
+      const old = sw.tempBlades.shift();
+      if (old) spawnParticles(old.x, old.y, '#bfe8ff', 6);
+    }
+    sw.tempBlades.push({
+      x, y, ang: -Math.PI / 2, cool: 0, tgt: null, last: null, bob: (sw.orbitAng || 0) * 3,
+      exit: 0, spd: 0, hot: false, hitSet: [], guardT: 0,
+      tmp: true, life: TOMB_SWORD.life, maxLife: TOMB_SWORD.life,
+    });
+    spawnParticles(x, y, '#dff3ff', 12);
+    spawnFloatText(x, y - 18, '万剑', '#dff3ff');
+    return true;
+  });
 }
 function nearestTombTo(x, y, maxD, owner, members) {
   let best = null, bd = maxD === undefined ? Infinity : maxD;
@@ -7884,7 +7964,11 @@ function updateTombs(dt) {
   // 寿命衰减
   for (const t of tombs) {
     t.life -= dt;
-    if (t.life <= 0) { t.dead = true; spawnParticles(t.x, t.y, '#8fb8cc', 8); }
+    if (t.life <= 0) {
+      t.dead = true;
+      spawnParticles(t.x, t.y, '#8fb8cc', 8);
+      spawnTombSword(t.x, t.y, t.owner);   // V1.57 万剑归宗：剑冢到期后化为飞剑
+    }
     if (t.shockFx > 0) t.shockFx = Math.max(0, t.shockFx - dt);
   }
   pruneTombsAndCages();
@@ -8142,7 +8226,7 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
 // byId = 这次击杀记在谁头上（玩家 id）。不传就按「当前生效玩家」——
 //   直击 / 召唤物 / 宠物 / 子弹都在 withCtx 里跑，所以那个默认值是对的；
 //   只有「世界相位按 dt 结算的 DoT」（点燃 / 割裂）必须显式传施加者（见 updateEnemies）。
-function killEnemy(e, byId) {
+function killEnemy(e, byId, scytheKill) {
   if (e.dead) return;
   // V1.51 毁灭树人：血量归零先锁血为 1 进入「垂死挣扎」，搏斗结束才真正结算死亡（deathDone）
   //   失智的毁灭树人没有锁血挣扎，直接死亡
@@ -8160,6 +8244,8 @@ function killEnemy(e, byId) {
   }
   e.dead = true;
   kills++;
+  // V1.57 灵魂收割：镰刀击杀（含死神收割 / 死神降临 / 镰刀协同雷击 / 割裂 DoT）才计入灵魂
+  if (scytheKill || scytheKillDepth > 0) creditScytheSoul(byId === undefined ? idOfActive() : byId);
   creditPlayer(byId === undefined ? idOfActive() : byId, 0, true);
   runCoins += coinDrop(e.type) * (gearCoinMul || 1);   // 装备「财富」词条 / 幸运币在此放大
   shake = Math.min(10, shake + (e.type === 'boss' ? 8 : 1.5));
@@ -9049,7 +9135,7 @@ function updateEnemies(dt) {
       creditPlayer(e.bleedBy, dealt, false);
       e.bleedT = Math.max(0, e.bleedT - dt);
       if (e.bleedT <= 0) e.bleedDps = 0;
-      if (e.hp <= 0) { killEnemy(e, e.bleedBy); continue; }
+      if (e.hp <= 0) { killEnemy(e, e.bleedBy, true); continue; }   // 割裂是镰刀的 DoT → 记镰刀击杀
     }
 
     // 剑印（飞剑）：计时递减，归零后不再提供易伤
@@ -10998,6 +11084,7 @@ function drawChests() {
 }
 
 // V1.56：剑冢与组合囚笼（纯读取；地面笼阵 + 插地幻影剑 + 震荡波 + 蓄势连线）
+// V1.57：剑冢表现放大重画（符文地阵 + 光柱 + 幻影巨剑 + 环绕光点 + 剩余寿命环），囚笼加成员虚线连线
 function drawTombs() {
   if (!tombs.length && !cages.length) return;
   ctx.save();
@@ -11006,6 +11093,21 @@ function drawTombs() {
     if (!(c.t > 0) || !c.poly || c.poly.length < 3) continue;
     const col = c.kind === 'lightning' ? '157,224,255' : (c.kind === 'fire' ? '255,157,59' : '223,243,255');
     const pulse = 0.5 + 0.5 * Math.abs(Math.sin(gameTime * 6));
+    // 成员之间的蓄势连线（流动虚线；兼容没有 members 的旧快照 / 手动构造的囚笼）
+    if (c.members && c.members.length >= 2) {
+      ctx.globalAlpha = 0.28 + 0.2 * pulse;
+      ctx.strokeStyle = `rgb(${col})`;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 6]);
+      ctx.lineDashOffset = -gameTime * 18;
+      for (let i = 0; i < c.members.length; i++) {
+        const a = tombByTid(c.members[i]), b = tombByTid(c.members[(i + 1) % c.members.length]);
+        if (!a || !b) continue;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.lineDashOffset = 0;
+    }
     ctx.globalAlpha = 0.12 + 0.08 * pulse;
     ctx.fillStyle = `rgb(${col})`;
     ctx.beginPath();
@@ -11051,41 +11153,110 @@ function drawTombs() {
     }
     ctx.globalAlpha = 1;
   }
-  // 剑冢本体
+  // 剑冢本体（V1.57 放大重画）
   for (const t of tombs) {
     if (t.dead) continue;
-    if (t.x < camera.x - 30 || t.x > camera.x + viewW() + 30 || t.y < camera.y - 30 || t.y > camera.y + viewH() + 30) continue;
+    if (t.x < camera.x - 60 || t.x > camera.x + viewW() + 60 || t.y < camera.y - 90 || t.y > camera.y + viewH() + 60) continue;
     const dim = t.used ? 0.55 : 1;
+    const pulse = 0.5 + 0.5 * Math.sin(gameTime * 4 + t.x * 0.05);
+    const glowCol = t.used ? '143,167,180' : '157,224,255';
+    // 震荡波：双重扩散环
     if ((t.shockFx || 0) > 0) {
       const k = 1 - t.shockFx / 0.35;
-      ctx.globalAlpha = Math.max(0, 1 - k) * 0.45 * dim;
-      ctx.strokeStyle = '#bfe8ff';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(t.x, t.y, SWORD_TOMB.shockR * (0.35 + 0.65 * k), 0, Math.PI * 2); ctx.stroke();
+      for (let r = 0; r < 2; r++) {
+        const kk = Math.max(0, Math.min(1, k - r * 0.2));
+        ctx.globalAlpha = Math.max(0, 1 - kk) * 0.5 * dim;
+        ctx.strokeStyle = '#bfe8ff';
+        ctx.lineWidth = 2 - r * 0.6;
+        ctx.beginPath(); ctx.arc(t.x, t.y, SWORD_TOMB.shockR * (0.3 + 0.7 * kk), 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // 地面符文阵（旋转双环 + 六道刻度）与光柱
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.globalAlpha = dim * (0.45 + 0.25 * pulse);
+    ctx.strokeStyle = `rgb(${glowCol})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(0, 6, 22, 9, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = dim * 0.4;
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(0, 6, 15, 6, 0, 0, Math.PI * 2); ctx.stroke();
+    for (let k = 0; k < 6; k++) {
+      const a = gameTime * (t.used ? -0.8 : 1.1) + k * Math.PI / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * 16, 6 + Math.sin(a) * 6.2);
+      ctx.lineTo(Math.cos(a) * 20, 6 + Math.sin(a) * 7.8);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = dim * (0.12 + 0.1 * pulse);
+    const beam = ctx.createLinearGradient(0, 6, 0, -58);
+    beam.addColorStop(0, `rgba(${glowCol},0.75)`);
+    beam.addColorStop(1, `rgba(${glowCol},0)`);
+    ctx.fillStyle = beam;
+    ctx.fillRect(-9, -58, 18, 64);
+    ctx.restore();
+    // 地面土堆与阴影
+    ctx.globalAlpha = dim;
+    ctx.fillStyle = 'rgba(6,25,28,0.4)';
+    ctx.beginPath(); ctx.ellipse(t.x, t.y + 9, 17, 6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3e5560';
+    ctx.beginPath(); ctx.ellipse(t.x, t.y + 5, 11, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    // 幻影巨剑（放大 1.55 倍）
+    ctx.save();
+    ctx.translate(t.x, t.y + 3);
+    const sc = t.used ? 1.35 : 1.55;
+    ctx.scale(sc, sc);
+    ctx.shadowColor = `rgba(${glowCol},0.95)`;
+    ctx.shadowBlur = t.used ? 6 : 16;
+    const bladeGrad = ctx.createLinearGradient(0, -8, 0, -26);
+    if (t.used) { bladeGrad.addColorStop(0, '#9fb4c0'); bladeGrad.addColorStop(1, '#6f8591'); }
+    else { bladeGrad.addColorStop(0, '#f2fbff'); bladeGrad.addColorStop(0.5, '#c9ecff'); bladeGrad.addColorStop(1, '#8fc9e8'); }
+    ctx.fillStyle = bladeGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, -30);                 // 剑尖
+    ctx.lineTo(4.2, -22);
+    ctx.lineTo(4.2, -8.5);
+    ctx.lineTo(-4.2, -8.5);
+    ctx.lineTo(-4.2, -22);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = t.used ? 'rgba(40,55,65,0.7)' : 'rgba(60,120,160,0.75)';
+    ctx.lineWidth = 0.9; ctx.stroke();
+    // 剑脊高光
+    ctx.strokeStyle = t.used ? 'rgba(210,225,235,0.45)' : 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(0, -27); ctx.lineTo(0, -9); ctx.stroke();
+    // 护手
+    ctx.fillStyle = t.used ? '#7c929e' : '#9ad7f2';
+    ctx.beginPath();
+    ctx.moveTo(-7, -8.5); ctx.quadraticCurveTo(0, -6.2, 7, -8.5);
+    ctx.lineTo(7, -6.6); ctx.quadraticCurveTo(0, -4.2, -7, -6.6);
+    ctx.closePath(); ctx.fill();
+    // 剑柄与剑首
+    ctx.fillRect(-1.4, -6.5, 2.8, 9.5);
+    ctx.beginPath(); ctx.arc(0, 3.6, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.shadowBlur = 0;
+    // 环绕光点（未组合时更亮）
+    if (!t.used) {
+      ctx.fillStyle = '#dff3ff';
+      for (let k = 0; k < 3; k++) {
+        const a = gameTime * 1.8 + k * 2.094 + t.x * 0.02;
+        const rr = 15 + 2 * Math.sin(gameTime * 3 + k);
+        ctx.globalAlpha = 0.45 + 0.35 * Math.abs(Math.sin(gameTime * 5 + k * 1.3));
+        ctx.beginPath();
+        ctx.arc(t.x + Math.cos(a) * rr, t.y + 4 + Math.sin(a) * rr * 0.55 - 8, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.globalAlpha = dim;
-    ctx.fillStyle = 'rgba(6,25,28,0.35)';
-    ctx.beginPath(); ctx.ellipse(t.x, t.y + 7, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#3e5560';
-    ctx.beginPath(); ctx.ellipse(t.x, t.y + 4, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.shadowColor = 'rgba(157,224,255,0.9)';
-    ctx.shadowBlur = t.used ? 4 : 10;
-    ctx.fillStyle = t.used ? '#8fa7b4' : '#dff3ff';
-    ctx.beginPath();
-    ctx.moveTo(t.x, t.y + 3);
-    ctx.lineTo(t.x + 4, t.y - 10);
-    ctx.lineTo(t.x + 1.6, t.y - 12);
-    ctx.lineTo(t.x + 1.6, t.y - 20);
-    ctx.lineTo(t.x - 1.6, t.y - 20);
-    ctx.lineTo(t.x - 1.6, t.y - 12);
-    ctx.lineTo(t.x - 4, t.y - 10);
-    ctx.closePath(); ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.globalAlpha = dim * (0.55 + 0.35 * Math.abs(Math.sin(gameTime * 4 + t.x * 0.05)));
-    ctx.fillStyle = t.used ? '#7a8c96' : '#9de0ff';
-    ctx.fillRect(t.x - 6, t.y - 14, 12, 1.8);
-    ctx.globalAlpha = dim;
-    if (t.maxHp > 1 && t.hp < t.maxHp) drawBar(t.x, t.y - 27, 20, 3, t.hp / t.maxHp, '#bfe8ff');
+    // 剩余寿命细环
+    const lifeK = Math.max(0, Math.min(1, t.life / SWORD_TOMB.life));
+    ctx.strokeStyle = `rgba(${glowCol},0.6)`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(t.x, t.y + 7, 13, Math.PI * 0.15, Math.PI * 0.15 + Math.PI * 1.7 * lifeK); ctx.stroke();
+    // 血条（受伤时）
+    if (t.maxHp > 1 && t.hp < t.maxHp) drawBar(t.x, t.y - 56, 28, 3.5, t.hp / t.maxHp, '#bfe8ff');
     ctx.globalAlpha = 1;
   }
   // 无协同：囚笼内反弹的剑气
@@ -11864,10 +12035,15 @@ function drawSwordSlashes() {
 }
 
 // 飞剑剑身：剑气光晕 + 速度拖尾 + 残影 + 剑刃 / 剑脊 / 护手 / 剑柄 / 剑首
-function drawSwordBlade(b, sizeMul) {
+function drawSwordBlade(b, sizeMul, enchant) {
   const sc = sizeMul || 1;
   const fast = Math.min(1, (b.spd || 0) / 380);          // 0~1：速度归一化，拖尾与残影都跟着它变化
   const roll = Math.min(0.28, (b.turn || 0) * 0.3);      // 急转侧倾（压窄剑身），像真的在拐弯
+  // V1.57：协同「金雷竹剑 / 火焰刀」的剑身配色与特效
+  const ench = enchant || null;
+  const lit = ench === 'lightning', hot = ench === 'fire';
+  const glowIn = hot ? 'rgba(255,168,88,' : (lit ? 'rgba(168,234,255,' : 'rgba(190,235,255,');
+  const glowOut = hot ? 'rgba(255,110,40,0)' : (lit ? 'rgba(110,195,255,0)' : 'rgba(120,200,255,0)');
 
   // 剑身轮廓（剑尖朝 +x）
   const body = () => {
@@ -11893,10 +12069,10 @@ function drawSwordBlade(b, sizeMul) {
 
   // 剑气光晕：飞得越快越亮
   ctx.globalCompositeOperation = 'lighter';
-  const gr = 16 + 14 * fast;
+  const gr = (ench ? 18 : 16) + 14 * fast;
   const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, gr);
-  glow.addColorStop(0, 'rgba(190,235,255,' + (0.20 + 0.28 * fast).toFixed(3) + ')');
-  glow.addColorStop(1, 'rgba(120,200,255,0)');
+  glow.addColorStop(0, glowIn + ((ench ? 0.26 : 0.20) + 0.28 * fast).toFixed(3) + ')');
+  glow.addColorStop(1, glowOut);
   ctx.fillStyle = glow;
   ctx.beginPath(); ctx.arc(0, 0, gr, 0, Math.PI * 2); ctx.fill();
   ctx.globalCompositeOperation = 'source-over';
@@ -11906,9 +12082,19 @@ function drawSwordBlade(b, sizeMul) {
   // 速度拖尾：长度与亮度随手速变化，慢速回收时几乎看不到
   const tl = 20 + 48 * fast;
   const trail = ctx.createLinearGradient(-tl, 0, 2, 0);
-  trail.addColorStop(0, 'rgba(150,215,255,0)');
-  trail.addColorStop(0.6, 'rgba(180,228,255,' + (0.08 + 0.16 * fast).toFixed(3) + ')');
-  trail.addColorStop(1, 'rgba(216,242,255,' + (0.26 + 0.30 * fast).toFixed(3) + ')');
+  if (hot) {
+    trail.addColorStop(0, 'rgba(255,120,40,0)');
+    trail.addColorStop(0.6, 'rgba(255,150,70,' + (0.10 + 0.18 * fast).toFixed(3) + ')');
+    trail.addColorStop(1, 'rgba(255,225,170,' + (0.28 + 0.32 * fast).toFixed(3) + ')');
+  } else if (lit) {
+    trail.addColorStop(0, 'rgba(110,200,255,0)');
+    trail.addColorStop(0.6, 'rgba(150,220,255,' + (0.10 + 0.18 * fast).toFixed(3) + ')');
+    trail.addColorStop(1, 'rgba(220,246,255,' + (0.28 + 0.32 * fast).toFixed(3) + ')');
+  } else {
+    trail.addColorStop(0, 'rgba(150,215,255,0)');
+    trail.addColorStop(0.6, 'rgba(180,228,255,' + (0.08 + 0.16 * fast).toFixed(3) + ')');
+    trail.addColorStop(1, 'rgba(216,242,255,' + (0.26 + 0.30 * fast).toFixed(3) + ')');
+  }
   ctx.fillStyle = trail;
   ctx.beginPath();
   ctx.moveTo(2, -3.4); ctx.lineTo(-tl, -0.7); ctx.lineTo(-tl, 0.7); ctx.lineTo(2, 3.4);
@@ -11917,7 +12103,7 @@ function drawSwordBlade(b, sizeMul) {
   // 残影：高速滑行时身后拖两道淡影，强化「惯性」
   if (fast > 0.45) {
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = '#bfe8ff';
+    ctx.fillStyle = hot ? '#ffc27a' : (lit ? '#c9f0ff' : '#bfe8ff');
     for (let k = 1; k <= 2; k++) {
       ctx.globalAlpha = (0.16 / k) * fast;
       ctx.save();
@@ -11934,13 +12120,13 @@ function drawSwordBlade(b, sizeMul) {
   ctx.save();
   ctx.scale(1, 1 - roll);
   const blade = ctx.createLinearGradient(-11, -3, 10, 3);
-  blade.addColorStop(0, '#9ecbe8');
-  blade.addColorStop(0.42, '#ffffff');
-  blade.addColorStop(1, '#dff3ff');
+  if (hot) { blade.addColorStop(0, '#ffb769'); blade.addColorStop(0.42, '#fff7e6'); blade.addColorStop(1, '#ff9d4a'); }
+  else if (lit) { blade.addColorStop(0, '#7fc8f2'); blade.addColorStop(0.42, '#ffffff'); blade.addColorStop(1, '#c9eeff'); }
+  else { blade.addColorStop(0, '#9ecbe8'); blade.addColorStop(0.42, '#ffffff'); blade.addColorStop(1, '#dff3ff'); }
   body();
   ctx.fillStyle = blade;
   ctx.fill();
-  ctx.strokeStyle = 'rgba(86,146,186,0.8)';
+  ctx.strokeStyle = hot ? 'rgba(150,55,15,0.85)' : (lit ? 'rgba(40,110,170,0.85)' : 'rgba(86,146,186,0.8)');
   ctx.lineWidth = 1;
   ctx.stroke();
   // 剑脊高光
@@ -11950,11 +12136,11 @@ function drawSwordBlade(b, sizeMul) {
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
   ctx.beginPath(); ctx.arc(14.5, 0, 1.5, 0, Math.PI * 2); ctx.fill();
   // 护手
-  ctx.strokeStyle = '#74a9cd';
+  ctx.strokeStyle = hot ? '#d07a3a' : (lit ? '#5b9cc9' : '#74a9cd');
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(-9, -5.4); ctx.quadraticCurveTo(-11.6, 0, -9, 5.4); ctx.stroke();
   // 剑柄与缠绳
-  ctx.strokeStyle = '#4d6f8c';
+  ctx.strokeStyle = hot ? '#6e3a1f' : (lit ? '#3d5d7a' : '#4d6f8c');
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(-10.5, 0); ctx.lineTo(-17, 0); ctx.stroke();
   ctx.strokeStyle = 'rgba(190,225,245,0.7)';
@@ -11964,9 +12150,59 @@ function drawSwordBlade(b, sizeMul) {
     ctx.beginPath(); ctx.moveTo(hx, -1.2); ctx.lineTo(hx, 1.2); ctx.stroke();
   }
   // 剑首宝石
-  ctx.fillStyle = '#bfe8ff';
+  ctx.fillStyle = hot ? '#ffb347' : (lit ? '#9de0ff' : '#bfe8ff');
   ctx.beginPath(); ctx.arc(-18, 0, 1.5, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
+
+  // V1.57 协同特效：金雷竹剑的电流 / 火焰刀的火焰（确定性伪随机，不消耗游戏随机流）
+  if (lit) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const ph0 = gameTime * 18 + (b.bob || 0);
+    for (let k = 0; k < 2; k++) {
+      const ph = ph0 + k * 2.1;
+      ctx.strokeStyle = k === 0 ? 'rgba(200,244,255,0.9)' : 'rgba(130,215,255,0.75)';
+      ctx.lineWidth = k === 0 ? 1.4 : 1;
+      ctx.beginPath();
+      for (let i = 0; i <= 5; i++) {
+        const x = -12 + i * (27 / 5);
+        const y = Math.sin(ph + i * 1.7) * 3.2 * (i % 2 ? 1 : -1) * (0.5 + 0.5 * Math.abs(Math.sin(ph * 0.7 + i)));
+        if (i === 0) ctx.moveTo(x, y * 0.4); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(220,248,255,0.9)';
+    ctx.beginPath(); ctx.arc(15 + Math.sin(gameTime * 21) * 1.5, Math.cos(gameTime * 17) * 2, 1.6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  } else if (hot) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // 拖在剑尾与剑身上的火舌
+    for (let k = 0; k < 3; k++) {
+      const ph = gameTime * 12 + (b.bob || 0) * 2 + k * 1.9;
+      const fx = -13 - k * 4 + Math.sin(ph) * 1.5;
+      const fy = (k - 1) * 2.6 + Math.sin(ph * 1.3) * 1.4;
+      const len = 8 + k * 2 + Math.sin(ph * 0.9) * 2;
+      const fl = ctx.createLinearGradient(fx, fy, fx - len, fy);
+      fl.addColorStop(0, 'rgba(255,232,160,0.85)');
+      fl.addColorStop(0.5, 'rgba(255,150,60,0.55)');
+      fl.addColorStop(1, 'rgba(255,80,30,0)');
+      ctx.fillStyle = fl;
+      ctx.beginPath();
+      ctx.moveTo(fx + 2, fy - 2.6);
+      ctx.quadraticCurveTo(fx - len * 0.5, fy - 3 + Math.sin(ph) * 1.5, fx - len, fy + Math.sin(ph * 1.4) * 1.5);
+      ctx.quadraticCurveTo(fx - len * 0.5, fy + 3 + Math.cos(ph) * 1.5, fx + 2, fy + 2.6);
+      ctx.closePath(); ctx.fill();
+    }
+    // 火星
+    for (let k = 0; k < 3; k++) {
+      const kk = (gameTime * 1.7 + k * 0.33 + (b.bob || 0)) % 1;
+      ctx.globalAlpha = (1 - kk) * 0.8;
+      ctx.fillStyle = '#ffd27a';
+      ctx.beginPath(); ctx.arc(-10 - kk * 22, Math.sin(kk * 9 + k) * 4, 1.3 * (1 - kk * 0.5), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
 
   ctx.restore();
 }
@@ -11974,7 +12210,15 @@ function drawSwordBlade(b, sizeMul) {
 function drawSummons() {
   summons.forEach(s => {
     if (s.type === 'sword') {
-      (s.blades || []).forEach(b => drawSwordBlade(b, s.sizeMul || 1));
+      const ench = s.enchant || null;
+      (s.blades || []).forEach(b => drawSwordBlade(b, s.sizeMul || 1, ench));
+      // V1.57 万剑：剑冢化成的临时飞剑（半透明 + 无协同特效，10s 后消散）
+      if (s.tempBlades && s.tempBlades.length) {
+        ctx.save();
+        ctx.globalAlpha = 0.82;
+        s.tempBlades.forEach(b => drawSwordBlade(b, s.sizeMul || 1, null));
+        ctx.restore();
+      }
       return;
     }
     if (s.type !== 'scythe') return;
@@ -11989,45 +12233,136 @@ function drawSummons() {
       const bx = anchor.x + Math.cos(a) * rad;
       const by = anchor.y + Math.sin(a) * rad;
       ctx.save();
-      // 挥砍残影：贴着轨道的一小段弧
-      ctx.strokeStyle = enchant === 'lightning' ? '#9de0ff66' : enchant === 'fire' ? '#ff9d5c66' : (s.evolved ? '#efb4d655' : '#a0dac455'); ctx.lineWidth = 9;
-      ctx.beginPath(); ctx.arc(anchor.x, anchor.y, rad, a - .7, a); ctx.stroke();
-      // 刀杆：从轨道内侧指向刀刃（辐条式），末端有金属箍
-      ctx.strokeStyle = s.evolved ? '#6d3f5c' : '#3f5f58'; ctx.lineWidth = 4;
+      // V1.57：挥砍残影改为两层渐变圆弧（外淡内亮），颜色随协同 / 进化切换
+      const trailCol = enchant === 'lightning' ? '157,224,255' : enchant === 'fire' ? '255,157,92' : (s.evolved ? '239,180,214' : '160,218,196');
       ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(bx - Math.cos(a) * 14, by - Math.sin(a) * 14); ctx.lineTo(bx + Math.cos(a) * 4, by + Math.sin(a) * 4); ctx.stroke();
+      ctx.strokeStyle = `rgba(${trailCol},0.16)`; ctx.lineWidth = 14;
+      ctx.beginPath(); ctx.arc(anchor.x, anchor.y, rad, a - 0.95, a); ctx.stroke();
+      ctx.strokeStyle = `rgba(${trailCol},0.32)`; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.arc(anchor.x, anchor.y, rad, a - 0.7, a); ctx.stroke();
+      // V1.57：刀杆重画 —— 深色描边 + 金属杆 + 高光 + 握把缠绳 + 末端配重
+      const sx0 = bx - Math.cos(a) * 26, sy0 = by - Math.sin(a) * 26;
+      const sx1 = bx + Math.cos(a) * 3, sy1 = by + Math.sin(a) * 3;
+      const shaftCol = enchant === 'fire' ? '#7a3a22' : enchant === 'lightning' ? '#2f5170' : (s.evolved ? '#5d3350' : '#35504b');
+      const shaftHi = enchant === 'fire' ? '#c27a45' : enchant === 'lightning' ? '#7fb4d8' : (s.evolved ? '#9a6a88' : '#6f9a8d');
+      ctx.strokeStyle = 'rgba(8,18,20,0.75)'; ctx.lineWidth = 6.5;
+      ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx1, sy1); ctx.stroke();
+      ctx.strokeStyle = shaftCol; ctx.lineWidth = 4.5;
+      ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx1, sy1); ctx.stroke();
+      ctx.strokeStyle = shaftHi; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sx0 + Math.sin(a) * 1.2, sy0 - Math.cos(a) * 1.2);
+      ctx.lineTo(sx1 + Math.sin(a) * 1.2, sy1 - Math.cos(a) * 1.2);
+      ctx.stroke();
+      // 握把缠绳（3 道短横纹）
+      ctx.strokeStyle = 'rgba(12,26,28,0.6)'; ctx.lineWidth = 1.4;
+      for (let k = 0; k < 3; k++) {
+        const tt = 0.12 + k * 0.14;
+        const gx = sx0 + (sx1 - sx0) * tt, gy = sy0 + (sy1 - sy0) * tt;
+        ctx.beginPath();
+        ctx.moveTo(gx + Math.sin(a) * 2.2, gy - Math.cos(a) * 2.2);
+        ctx.lineTo(gx - Math.sin(a) * 2.2, gy + Math.cos(a) * 2.2);
+        ctx.stroke();
+      }
+      // 末端配重
+      ctx.fillStyle = enchant === 'fire' ? '#ffb067' : enchant === 'lightning' ? '#a9e4ff' : (s.evolved ? '#efb4d6' : '#a6d8c9');
+      ctx.beginPath(); ctx.arc(sx0, sy0, 2.6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       drawScytheBlade(bx, by, a, size, s.evolved, enchant);
     }
   });
 }
 
-// 镰刀刀刃（V1.35 重画）：月牙形刀身（金属渐变 + 外刃高光 + 收尖），沿轨道切线展开，
-// 看上去像在「横扫」。旧版只是「一个粗圆弧 + 一个灰圆」，更像甜甜圈而不是刀。
+// 镰刀刀刃（V1.35 重画 / V1.57 再优化）：月牙刀身（金属渐变 + 外刃高光 + 收尖），沿轨道切线展开，
+// 看上去像在「横扫」；V1.57 放大刀身层次、加连接箍，并为紫电雷镰 / 烈焰镰加上电流 / 火焰特效。
 function drawScytheBlade(bx, by, a, size, evolved, enchant) {
   let steelHi = evolved ? '#ffe6f6' : '#f2fffa';
   let steelMid = evolved ? '#e39ac9' : '#9bdcc4';
   let steelLo = evolved ? '#7d3f68' : '#2f5c52';
   let edge = evolved ? 'rgba(120,40,95,0.75)' : 'rgba(22,52,48,0.75)';
-  if (enchant === 'lightning') { steelHi = '#f4fbff'; steelMid = '#9fdcff'; steelLo = '#2f6f9c'; edge = 'rgba(30,80,130,0.8)'; }
-  else if (enchant === 'fire') { steelHi = '#fff3d6'; steelMid = '#ffab5e'; steelLo = '#a23a1f'; edge = 'rgba(110,35,15,0.8)'; }
+  let guardCol = evolved ? '#a8648e' : '#5f8f82';
+  let glowCol = evolved ? '239,180,214' : '160,226,210';
+  if (enchant === 'lightning') { steelHi = '#f4fbff'; steelMid = '#9fdcff'; steelLo = '#2f6f9c'; edge = 'rgba(30,80,130,0.8)'; guardCol = '#6fb4de'; glowCol = '157,224,255'; }
+  else if (enchant === 'fire') { steelHi = '#fff3d6'; steelMid = '#ffab5e'; steelLo = '#a23a1f'; edge = 'rgba(110,35,15,0.8)'; guardCol = '#d68a4f'; glowCol = '255,160,80'; }
   ctx.save();
   ctx.translate(bx, by);
   ctx.rotate(a + Math.PI / 2);                     // +x 指向刀刃展开方向（轨道切线）
-  const R = size * 1.25, r = size * 0.52;
+  const R = size * 1.36, r = size * 0.55;
+  // 刀身光晕
+  ctx.shadowColor = `rgba(${glowCol},0.85)`;
+  ctx.shadowBlur = enchant ? 14 : (evolved ? 10 : 6);
   // 月牙刀身：外缘大弧 + 内缘小弧，两端自然收成尖
   ctx.beginPath();
-  ctx.arc(0, 0, R, -1.25, 1.25);
-  ctx.arc(0, 0, r, 1.05, -1.05, true);
+  ctx.arc(0, 0, R, -1.32, 1.32);
+  ctx.arc(0, 0, r, 1.06, -1.06, true);
   ctx.closePath();
   const g = ctx.createLinearGradient(0, -R, 0, R);
-  g.addColorStop(0, steelHi); g.addColorStop(0.55, steelMid); g.addColorStop(1, steelLo);
+  g.addColorStop(0, steelHi); g.addColorStop(0.5, steelMid); g.addColorStop(1, steelLo);
   ctx.fillStyle = g; ctx.fill();
+  ctx.shadowBlur = 0;
   ctx.strokeStyle = edge; ctx.lineWidth = 1.3; ctx.stroke();
+  // 内收暗面（贴内弧，让月牙有厚度）
+  ctx.beginPath();
+  ctx.arc(0, 0, r + 1.8, 1.02, -1.02, true);
+  ctx.strokeStyle = 'rgba(10,28,30,0.28)'; ctx.lineWidth = 2.2; ctx.stroke();
   // 外刃高光（一条亮线，强化「锋利」）
   ctx.beginPath();
-  ctx.arc(0, 0, R - 1.2, -0.95, 0.95);
-  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.arc(0, 0, R - 1.3, -1.0, 1.0);
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.6; ctx.stroke();
+  // 刀尖亮点
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath(); ctx.arc(Math.cos(-1.28) * R, Math.sin(-1.28) * R, 1.3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(Math.cos(1.28) * R, Math.sin(1.28) * R, 1.3, 0, Math.PI * 2); ctx.fill();
+  // 连接箍（刀杆与刀刃的接点）
+  ctx.fillStyle = guardCol;
+  ctx.beginPath(); ctx.ellipse(0, 0, 4.2, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(10,25,28,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+  // V1.57 协同特效：紫电雷镰的电流 / 烈焰镰的火焰
+  if (enchant === 'lightning') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 2; k++) {
+      const ph = gameTime * 20 + bx * 0.06 + k * 2.3;
+      ctx.strokeStyle = k === 0 ? 'rgba(210,246,255,0.9)' : 'rgba(130,215,255,0.75)';
+      ctx.lineWidth = k === 0 ? 1.4 : 1;
+      ctx.beginPath();
+      for (let i = 0; i <= 4; i++) {
+        const aa = -0.9 + i * 0.45;
+        const rr = R - 1 + ((i % 2) ? 0.8 : -0.8) * (1.4 + Math.abs(Math.sin(ph + i)) * 1.2);
+        if (i === 0) ctx.moveTo(Math.cos(aa) * rr, Math.sin(aa) * rr);
+        else ctx.lineTo(Math.cos(aa + 0.1 * Math.sin(ph + i)) * rr, Math.sin(aa + 0.1 * Math.sin(ph + i)) * rr);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (enchant === 'fire') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let k = 0; k < 3; k++) {
+      const aa = -0.7 + k * 0.7;
+      const ph = gameTime * 13 + bx * 0.05 + k * 2.1;
+      const bxr = Math.cos(aa) * (R + 1), byr = Math.sin(aa) * (R + 1);
+      const fl = 4 + Math.abs(Math.sin(ph)) * 4;
+      const flg = ctx.createLinearGradient(bxr, byr, bxr + Math.cos(aa) * fl, byr + Math.sin(aa) * fl);
+      flg.addColorStop(0, 'rgba(255,235,170,0.85)');
+      flg.addColorStop(0.55, 'rgba(255,150,60,0.6)');
+      flg.addColorStop(1, 'rgba(255,80,30,0)');
+      ctx.fillStyle = flg;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(aa - 0.2) * R, Math.sin(aa - 0.2) * R);
+      ctx.quadraticCurveTo(Math.cos(aa - 0.08) * (R + fl), Math.sin(aa - 0.08) * (R + fl), Math.cos(aa) * (R + fl + 2), Math.sin(aa) * (R + fl + 2));
+      ctx.quadraticCurveTo(Math.cos(aa + 0.1) * (R + fl), Math.sin(aa + 0.1) * (R + fl), Math.cos(aa + 0.2) * R, Math.sin(aa + 0.2) * R);
+      ctx.closePath(); ctx.fill();
+    }
+    // 上升火星
+    for (let k = 0; k < 2; k++) {
+      const kk = (gameTime * 1.6 + k * 0.5 + bx * 0.03) % 1;
+      ctx.globalAlpha = (1 - kk) * 0.8;
+      ctx.fillStyle = '#ffd27a';
+      ctx.beginPath(); ctx.arc((k ? 1 : -1) * 6 + Math.sin(kk * 8 + k) * 2, -6 - kk * 14, 1.4 * (1 - kk * 0.4), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -13883,7 +14218,8 @@ function drawHUD() {
     drawBar(W / 2, 152, bw - 24, 5, boss.hp / boss.maxHp, '#e98d7c');
   }
   // 已获得的武器与能力，让当前构筑随时可查。
-  const loadout = [...weapons.map(w => WEAPON_DEFS[w.type].name), ...summons.map(p => POWER_DEFS[p.type].name)];
+  // V1.57：进化后的镰刀在标签里显示「灵魂」层数（灵魂收割累计击杀数）
+  const loadout = [...weapons.map(w => WEAPON_DEFS[w.type].name), ...summons.map(p => (p.type === 'scythe' && p.evolved && (p.souls || 0) > 0) ? `镰刀 · 灵魂${p.souls}` : POWER_DEFS[p.type].name)];
   if (pet) loadout.push(PET_DEFS[pet.type].name);
   const rowWidth = W - 110;
   ctx.font = '10px "Microsoft YaHei", sans-serif';

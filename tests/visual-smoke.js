@@ -3376,6 +3376,182 @@ async function visualChecks() {
       && stats.scytheLightning === true && stats.scytheFire === false,
       'V1.56 读档：镰刀进化 evolved 与协同刀刃特效按已获得状态恢复（兼容旧快照）');
 
+    // ==================== V1.57b：剑冢表现 / 协同特效 / 镰刀美术 / 灵魂收割 / 万剑归宗 ====================
+    // 1) 协同特效标记：金雷竹剑 / 火焰刀写入飞剑 enchant
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; weapons = [];
+    const v157ThS = BOSS_BUFFS.find(b => b.id === 'syn-thunder-sword');
+    const v157FiS = BOSS_BUFFS.find(b => b.id === 'syn-fire-sword');
+    addSummon('sword'); addSummon('lightning'); markPick('enchant-fire');
+    v157ThS.apply(); appliedIds.add('syn-thunder-sword');
+    assert(stats.swordLightning === true && getSummon('sword').enchant === 'lightning', 'V1.57 金雷竹剑：飞剑写入闪电特效标记');
+    v157FiS.apply(); appliedIds.add('syn-fire-sword');
+    assert(stats.swordFire === true && getSummon('sword').enchant === 'fire', 'V1.57 火焰刀：飞剑写入火焰特效标记');
+    // 2) 渲染：放大剑冢 / 囚笼连线 / 飞剑雷火特效 / 镰刀雷火特效 / 死神镰刀 / 万剑临时飞剑
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = [];
+    addSummon('sword'); addSummon('scythe'); addSummon('lightning');
+    const v157RSw = getSummon('sword'); v157RSw.pierce = 1; EVOLUTIONS.find(e => e.id === 'evo-sword').apply();
+    const v157RSc = getSummon('scythe'); v157RSc.lifesteal = 0.1; v157RSc.blockChance = 0.25; EVOLUTIONS.find(e => e.id === 'evo-scythe').apply();
+    BOSS_BUFFS.find(b => b.id === 'syn-thunder-sword').apply();
+    BOSS_BUFFS.find(b => b.id === 'syn-fire-scythe').apply();
+    spawnEnemy('grunt', squad.x + 90, squad.y, { affixes: [] });
+    spawnTomb(squad.x - 60, squad.y, 0); spawnTomb(squad.x, squad.y - 70, 0); spawnTomb(squad.x + 60, squad.y, 0);
+    spawnTombSword(squad.x + 20, squad.y + 40, 0);
+    let v157RenderThrew = false;
+    try {
+      render(); render();
+      v157RSw.enchant = 'fire'; render();
+      v157RSc.enchant = 'lightning'; render();
+    } catch (err) { v157RenderThrew = true; }
+    assert(!v157RenderThrew, 'V1.57 渲染：放大剑冢 / 囚笼连线 / 金雷竹剑与火焰刀 / 紫电雷镰与烈焰镰 / 死神镰刀 / 万剑临时飞剑都不抛错');
+    // 3) 灵魂收割：每镰刀击杀 +0.1% 镰刀伤害
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; summons = [];
+    addSummon('scythe');
+    const v157SoulSc = getSummon('scythe'); v157SoulSc.orbitAngle = 0;
+    const v157EvoSc = EVOLUTIONS.find(e => e.id === 'evo-scythe');
+    assert(v157EvoSc.desc.includes('灵魂收割') && v157EvoSc.desc.includes('0.1%'), 'V1.57 死神镰刀卡面写明「灵魂收割」（每击杀 +0.1% 镰刀伤害）');
+    const v157SoulAn = scytheAnchor();
+    spawnEnemy('grunt', v157SoulAn.x + 70, v157SoulAn.y, { affixes: [] });
+    const v157SoulE0 = enemies[enemies.length - 1];
+    v157SoulE0.devStatic = true; v157SoulE0.devPeaceful = true; v157SoulE0.hp = 5; v157SoulE0.maxHp = 1000;
+    const v157RngS = rng.combat; rng.combat = () => 0.5;
+    gameTime = 10;
+    updateScythe(v157SoulSc, 0);
+    assert(v157SoulE0.dead && (v157SoulSc.souls || 0) === 0, 'V1.57 灵魂收割：未进化的镰刀击杀不累计灵魂');
+    v157SoulSc.lifesteal = 0.1; v157SoulSc.blockChance = 0.25; v157EvoSc.apply();
+    spawnEnemy('grunt', v157SoulAn.x + 70, v157SoulAn.y, { affixes: [] });
+    const v157SoulE1 = enemies[enemies.length - 1];
+    v157SoulE1.devStatic = true; v157SoulE1.devPeaceful = true; v157SoulE1.hp = 5; v157SoulE1.maxHp = 1000;
+    v157SoulSc.orbitAngle = 0; gameTime = 20;
+    updateScythe(v157SoulSc, 0);
+    assert(v157SoulE1.dead && v157SoulSc.souls === 1, 'V1.57 灵魂收割：进化后镰刀击杀 +1 灵魂');
+    spawnEnemy('grunt', v157SoulAn.x + 300, v157SoulAn.y, { affixes: [] });
+    const v157SoulE2 = enemies[enemies.length - 1];
+    v157SoulE2.devStatic = true; v157SoulE2.devPeaceful = true; v157SoulE2.hp = 5; v157SoulE2.maxHp = 1000;
+    hitEnemy(v157SoulE2, 10, 0, 0);
+    assert(v157SoulE2.dead && v157SoulSc.souls === 1, 'V1.57 灵魂收割：非镰刀击杀（直接 hitEnemy）不累计灵魂');
+    spawnEnemy('grunt', v157SoulAn.x + 300, v157SoulAn.y + 60, { affixes: [] });
+    const v157SoulE3 = enemies[enemies.length - 1];
+    v157SoulE3.devStatic = true; v157SoulE3.devPeaceful = true; v157SoulE3.hp = 0.01; v157SoulE3.maxHp = 1000;
+    v157SoulE3.bleedDps = 100; v157SoulE3.bleedT = 1; v157SoulE3.bleedBy = 0;
+    updateEnemies(0.016);
+    assert(v157SoulE3.dead && v157SoulSc.souls === 2, 'V1.57 灵魂收割：割裂（镰刀 DoT）击杀同样计入');
+    v157SoulSc.souls = 100; v157SoulSc.orbitAngle = 0;
+    spawnEnemy('elite', v157SoulAn.x + 70, v157SoulAn.y, { affixes: [] });
+    const v157SoulE4 = enemies[enemies.length - 1];
+    v157SoulE4.devStatic = true; v157SoulE4.devPeaceful = true; v157SoulE4.hp = v157SoulE4.maxHp = 10000;
+    const v157SoulBase = SUMMON_DEFS.scythe.dmg * v157SoulSc.dmgMul * powerBaseDamage(v157SoulSc);
+    gameTime = 30;
+    updateScythe(v157SoulSc, 0);
+    rng.combat = v157RngS;
+    assert(Math.abs((10000 - v157SoulE4.hp) - v157SoulBase * 1.1) < 1e-6,
+      'V1.57 灵魂收割增伤：100 灵魂 = +10%（' + v157SoulBase + ' → ' + (v157SoulBase * 1.1).toFixed(2) + '）');
+    const v157SnapSoul = JSON.parse(JSON.stringify(snapshotRun()));
+    v157SoulSc.souls = 0;
+    assert(restoreRun(v157SnapSoul) && getSummon('scythe').souls === 100, 'V1.57 灵魂收割层数随存档 / 读档保留');
+    // 4) 万剑归宗：卡面 / evolved / 镰刀式环绕（环半径 70，普通仍 48）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; summons = []; tombs = []; cages = []; tombSeq = 0;
+    addSummon('sword');
+    const v157SwEvo = getSummon('sword'); v157SwEvo.pierce = 1;
+    const v157EvoSw = EVOLUTIONS.find(e => e.id === 'evo-sword');
+    assert(v157EvoSw.desc.includes('万剑') && v157EvoSw.desc.includes('10s') && v157EvoSw.desc.includes('0.5'),
+      'V1.57 万剑归宗卡面写明：镰刀式环绕 + 剑冢化剑 10s（伤害 ×0.5）');
+    v157EvoSw.apply();
+    assert(v157SwEvo.evolved === true && v157SwEvo.extraCount === 2, 'V1.57 万剑归宗写入 evolved 标记');
+    for (let i = 0; i < 240; i++) { gameTime += 1 / 60; updateSword(v157SwEvo, 1 / 60); }
+    const v157SwDist = v157SwEvo.blades.map(b => Math.hypot(b.x - squad.x, b.y - squad.y));
+    assert(v157SwDist.length === 3 && v157SwDist.every(d => d > 62 && d < 72),
+      'V1.57 万剑归宗：无敌人时飞剑按镰刀式环绕（环半径 70，实测 ' + v157SwDist.map(d => d.toFixed(1)).join(' / ') + '）');
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; weapons = []; summons = []; addSummon('sword');
+    const v157SwPlain = getSummon('sword');
+    for (let i = 0; i < 240; i++) { gameTime += 1 / 60; updateSword(v157SwPlain, 1 / 60); }
+    const v157SwPlainDist = v157SwPlain.blades.map(b => Math.hypot(b.x - squad.x, b.y - squad.y));
+    assert(v157SwPlainDist.every(d => d > 42 && d < 48.5),
+      'V1.57 未进化的飞剑仍保持普通环绕（环半径 48，实测 ' + v157SwPlainDist.map(d => d.toFixed(1)).join(' / ') + '）');
+    // 5) 万剑：剑冢消失（到期 / 被击碎）→ 临时飞剑（10s、上限 6、仅进化后生效）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; summons = []; tombs = []; cages = []; tombSeq = 0;
+    addSummon('sword');
+    const v157SwT = getSummon('sword'); v157SwT.pierce = 1; EVOLUTIONS.find(e => e.id === 'evo-sword').apply();
+    spawnTomb(squad.x + 100, squad.y, 0);
+    tombs[0].life = 0.01;
+    updateTombs(0.02);
+    assert((v157SwT.tempBlades || []).length === 1 && v157SwT.tempBlades[0].tmp === true && v157SwT.tempBlades[0].life === TOMB_SWORD.life,
+      'V1.57 万剑：剑冢到期后化为临时飞剑（寿命 10s）');
+    spawnTomb(squad.x - 100, squad.y, 0);
+    damageTomb(tombs[tombs.length - 1], 9999);
+    assert(v157SwT.tempBlades.length === 2, 'V1.57 万剑：被击碎的剑冢同样化为临时飞剑');
+    for (let i = 0; i < 8; i++) spawnTombSword(squad.x, squad.y, 0);
+    assert(v157SwT.tempBlades.length === TOMB_SWORD.max, 'V1.57 万剑：临时飞剑最多同时 6 柄（超出顶掉最旧的）');
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; weapons = []; summons = []; tombs = []; cages = []; tombSeq = 0;
+    addSummon('sword');
+    spawnTomb(squad.x + 100, squad.y, 0);
+    tombs[0].life = 0.01;
+    updateTombs(0.02);
+    assert(!(getSummon('sword').tempBlades && getSummon('sword').tempBlades.length), 'V1.57 万剑只在进化为万剑归宗后生效');
+    // 6) 临时飞剑：伤害减半、不触发剑印 / 剑气、击杀不留冢、10s 到期消散
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; summons = []; tombs = []; cages = []; tombSeq = 0; damageNumbers = []; particles = [];
+    addSummon('sword');
+    const v157SwTmp = getSummon('sword'); v157SwTmp.pierce = 1; EVOLUTIONS.find(e => e.id === 'evo-sword').apply();
+    v157SwTmp.extraCount = -1;   // 隔离常驻飞剑，只测临时飞剑
+    for (let k = 0; k < 4; k++) markPick('sword-mark');
+    for (let k = 0; k < 4; k++) markPick('sword-qi');
+    markPick('sword-tomb');
+    gameTime = 5;
+    spawnEnemy('grunt', squad.x, squad.y, { affixes: [] });
+    const v157TmpE1 = enemies[enemies.length - 1];
+    v157TmpE1.devStatic = true; v157TmpE1.devPeaceful = true; v157TmpE1.hp = v157TmpE1.maxHp = 1000;
+    spawnEnemy('grunt', squad.x, squad.y + 40, { affixes: [] });
+    const v157TmpE2 = enemies[enemies.length - 1];
+    v157TmpE2.devStatic = true; v157TmpE2.devPeaceful = true; v157TmpE2.hp = v157TmpE2.maxHp = 1000;
+    spawnTombSword(squad.x - 80, squad.y, 0);
+    const v157TmpB = v157SwTmp.tempBlades[0]; v157TmpB.ang = 0;
+    const v157TmpBase = (SUMMON_DEFS.sword.dmg * v157SwTmp.dmgMul * powerBaseDamage(v157SwTmp)) * TOMB_SWORD.dmgMul;
+    const v157RngT = rng.combat; rng.combat = () => 0.01;
+    let v157TmpSnap = null;
+    for (let i = 0; i < 60 && !v157TmpSnap; i++) {
+      gameTime += 1 / 60;
+      updateSword(v157SwTmp, 1 / 60);
+      if (v157TmpE1.hp < 1000) v157TmpSnap = { loss: 1000 - v157TmpE1.hp, e2Loss: 1000 - v157TmpE2.hp, mark: v157TmpE1.markT || 0 };
+    }
+    rng.combat = v157RngT;
+    assert(v157TmpSnap && Math.abs(v157TmpSnap.loss - v157TmpBase) < 1e-6 && v157TmpSnap.e2Loss === 0 && v157TmpSnap.mark === 0,
+      'V1.57 万剑临时飞剑：伤害减半（' + v157TmpBase + '），不触发剑印 / 剑气');
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; summons = []; tombs = []; cages = []; tombSeq = 0;
+    addSummon('sword');
+    const v157SwKill = getSummon('sword'); v157SwKill.pierce = 1; EVOLUTIONS.find(e => e.id === 'evo-sword').apply(); v157SwKill.extraCount = -1;
+    markPick('sword-tomb');
+    gameTime = 5;
+    spawnEnemy('grunt', squad.x, squad.y, { affixes: [] });
+    const v157TmpKillE = enemies[enemies.length - 1];
+    v157TmpKillE.devStatic = true; v157TmpKillE.devPeaceful = true; v157TmpKillE.hp = 1; v157TmpKillE.maxHp = 1000; v157TmpKillE.markT = 3;
+    spawnTombSword(squad.x - 70, squad.y, 0);
+    v157SwKill.tempBlades[0].ang = 0;
+    const v157RngT2 = rng.combat; rng.combat = () => 0.01;   // 若触发 tombBurst 的 35% 留冢判定必定出冢
+    for (let i = 0; i < 60; i++) { gameTime += 1 / 60; updateSword(v157SwKill, 1 / 60); }
+    rng.combat = v157RngT2;
+    assert(v157TmpKillE.dead && tombs.length === 0, 'V1.57 万剑临时飞剑：击杀敌人不会留下新剑冢');
+    v157SwKill.tempBlades[0].life = 0.05;
+    updateSword(v157SwKill, 0.1);
+    assert(v157SwKill.tempBlades.length === 0, 'V1.57 万剑临时飞剑：10s 寿命到期后消散');
+    // 7) 读档：飞剑 evolved / enchant 按已获得状态恢复
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; weapons = []; summons = []; addSummon('sword');
+    stats.swordLightning = true; stats.swordFire = false;
+    appliedIds.add('evo-sword');
+    const v157SnapSw = snapshotRun();
+    delete v157SnapSw.summons[0].evolved;
+    delete v157SnapSw.summons[0].enchant;
+    assert(restoreRun(v157SnapSw) && getSummon('sword').evolved === true && getSummon('sword').enchant === 'lightning' && Array.isArray(getSummon('sword').tempBlades),
+      'V1.57 读档：飞剑进化 evolved 与协同剑身特效按已获得状态恢复（兼容旧快照）');
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';
