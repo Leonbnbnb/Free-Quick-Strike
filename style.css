@@ -2150,6 +2150,79 @@ input[type='checkbox'] {
 .buff-detail strong { display: block; color: #c9ffb0; font-size: 12px; margin-bottom: 2px; }
 .buff-detail p { margin: 0; color: #cfe0cd; }
 
+/* V1.68：暂停时把局内信息条（Buff / Boss 词条）提到暂停遮罩之上，仍可点开看详情 */
+#stage.paused .buff-bar {
+  top: 8px;
+  left: 8px;
+  z-index: 12;
+}
+#stage.paused .buff-bar .buff-icons { flex-direction: row; }
+
+/* V1.68：Boss 血条下方的词条徽章（类似 Buff 圆形按钮，点击展开效果） */
+.boss-buffs {
+  position: absolute;
+  left: 50%;
+  top: 21%;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.boss-buff-icons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  max-width: 86vw;
+}
+.boss-buff-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 999px;
+  border: 1px solid var(--bc, #9be060);
+  background: radial-gradient(circle at 35% 30%, #2c3440ee, #10151dee);
+  color: var(--bc, #c9ffb0);
+  box-shadow: 0 2px 8px #0007;
+  touch-action: manipulation;
+}
+.boss-buff-btn.active {
+  box-shadow: 0 0 0 2px #ffffff44, 0 3px 12px #0007;
+}
+.boss-buff-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.boss-buff-pill {
+  padding: 0 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .4px;
+}
+.boss-buff-pill svg { width: 13px; height: 13px; }
+.boss-buff-pill span { pointer-events: none; }
+.boss-buff-detail {
+  max-width: min(300px, 80vw);
+  text-align: left;
+  border-color: #ffffff38;
+  background: #151b24f2;
+}
+.boss-buff-detail strong { color: #ffe4a8; }
+.boss-buff-detail p { color: #d7dee6; }
+
 /* V1.54：隐藏 BOSS 异变 / Buff 说明弹窗 */
 .announce-panel { max-width: 420px; }
 .announce-body p { margin: 0 0 8px; color: #d8e6d7; font-size: 13px; line-height: 1.75; }

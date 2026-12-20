@@ -4261,6 +4261,67 @@ async function visualChecks() {
     try { render(); } catch (err) { v167UiThrew = true; }
     assert(!v167UiThrew, 'V1.67 美术：Boss 血条下词条 / 契约 N/5 / 契约连线渲染不抛错');
 
+    // ==================== V1.68：词条分档 / 再生削弱 / Boss 词条徽章（可点击、暂停可看） ====================
+    // 1) 多词条时第 2 / 3 个优先第一档（通用）词条
+    visualSetup(); reset(20261220);
+    let v168Multi = 0, v168BadTier = 0;
+    for (let i = 0; i < 60; i++) {
+      const roll = rollBossAffixes('barrage');
+      if (roll.length >= 2) {
+        v168Multi++;
+        for (let k = 1; k < roll.length; k++) if (BOSS_AFFIX_DEFS[roll[k]].tier !== 1) v168BadTier++;
+      }
+    }
+    assert(v168Multi > 0 && v168BadTier === 0,
+      'V1.68 首领词条：多词条时第 2 / 3 个只从第一档（通用）抽（实测 ' + v168Multi + ' 次多词条）');
+    assert(BOSS_AFFIX_REGEN === 0.002 && BOSS_AFFIX_DEFS.regen.desc.includes('0.2%'),
+      'V1.68 词条「再生」：每秒 0.4% → 0.2% 最大生命');
+
+    // 2) Boss 血条下方词条徽章（DOM，可点击看效果）；暂停同样显示且可点
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; bossKills = 0;
+    spawnEnemy('boss', squad.x + 150, squad.y, { bossKind: 'summoner', noDrop: true, bossAffixes: ['guard', 'vamp', 'ex_summoner'] });
+    const v168Boss = enemies[0];
+    v168Boss.castType = 'summon'; v168Boss.castX = squad.x + 40; v168Boss.castY = squad.y;
+    resolveBossCast(v168Boss);
+    lastBossBuffSig = ''; bossBuffDetailId = ''; lastBossBuffDetailKey = null; lastBossBuffLayout = ''; syncBossBuffs();
+    const v168Bar = document.getElementById('boss-buffs');
+    const v168Detail = document.getElementById('boss-buff-detail');
+    assert(!v168Bar.classList.contains('hidden') && v168Bar.querySelectorAll('.boss-buff-btn').length === 4
+      && v168Bar.textContent.includes('契约 2/5'),
+      'V1.68 Boss 词条徽章：血条下方显示 3 个词条图标 + 契约 2/5 徽章');
+    v168Bar.querySelector('[data-bboss="affix:guard"]').click();
+    assert(!v168Detail.classList.contains('hidden') && v168Detail.textContent.includes('坚甲') && v168Detail.textContent.includes('-20%'),
+      'V1.68 Boss 词条徽章：点击词条展开具体效果');
+    v168Bar.querySelector('[data-bboss="affix:guard"]').click();
+    assert(v168Detail.classList.contains('hidden'), 'V1.68 Boss 词条徽章：再次点击收起效果');
+    v168Bar.querySelector('[data-bboss="contract"]').click();
+    assert(v168Detail.textContent.includes('灵魂契约') && v168Detail.textContent.includes('当前 2 只'),
+      'V1.68 召唤者契约徽章：点击可查看当前免伤');
+    // 暂停期间仍可查看 Buff 与 Boss 词条详情
+    forestBlessing = true;
+    setState('paused');
+    lastBuffSig = ''; buffDetailId = ''; syncBuffBar();
+    syncBossBuffs();
+    const v168BuffBar = document.getElementById('buff-bar');
+    assert(document.getElementById('stage').classList.contains('paused') && !v168BuffBar.classList.contains('hidden')
+      && !v168Bar.classList.contains('hidden') && v168Bar.style.zIndex === '12',
+      'V1.68 暂停可看：暂停时 Buff 图标条与 Boss 词条徽章仍显示（浮在暂停遮罩之上）');
+    v168BuffBar.querySelector('.buff-btn').click();
+    assert(!document.getElementById('buff-detail').classList.contains('hidden')
+      && document.getElementById('buff-detail').textContent.includes('树林祝福'),
+      'V1.68 暂停可看：暂停时点击 Buff 图标仍能查看详情');
+    v168Bar.querySelector('[data-bboss="contract"]').click();
+    v168Bar.querySelector('[data-bboss="affix:vamp"]').click();
+    assert(!v168Detail.classList.contains('hidden') && v168Detail.textContent.includes('吸血'),
+      'V1.68 暂停可看：暂停时点击 Boss 词条仍能查看详情');
+    setState('playing');
+    forestBlessing = false; bossBuffDetailId = ''; lastBossBuffSig = ''; lastBossBuffDetailKey = null; lastBossBuffLayout = '';
+    syncBuffBar(); syncBossBuffs();
+    enemies = [];
+    syncBossBuffs();
+    assert(v168Bar.classList.contains('hidden'), 'V1.68 Boss 词条徽章：没有 Boss 时隐藏');
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';

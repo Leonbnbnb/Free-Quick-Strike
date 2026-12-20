@@ -1313,21 +1313,22 @@ const BOSS_AFFIX_COUNT = [
   { n: 2, p: 0.32 },
   { n: 3, p: 0.13 },
 ];
+// tier：1 = 第一档（通用基础词条）；2 = 专属词条。多词条时第 2 / 3 个优先从第一档抽（V1.68）
 const BOSS_AFFIX_DEFS = {
-  vamp:  { name: '吸血', color: '#ff7b93', desc: '首领对队伍造成伤害的 25% 回复自身生命' },
-  guard: { name: '坚甲', color: '#a8c0d8', desc: '首领受到的伤害 -20%' },
-  haste: { name: '迅捷', color: '#7fe0c4', desc: '首领移速 +25%，技能冷却 -20%' },
-  regen: { name: '再生', color: '#a8e06a', desc: '首领每秒回复 0.4% 最大生命' },
-  ex_charge:   { name: '余震',     color: '#ff9d5c', kind: 'charge',   desc: '专属：冲锋落点震波范围 +40%' },
-  ex_barrage:  { name: '增殖弹幕', color: '#d09bff', kind: 'barrage',  desc: '专属：分裂弹绽开为 5 发（普通 3 发）' },
-  ex_summoner: { name: '契约加固', color: '#6fe6b0', kind: 'summoner', desc: '专属：每只契约随从提供的免伤 8% → 12%' },
-  ex_splitter: { name: '裂变',     color: '#ffb066', kind: 'splitter', desc: '专属：分裂上限 +1，分身血量 50% → 75%' },
+  vamp:  { tier: 1, name: '吸血', color: '#ff7b93', desc: '首领对队伍造成伤害的 25% 回复自身生命' },
+  guard: { tier: 1, name: '坚甲', color: '#a8c0d8', desc: '首领受到的伤害 -20%' },
+  haste: { tier: 1, name: '迅捷', color: '#7fe0c4', desc: '首领移速 +25%，技能冷却 -20%' },
+  regen: { tier: 1, name: '再生', color: '#a8e06a', desc: '首领每秒回复 0.2% 最大生命' },
+  ex_charge:   { tier: 2, name: '余震',     color: '#ff9d5c', kind: 'charge',   desc: '专属：冲锋落点震波范围 +40%' },
+  ex_barrage:  { tier: 2, name: '增殖弹幕', color: '#d09bff', kind: 'barrage',  desc: '专属：分裂弹绽开为 5 发（普通 3 发）' },
+  ex_summoner: { tier: 2, name: '契约加固', color: '#6fe6b0', kind: 'summoner', desc: '专属：每只契约随从提供的免伤 8% → 12%' },
+  ex_splitter: { tier: 2, name: '裂变',     color: '#ffb066', kind: 'splitter', desc: '专属：分裂上限 +1，分身血量 50% → 75%' },
 };
 const BOSS_AFFIX_VAMP = 0.25;
 const BOSS_AFFIX_GUARD = 0.20;
 const BOSS_AFFIX_HASTE_SPD = 1.25;
 const BOSS_AFFIX_HASTE_CD = 0.8;
-const BOSS_AFFIX_REGEN = 0.004;
+const BOSS_AFFIX_REGEN = 0.002;
 
 // V1.67 冲锋者：狂暴三段冲刺命中附带可叠加易伤（每层 +10% 受伤，持续 3s）
 const CHARGE_VULN = { pct: 0.10, dur: 3 };
@@ -2122,6 +2123,9 @@ function setState(next, opts = {}) {
   if (opts.clean) hideRunOverlays();       // 开始 / 回到主菜单这类「重新开始」的切换，先把所有遮罩收干净
   statePrev = state;
   state = next;
+  // V1.68：暂停时把局内信息条（Buff / Boss 词条）抬到暂停遮罩之上，仍可点开看详情
+  const stageEl = document.getElementById('stage');
+  if (stageEl) stageEl.classList.toggle('paused', next === 'paused');
   if (def.overlay) showOverlay(def.overlay);   // 预留状态（如 merchant）没有对应遮罩时静默跳过
   // 局内按钮（暂停 / 目标优先级）只在「可操作的对局」里出现，由状态表统一决定显隐
   ['btn-pause', 'btn-aim'].forEach(id => {
@@ -5285,6 +5289,9 @@ function openTreeSpiritAnnounce() {
     action: () => openBossReward(),
   });
 }
+// V1.68：局内信息条（Buff / Boss 词条）的可见状态 —— 对局中 + 暂停；暂停时仍可点开看详情。
+//   后续新增的「类似信息条」统一用这个判据，保证暂停期间也能查看。
+function runInfoVisible() { return state === 'playing' || state === 'paused'; }
 // 屏幕上的 Buff 图标条（V1.54）：点击图标显示 / 收起具体效果
 let lastBuffSig = '';
 let buffDetailId = '';
@@ -5298,7 +5305,7 @@ function syncBuffBar() {
   }
   const bar = buffBarRef;
   if (!bar) return;
-  const active = isLive() ? activeForestBuffs() : [];
+  const active = runInfoVisible() ? activeForestBuffs() : [];
   const sig = active.join(',');
   if (sig !== lastBuffSig) {
     lastBuffSig = sig;
@@ -5327,6 +5334,107 @@ function toggleBuffDetail(id) {
   buffDetailId = buffDetailId === id ? '' : id;
   lastBuffSig = '';       // 强制重建图标，刷新选中态
   syncBuffBar();
+}
+
+// ==================== V1.68 Boss 词条徽章（血条下方，类似 Buff 样式，点击看效果） ====================
+function bossAffixIconSvg(id) {
+  switch (id) {
+    case 'vamp':    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4 5 6.4 5 9.4A5 5 0 0 1 7 12.4C7 9.4 9 7 12 3z"/><path d="M12 11v4"/></svg>';
+    case 'guard':   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg>';
+    case 'haste':   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l5 4-5 4M13 8l5 4-5 4"/></svg>';
+    case 'regen':   return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></svg>';
+    case 'ex_charge':   return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.6"/><path d="M5.5 12a6.5 6.5 0 0 1 13 0M3 12a9 9 0 0 1 18 0"/><path d="M5.5 16.5a6.5 6.5 0 0 0 13 0"/></svg>';
+    case 'ex_barrage':  return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><circle cx="5" cy="6" r="1.7"/><circle cx="19" cy="6" r="1.7"/><circle cx="5" cy="18" r="1.7"/><circle cx="19" cy="18" r="1.7"/></svg>';
+    case 'ex_summoner':
+    case 'contract':    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l2.8-2.8a4 4 0 0 0-5.7-5.7L11 7.3"/><path d="M14 10a4 4 0 0 0-5.7 0l-2.8 2.8a4 4 0 0 0 5.7 5.7l1.8-1.8"/></svg>';
+    case 'ex_splitter': return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M11 10L6 4M13 10l5-6M11 14l-5 6M13 14l5 6"/></svg>';
+    default:        return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>';
+  }
+}
+// 当前场上 Boss 的词条徽章：词条 + 召唤者的「契约 N/5」
+function bossBuffEntries() {
+  let boss = null;
+  for (const e of enemies) {
+    if (!e.dead && e.type === 'boss') { boss = e; break; }
+  }
+  if (!boss) return [];
+  const list = [];
+  for (const id of (boss.bossAffixes || [])) {
+    const a = BOSS_AFFIX_DEFS[id];
+    if (!a) continue;
+    list.push({ key: 'affix:' + id, kind: 'affix', id, name: a.name, color: a.color, desc: a.desc });
+  }
+  if (boss.kind === 'summoner') {
+    const n = Math.min(SUMMONER_BOND.max, contractMinionCount());
+    const ex = hasBossAffix(boss, 'ex_summoner');
+    const per = ex ? SUMMONER_BOND.drEx : SUMMONER_BOND.dr;
+    list.push({
+      key: 'contract', kind: 'contract', id: 'contract', name: '灵魂契约', color: '#5fe0a8',
+      label: `契约 ${n}/${SUMMONER_BOND.max}`,
+      desc: `召唤者的契约随从（绿色灵魂连线）：每只存活契约随从为召唤者提供 ${Math.round(per * 100)}% 免伤，最多 5 只；当前 ${n} 只 → 受伤 ×${(1 - n * per).toFixed(2)}。清掉契约随从即可解除免伤。`,
+    });
+  }
+  return list;
+}
+let lastBossBuffSig = '', lastBossBuffDetailKey = null, lastBossBuffLayout = '';
+let bossBuffDetailId = '';
+let bossBuffsRef = null, bossBuffIconsRef = null, bossBuffDetailRef = null;
+function syncBossBuffs() {
+  if (!bossBuffsRef) {
+    bossBuffsRef = document.getElementById('boss-buffs');
+    bossBuffIconsRef = document.getElementById('boss-buff-icons');
+    bossBuffDetailRef = document.getElementById('boss-buff-detail');
+  }
+  const bar = bossBuffsRef;
+  if (!bar) return;
+  const list = runInfoVisible() ? bossBuffEntries() : [];
+  const sig = list.map(c => c.key + (c.label ? '|' + c.label : '')).join(',');
+  if (sig !== lastBossBuffSig) {
+    lastBossBuffSig = sig;
+    if (bossBuffIconsRef) {
+      bossBuffIconsRef.innerHTML = list.map(c => {
+        const active = c.key === bossBuffDetailId ? ' active' : '';
+        const style = ` style="--bc:${c.color}"`;
+        if (c.kind === 'contract') {
+          return `<button type="button" class="boss-buff-btn boss-buff-pill${active}" data-bboss="${c.key}" title="${c.name}" aria-label="${c.name}"${style}>${bossAffixIconSvg('contract')}<span>${c.label}</span></button>`;
+        }
+        return `<button type="button" class="boss-buff-btn${active}" data-bboss="${c.key}" title="${c.name}" aria-label="${c.name}"${style}>${bossAffixIconSvg(c.id)}</button>`;
+      }).join('');
+    }
+    if (!list.some(c => c.key === bossBuffDetailId)) bossBuffDetailId = '';
+    bar.classList.toggle('hidden', list.length === 0);
+  }
+  if (!bar.classList.contains('hidden')) {
+    const layoutKey = state + '|' + H;
+    if (layoutKey !== lastBossBuffLayout) {
+      lastBossBuffLayout = layoutKey;
+      if (state === 'paused') {
+        // 暂停时挪到右上角、高于暂停遮罩，仍可点开详情
+        bar.style.top = '8px'; bar.style.left = 'auto'; bar.style.right = '8px';
+        bar.style.transform = 'none'; bar.style.alignItems = 'flex-end'; bar.style.zIndex = '12';
+      } else {
+        // 对局中：贴在 Boss 血条面板正下方（逻辑 y = 124 + 44 + 4）
+        bar.style.top = ((124 + 48) / H * 100).toFixed(3) + '%';
+        bar.style.left = '50%'; bar.style.right = 'auto';
+        bar.style.transform = 'translateX(-50%)'; bar.style.alignItems = 'center'; bar.style.zIndex = '7';
+      }
+    }
+  }
+  const cur = list.find(c => c.key === bossBuffDetailId);
+  const detail = bossBuffDetailRef;
+  if (detail) {
+    const key = cur ? cur.key + '|' + (cur.desc || '') : '';
+    if (key !== lastBossBuffDetailKey) {
+      lastBossBuffDetailKey = key;
+      if (cur) detail.innerHTML = `<strong>${cur.name}</strong><p>${cur.desc}</p>`;
+      detail.classList.toggle('hidden', !cur);
+    }
+  }
+}
+function toggleBossBuffDetail(key) {
+  bossBuffDetailId = bossBuffDetailId === key ? '' : key;
+  lastBossBuffSig = '';
+  syncBossBuffs();
 }
 
 // ==================== 上把进度（返回主菜单时保留） ====================
@@ -9232,6 +9340,7 @@ function applyNetRoot(s) {
 function hasBossAffix(e, id) { return !!(e && e.bossAffixes && e.bossAffixes.indexOf(id) >= 0); }
 function bossCdMul(e) { return (e && e.bossCdMul) || 1; }
 // 随机 1 / 2 / 3 个词条（55% / 32% / 13%）：通用词条 + 该首领的专属词条，不重复
+// V1.68：第 1 个词条从完整池抽；第 2 / 3 个优先从第一档（通用基础词条）抽，抽空才补专属 —— 避免多词条强度过高
 function rollBossAffixes(kind) {
   const pool = Object.keys(BOSS_AFFIX_DEFS).filter(id => {
     const a = BOSS_AFFIX_DEFS[id];
@@ -9241,9 +9350,16 @@ function rollBossAffixes(kind) {
   let n = 1;
   if (r >= 0.87) n = 3; else if (r >= 0.55) n = 2;
   const out = [];
+  const takeFrom = (cands) => {
+    const idx = Math.floor(rngWorld() * cands.length) % cands.length;
+    const id = cands[idx];
+    pool.splice(pool.indexOf(id), 1);
+    out.push(id);
+  };
   for (let i = 0; i < n && pool.length; i++) {
-    const idx = Math.floor(rngWorld() * pool.length) % pool.length;
-    out.push(pool.splice(idx, 1)[0]);
+    if (i === 0) { takeFrom(pool.slice()); continue; }
+    const tier1 = pool.filter(id => BOSS_AFFIX_DEFS[id].tier === 1);
+    takeFrom(tier1.length ? tier1 : pool.slice());
   }
   return out;
 }
@@ -15666,39 +15782,11 @@ function drawHUD() {
   const boss = bossNow;
   if (boss) {
     const bw = Math.min(W - 60, 480), bx = (W - bw) / 2;
-    // V1.67：Boss 血条下方展示词条（第二轮起随机获得）；召唤者额外展示「契约 N/5」
-    const chips = [];
-    for (const id of (boss.bossAffixes || [])) {
-      const a = BOSS_AFFIX_DEFS[id];
-      if (a) chips.push({ text: a.name, color: a.color });
-    }
-    if (boss.kind === 'summoner') {
-      chips.push({ text: '契约 ' + Math.min(SUMMONER_BOND.max, contractMinionCount()) + '/' + SUMMONER_BOND.max, color: '#5fe0a8' });
-    }
-    hudPanel(bx, 124, bw, chips.length ? 64 : 44);
+    hudPanel(bx, 124, bw, 44);
     ctx.textAlign = 'center'; ctx.fillStyle = theme.accent; ctx.font = 'bold 11px sans-serif';
     ctx.fillText('首领 / ' + (BOSS_KINDS[boss.kind]?.name || 'BOSS'), W / 2, 142);
     drawHudBar(W / 2, 152, bw - 24, 6, boss.hp / boss.maxHp, '#e98d7c');
-    if (chips.length) {
-      ctx.save();
-      ctx.font = 'bold 9px "Microsoft YaHei", sans-serif';
-      const gap = 5, pad = 7;
-      const widths = chips.map(c => Math.ceil(ctx.measureText(c.text).width) + pad * 2);
-      const total = widths.reduce((s, w) => s + w, 0) + gap * (chips.length - 1);
-      let cx = W / 2 - total / 2;
-      const cy = 164;
-      chips.forEach((c, i) => {
-        const w = widths[i];
-        ctx.fillStyle = 'rgba(12,20,22,0.72)';
-        ctx.strokeStyle = c.color;
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.roundRect(cx, cy, w, 14, 7); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = c.color; ctx.textAlign = 'center';
-        ctx.fillText(c.text, cx + w / 2, cy + 10.5);
-        cx += w + gap;
-      });
-      ctx.restore();
-    }
+    // V1.68：词条徽章 / 契约 N/5 改为 DOM 条（#boss-buffs，见 syncBossBuffs），可点击看详情、暂停也能看
   }
   // 已获得的武器与能力，让当前构筑随时可查。
   // V1.57：进化后的镰刀在标签里显示「灵魂」层数（灵魂收割累计击杀数）
@@ -16000,6 +16088,7 @@ function loop(now) {
   screenAimLabel();
   renderSkillButtons();
   syncBuffBar();                      // V1.54：树林祝福 / 庇护的 Buff 图标条（仅在需要时写 DOM）
+  syncBossBuffs();                    // V1.68：Boss 血条下方词条徽章（点击看效果；暂停时仍可查看）
 }
 
 // 只在文案变了才写 DOM，避免每帧触发重排
@@ -18607,7 +18696,7 @@ if (guideSkipBtn) guideSkipBtn.onclick = skipGuide;      // 首局引导：一�
 // 这里做一个全局手势守卫（捕获阶段，早于元素自己的 onclick）：本次手势位移超过 TAP_SLOP 的一律不算点击。
 // 只对「点错代价大」的元素生效：升级三选一卡牌、各页返回键、局内暂停 / 目标优先级 / 结算按钮。
 const TAP_SLOP = 12;
-const TAP_GUARD_SEL = '.card, .nav-back, #btn-pause, #btn-aim, #btn-restart, #btn-change, #btn-resume, #btn-quit, .buff-btn, #btn-announce-ok';
+const TAP_GUARD_SEL = '.card, .nav-back, #btn-pause, #btn-aim, #btn-restart, #btn-change, #btn-resume, #btn-quit, .buff-btn, .boss-buff-btn, #btn-announce-ok';
 let tapStartX = 0, tapStartY = 0, tapDown = false, tapMoved = 0;
 document.addEventListener('pointerdown', e => { tapDown = true; tapMoved = 0; tapStartX = e.clientX; tapStartY = e.clientY; }, true);
 document.addEventListener('pointerup', e => {
@@ -18628,6 +18717,12 @@ const buffBarEl = document.getElementById('buff-bar');
 if (buffBarEl) buffBarEl.addEventListener('click', e => {
   const btn = e.target.closest && e.target.closest('.buff-btn');
   if (btn) { e.preventDefault(); toggleBuffDetail(btn.dataset.buff); }
+});
+// V1.68：Boss 词条徽章点击展开 / 收起效果（与 Buff 图标同一套交互）
+const bossBuffsEl = document.getElementById('boss-buffs');
+if (bossBuffsEl) bossBuffsEl.addEventListener('click', e => {
+  const btn = e.target.closest && e.target.closest('.boss-buff-btn');
+  if (btn) { e.preventDefault(); toggleBossBuffDetail(btn.dataset.bboss); }
 });
 document.getElementById('btn-resume').onclick = resumeGame;
 document.getElementById('btn-newgame').onclick = () => {
