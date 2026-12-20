@@ -1900,6 +1900,8 @@ const EVO_SCYTHE_BOSS_HP = 0.10;
 const SOUL_HARVEST_PCT = 0.001;       // V1.57 灵魂收割：镰刀每击杀 1 名敌人，镰刀伤害 +0.1%（累加进独立乘区）
 // 进化 · 万剑归宗（V1.57）：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 10s（伤害减半、不触发技能效果、击杀不留新冢）
 const TOMB_SWORD = { life: 10, dmgMul: 0.5, max: 6 };
+// V1.58：万剑归宗环绕改到外环（100px），与镰刀 70px 的内环分层，避免双进化时刀刃叠在一起
+const EVO_SWORD_ORBIT_RADIUS = 100;
 
 // 进化（终极形态）：需要本路线强化达到一定次数 + 满足专属前置，之后以低权重随机出现
 const EVOLUTIONS = [
@@ -1946,7 +1948,7 @@ const EVOLUTIONS = [
     apply() { const s = getSummon('scythe'); s.extraCount += 2; summonMore('scythe', 1.4); s.blockChance = 1; s.lifesteal = 0.30; s.evolved = true; },
   },
   {
-    id: 'evo-sword', name: '进化 · 万剑归宗', desc: `飞剑：数量 +2、连斩 +2、伤害 +40%；无敌人时改为像镰刀一样环绕（环半径与转速同镰刀）；万剑：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 ${TOMB_SWORD.life}s（伤害 ×${TOMB_SWORD.dmgMul}，不触发剑印 / 剑气 / 协同等技能效果，击杀也不会产生剑冢，最多同时 ${TOMB_SWORD.max} 柄）`,
+    id: 'evo-sword', name: '进化 · 万剑归宗', desc: `飞剑：数量 +2、连斩 +2、伤害 +40%；无敌人时改为像镰刀一样环绕（外环 ${EVO_SWORD_ORBIT_RADIUS}px、转速与镰刀相同，剑尖沿轨道切向）；万剑：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 ${TOMB_SWORD.life}s（伤害 ×${TOMB_SWORD.dmgMul}，不触发剑印 / 剑气 / 协同等技能效果，击杀也不会产生剑冢，最多同时 ${TOMB_SWORD.max} 柄）`,
     route: 'sword', need: 3,
     req: () => { const s = getSummon('sword'); return !!s && (s.pierce || 0) >= 1; },
     apply() { const s = getSummon('sword'); s.extraCount += 2; s.pierce = (s.pierce || 0) + 2; summonMore('sword', 1.4); s.evolved = true; },
@@ -6460,8 +6462,8 @@ function lightningBoltDamage(pct) {
 function updateSword(s, dt) {
   const def = SUMMON_DEFS.sword;
   const cnt = def.baseCount + s.extraCount;
-  // V1.57 万剑归宗：无敌人时改为像镰刀那样环绕（环半径 / 转速与镰刀一致）
-  const orbR = s.evolved ? SUMMON_DEFS.scythe.orbitRadius : def.orbitRadius;
+  // V1.57 万剑归宗：无敌人时改为像镰刀那样环绕（外环 100px，与镰刀 70px 内环分层；转速同镰刀）
+  const orbR = s.evolved ? EVO_SWORD_ORBIT_RADIUS : def.orbitRadius;
   const orbSpd = s.evolved ? SUMMON_DEFS.scythe.orbitSpeed : def.orbitSpeed;
   if (!s.blades) s.blades = [];
   if (!s.tempBlades) s.tempBlades = [];

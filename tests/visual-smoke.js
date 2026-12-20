@@ -3457,14 +3457,14 @@ async function visualChecks() {
     addSummon('sword');
     const v157SwEvo = getSummon('sword'); v157SwEvo.pierce = 1;
     const v157EvoSw = EVOLUTIONS.find(e => e.id === 'evo-sword');
-    assert(v157EvoSw.desc.includes('万剑') && v157EvoSw.desc.includes('10s') && v157EvoSw.desc.includes('0.5'),
-      'V1.57 万剑归宗卡面写明：镰刀式环绕 + 剑冢化剑 10s（伤害 ×0.5）');
+    assert(v157EvoSw.desc.includes('万剑') && v157EvoSw.desc.includes('10s') && v157EvoSw.desc.includes('0.5') && v157EvoSw.desc.includes('100'),
+      'V1.57 万剑归宗卡面写明：外环 100px 镰刀式环绕 + 剑冢化剑 10s（伤害 ×0.5）');
     v157EvoSw.apply();
     assert(v157SwEvo.evolved === true && v157SwEvo.extraCount === 2, 'V1.57 万剑归宗写入 evolved 标记');
     for (let i = 0; i < 240; i++) { gameTime += 1 / 60; updateSword(v157SwEvo, 1 / 60); }
     const v157SwDist = v157SwEvo.blades.map(b => Math.hypot(b.x - squad.x, b.y - squad.y));
-    assert(v157SwDist.length === 3 && v157SwDist.every(d => d > 62 && d < 72),
-      'V1.57 万剑归宗：无敌人时飞剑按镰刀式环绕（环半径 70，实测 ' + v157SwDist.map(d => d.toFixed(1)).join(' / ') + '）');
+    assert(v157SwDist.length === 3 && v157SwDist.every(d => d > 88 && d < 98) && SUMMON_DEFS.scythe.orbitRadius === 70,
+      'V1.57 万剑归宗：无敌人时飞剑按外环镰刀式环绕（目标 100px / 实测 ' + v157SwDist.map(d => d.toFixed(1)).join(' / ') + '，与镰刀 70px 内环分层不重叠）');
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; weapons = []; summons = []; addSummon('sword');
     const v157SwPlain = getSummon('sword');
