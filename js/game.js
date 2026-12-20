@@ -3632,7 +3632,7 @@ function buildUpgradePool() {
     if (poolGate(reap > 0) && poolGate(cardLv('scythe-execute') < 1)) {
       pool.push({
         id: 'scythe-execute', name: '镰刀：死神降临',
-        desc: `被割裂的敌人生命低于 ${Math.round(EXECUTE_HP * 100)}% 时，镰刀掠过直接处决；精英 / Boss 改为额外受到生命上限 ${Math.round(EXECUTE_HEAVY_HP * 100)}% 的伤害（同一敌人 ${EXECUTE_CD}s 一次，仅一次，需先选「噬魂」）`,
+        desc: `被割裂的敌人生命低于 ${Math.round(EXECUTE_HP * 100)}% 时，镰刀掠过直接处决（显示红色 9999!）；精英 / Boss 改为额外受到生命上限 ${Math.round(EXECUTE_HEAVY_HP * 100)}% 的伤害（同一敌人 ${EXECUTE_CD}s 一次，仅一次，需先选「噬魂」）`,
         weight: 0.8, route: 'scythe', apply() { markPick('scythe-execute'); },
       });
     }
@@ -7723,7 +7723,8 @@ function tryExecute(e) {
     if (e.hp <= 0) killEnemy(e);
   } else {
     creditPlayer(idOfActive(), e.hp, false);     // 处决普通怪：把它剩下的血量记进战绩
-    spawnFloatText(e.x, e.y - e.r - 16, '处决', '#ff6b6b');
+    spawnDamageNumber(e.x, e.y - e.r - 10, 9999, '#ff6b6b', true);   // V1.59：处决提示统一显示 9999!
+    spawnFloatText(e.x, e.y - e.r - 28, '处决', '#ff6b6b');
     spawnParticles(e.x, e.y, '#ff6b6b', 12);
     e.hp = 0;
     killEnemy(e);

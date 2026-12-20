@@ -3616,6 +3616,15 @@ async function visualChecks() {
     rng.combat = v159Rng;
     assert(v159Near.hp < 1000 && enemies.slice(0, 30).every(e => e.hp === 1000),
       'V1.59 镰刀候选预筛：环带附近的命中、远处敌人被跳过且不受伤');
+    // 7) 镰刀「死神降临」直接处决显示 9999!（暴击样式）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; chests = []; obstacles = []; damageNumbers = [];
+    markPick('scythe-execute');
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    const v159ExE = enemies[0]; v159ExE.hp = v159ExE.maxHp * 0.1; v159ExE.bleedT = 3; v159ExE.devStatic = true; v159ExE.devPeaceful = true;
+    assert(tryExecute(v159ExE) && v159ExE.dead
+      && damageNumbers.some(d => d.crit && d.value === 9999 && d.color === '#ff6b6b'),
+      'V1.59 镰刀「死神降临」直接处决：显示红色 9999! 暴击样式');
 
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
