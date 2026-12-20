@@ -2900,8 +2900,9 @@ async function visualChecks() {
     assert(SWORD_TOMB.life === 6 && SWORD_TOMB.max === 6 && SWORD_TOMB.cageDur === 3 && SWORD_TOMB.minCount === 3
       && SWORD_TOMB.linkDist === 130 && TOMB_RADIUS === 60 && TOMB_HP === 0.05
       && SWORD_TOMB.extraDmgMul === 0.10 && SWORD_TOMB.extraDur === 0.5
+      && SWORD_TOMB.qiMaxBounce === 2 && SWORD_TOMB.qiBounceMul === 0.6 && SWORD_TOMB.qiMaxSpawn === 3 && SWORD_TOMB.cageBurnTime === 1
       && Math.abs(cageBonusMul(6) - 1.3) < 1e-9 && Math.abs(cageDurFor(6) - 4.5) < 1e-9,
-      'V1.56 剑冢参数：寿命 6s / 上限 6 / 成笼 ≥3 个且相邻 ≤130px / 组合基础 3s；第 4 个起每多 1 个伤害 +10% 且持续 +0.5s（6 个 = ×1.3 / 4.5s）');
+      'V1.56 剑冢参数：寿命 6s / 上限 6 / 成笼 ≥3 个且相邻 ≤130px / 组合基础 3s；第 4 个起每多 1 个伤害 +10% 且持续 +0.5s（6 个 = ×1.3 / 4.5s）；剑气反弹 ×0.6（最多 2 次）');
     // 阵亡爆发：60px / 5% 最大生命 + 重挂剑印
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
@@ -3007,32 +3008,81 @@ async function visualChecks() {
     spawnTomb(squad.x, squad.y, 0);
     updateTombs(1.3);
     assert(tombs.length === 0, 'V1.56 剑冢会被 Boss 主动击碎');
-    // 联动分支：金雷竹剑 = 持续电击；火焰刀 = 持续灼烧（吃火焰加成）
+    // 联动分支：金雷竹剑 = 持续落雷（可触发闪电范围伤害、不占原本落雷冷却）；火焰刀 = 持续挂可与点燃叠加的焰伤害
     visualSetup(); reset(20261220); state = 'playing';
-    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; cageQis = []; tombSeq = 0;
     inTombDmg = 0; obstacles = []; weapons = []; vines = [];
     addSummon('sword'); addSummon('lightning'); stats.swordLightning = true; stats.swordFire = false;
+    stats.lightningSplashR = 200; stats.lightningSplashPct = 0.5;
     spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
     const v156LEnemy = enemies[enemies.length - 1]; v156LEnemy.devStatic = true; v156LEnemy.devPeaceful = true; v156LEnemy.hp = v156LEnemy.maxHp = 1e6;
+    spawnEnemy('grunt', squad.x + 150, squad.y - 30, { affixes: [] });
+    const v156LSplash = enemies[enemies.length - 1]; v156LSplash.devStatic = true; v156LSplash.devPeaceful = true; v156LSplash.hp = v156LSplash.maxHp = 1e6;
+    const v156LBase = lightningBoltDamage(SWORD_TOMB.lightningPct);
+    lightningCdT = 4.25; const v156Pend0 = lightningPending.length;
     spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
     updateTombs(1 / 60);
-    const v156Lhp0 = v156LEnemy.hp;
+    const v156Lhp0 = v156LEnemy.hp, v156Lshp0 = v156LSplash.hp;
     updateTombs(0.6);
-    assert(cages.length === 1 && cages[0].kind === 'lightning' && v156LEnemy.hp < v156Lhp0,
-      'V1.56 金雷竹剑：剑冢囚笼为持续电击（吃电击 / 元素伤害加成）');
+    assert(cages.length === 1 && cages[0].kind === 'lightning'
+      && Math.abs((v156Lhp0 - v156LEnemy.hp) - v156LBase) < 0.01
+      && Math.abs((v156Lshp0 - v156LSplash.hp) - v156LBase * 0.5) < 0.01
+      && lightningCdT === 4.25 && lightningPending.length === v156Pend0 && lightningBolts.length > 0,
+      'V1.56 金雷竹剑：囚笼持续向笼内敌人落雷（25% 闪电伤害），有闪电范围伤害时照常溅射（笼外 200px 内 50%），且不影响原本落雷冷却 / 队列');
     visualSetup(); reset(20261220); state = 'playing';
-    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; cageQis = []; tombSeq = 0;
     inTombDmg = 0; obstacles = []; weapons = []; vines = [];
     addSummon('sword'); stats.swordLightning = false; stats.swordFire = true; stats.fireFlat = 12;
     spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
     const v156FEnemy = enemies[enemies.length - 1]; v156FEnemy.devStatic = true; v156FEnemy.devPeaceful = true; v156FEnemy.hp = v156FEnemy.maxHp = 1e6;
+    applyBurn(v156FEnemy, 6, 3);   // 普通点燃
+    const v156FMainBurn = burnTotalDps(v156FEnemy);
     spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
     updateTombs(1 / 60);
-    const v156Fhp0 = v156FEnemy.hp;
     updateTombs(0.6);
-    assert(cages.length === 1 && cages[0].kind === 'fire'
-      && Math.abs((v156Fhp0 - v156FEnemy.hp) - (SWORD_TOMB.fireTickDps + 12) * 0.5) < 0.01,
-      'V1.56 火焰刀：剑冢囚笼为持续灼烧，并按火焰伤害加成（+12 火焰专精）放大每跳伤害');
+    const v156FCageDps = (SWORD_TOMB.fireTickDps + 12) * (1 + (stats.burnDamage || 0)) * stats.elementalDamage;
+    assert(cages.length === 1 && cages[0].kind === 'fire' && v156FMainBurn > 0
+      && Math.abs(burnTotalDps(v156FEnemy) - (v156FMainBurn + v156FCageDps)) < 0.01,
+      'V1.56 火焰刀：囚笼持续挂上与点燃并存的焰伤害（普通点燃 ' + v156FMainBurn.toFixed(1) + ' + 焰伤害 ' + v156FCageDps.toFixed(1) + ' dps 叠加，共 ' + burnTotalDps(v156FEnemy).toFixed(1) + '）');
+    const v156Fhp0 = v156FEnemy.hp;
+    updateEnemies(0.5);
+    assert(Math.abs((v156Fhp0 - v156FEnemy.hp) - (v156FMainBurn + v156FCageDps) * 0.5) < 0.6,
+      'V1.56 火焰刀：叠加后的灼烧在世界相位按总 dps 结算（0.5s ≈ 21）');
+    // 无协同：持续发射可在囚笼内反弹的剑气（反弹伤害 ×0.6）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; cageQis = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+    spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+    const v156QE = enemies[enemies.length - 1]; v156QE.devStatic = true; v156QE.devPeaceful = true; v156QE.hp = v156QE.maxHp = 1e6;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+    updateTombs(1 / 60);
+    spawnCageQis(cages[0]);
+    assert(cageQis.length === 1, 'V1.56 无协同：囚笼持续向笼内敌人发射剑气');
+    const v156Qhp0 = v156QE.hp;
+    updateCageQis(0.5);
+    assert(Math.abs((v156Qhp0 - v156QE.hp) - 2.5) < 0.01,
+      'V1.56 无协同：剑气命中敌人（飞剑单次伤害 25% = 2.5）');
+    assert(Math.abs(cageQiHitDmg(10, 0) - 10) < 1e-9 && Math.abs(cageQiHitDmg(10, 1) - 6) < 1e-9
+      && Math.abs(cageQiHitDmg(10, 2) - 3.6) < 1e-9 && SWORD_TOMB.qiMaxBounce === 2,
+      'V1.56 剑气反弹削弱：每次反弹伤害 ×0.6（最多反弹 2 次：10 → 6 → 3.6）');
+    // 剑气撞到牢笼边界后反弹并留在笼内
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; cageQis = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+    updateTombs(1 / 60);
+    const v156Qc = cages[0]; v156Qc.tickT = 999; cageQis = [];
+    const v156Qi = { x: squad.x, y: squad.y - 30, vx: 520, vy: 0, dmg: 10, bounces: 0, hit: new Set(), cage: v156Qc, owner: 0, life: 5 };
+    cageQis.push(v156Qi);
+    let v156Qsteps = 0;
+    while (v156Qsteps < 60 && v156Qi.bounces === 0 && !v156Qi.dead) { updateCageQis(0.02); v156Qsteps++; }
+    assert(v156Qi.bounces === 1 && !v156Qi.dead && pointInPoly(v156Qi.x, v156Qi.y, v156Qc.poly),
+      'V1.56 无协同剑气撞到牢笼边界后会反弹并留在笼内');
+    let v156QRenderThrew = false;
+    try { render(); } catch (err) { v156QRenderThrew = true; }
+    assert(!v156QRenderThrew, 'V1.56 剑气渲染不抛错');
     // 快照 / 读档 / 渲染
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;

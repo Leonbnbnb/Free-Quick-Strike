@@ -2136,6 +2136,7 @@ let chests = [];     // V1.55：障碍物爆出的宝箱（走近自动开启）
 let tombs = [];      // V1.56：剑冢 { tid, x, y, r, hp, maxHp, life, shockT, shockFx, used, owner }
 let cages = [];      // V1.56：剑冢组合囚笼 { owner, members:[tid], poly, t, dur, tickT, kind }
 let tombSeq = 0;
+let cageQis = [];    // V1.56：囚笼内反弹的剑气（无协同持续斩击）
 let inTombDmg = 0;   // 剑冢伤害期间击杀不产生新剑冢（防无限续笼）
 let particles = [];
 let decorations = [];
@@ -3659,7 +3660,7 @@ function buildUpgradePool() {
     if (poolGate(qi > 0) && poolGate(cardLv('sword-tomb') < 1)) {
       pool.push({
         id: 'sword-tomb', name: '飞剑：剑冢',
-        desc: `带剑印的敌人阵亡时原地落下幻影剑，对 ${TOMB_RADIUS}px 内敌人造成其生命上限 ${Math.round(TOMB_HP * 100)}% 的伤害并重新挂上剑印；有 ${Math.round(SWORD_TOMB.spawnChance * 100)}% 概率在原地留下剑冢（${SWORD_TOMB.life}s，每 ${SWORD_TOMB.shockSec}s 震荡周围 ${SWORD_TOMB.shockR}px 造成飞剑单次伤害 ${Math.round(SWORD_TOMB.shockPct * 100)}%）；相邻 ≤${SWORD_TOMB.linkDist}px 的 ${SWORD_TOMB.minCount} 个剑冢会组成囚笼把敌人关在里面并持续 ${SWORD_TOMB.cageDur}s（无协同持续斩击 / 金雷竹剑持续电击 / 火焰刀持续灼烧），第 4 个起每多 1 个囚笼伤害 +${Math.round(SWORD_TOMB.extraDmgMul * 100)}%、持续 +${SWORD_TOMB.extraDur}s；剑冢可被笼内敌人与首领击碎（仅一次，需先选「剑气」）`,
+        desc: `带剑印的敌人阵亡时原地落下幻影剑，对 ${TOMB_RADIUS}px 内敌人造成其生命上限 ${Math.round(TOMB_HP * 100)}% 的伤害并重新挂上剑印；有 ${Math.round(SWORD_TOMB.spawnChance * 100)}% 概率在原地留下剑冢（${SWORD_TOMB.life}s，每 ${SWORD_TOMB.shockSec}s 震荡周围 ${SWORD_TOMB.shockR}px 造成飞剑单次伤害 ${Math.round(SWORD_TOMB.shockPct * 100)}%）；相邻 ≤${SWORD_TOMB.linkDist}px 的 ${SWORD_TOMB.minCount} 个剑冢会组成囚笼把敌人关在里面并持续 ${SWORD_TOMB.cageDur}s（无协同向笼内发射可反弹的剑气，每次反弹伤害 ×${SWORD_TOMB.qiBounceMul} / 金雷竹剑持续落雷（吃闪电范围伤害）/ 火焰刀持续挂上可与点燃叠加的焰伤害），第 4 个起每多 1 个囚笼伤害 +${Math.round(SWORD_TOMB.extraDmgMul * 100)}%、持续 +${SWORD_TOMB.extraDur}s；剑冢可被笼内敌人与首领击碎（仅一次，需先选「剑气」）`,
         weight: 0.8, route: 'sword', apply() { markPick('sword-tomb'); },
       });
     }
@@ -4999,6 +5000,7 @@ function restoreRun(s) {
     chests = s.chests || [];
     tombs = s.tombs || [];
     cages = s.cages || [];
+    cageQis = [];
     tombSeq = s.tombSeq || 0;
     inTombDmg = 0;
     obstacles = s.obstacles || [];
@@ -5509,6 +5511,7 @@ function reset(seed) {
   chests = [];
   tombs = [];
   cages = [];
+  cageQis = [];
   tombSeq = 0;
   inTombDmg = 0;
   particles = [];
@@ -7433,9 +7436,11 @@ const SWORD_TOMB = {
   linkDist: 130, minCount: 3, minArea: 300,  // 相邻 ≤130px 链式成簇；≥3 个且凸包面积达标才成笼
   cageDur: 3, tickSec: 0.5,                  // 组合囚笼基础持续 3s，每 0.5s 结算一次
   extraDmgMul: 0.10, extraDur: 0.5,          // V1.56b：每多 1 个剑冢（第 4 个起）囚笼伤害 +10%、持续时间 +0.5s
-  slashPct: 0.25,                            // 无协同持续斩击 = 飞剑单次伤害 × 25%
-  lightningPct: 0.25,                        // 金雷竹剑持续电击 = lightningBoltDamage(25%)
-  fireTickDps: BURN_DPS * 2,                 // 火焰刀持续灼烧 = 2 × 基础点燃 dps（吃火焰专精 / 严重灼伤 / 元素乘区）
+  slashPct: 0.25,                            // 无协同：每次发射剑气的伤害 = 飞剑单次伤害 × 25%
+  qiSpeed: 520, qiR: 10, qiLife: 1.6, qiMaxSpawn: 3,   // 囚笼内反弹的剑气：速度 / 判定半径 / 寿命 / 每跳最多发射数
+  qiMaxBounce: 2, qiBounceMul: 0.6,          // 剑气最多反弹 2 次，每次反弹后伤害 ×0.6
+  lightningPct: 0.25,                        // 金雷竹剑持续落雷 = lightningBoltDamage(25%)
+  fireTickDps: BURN_DPS * 2, cageBurnTime: 1, // 火焰刀持续挂焰伤害 = 2 × 基础点燃 dps（可与点燃叠加，离开后留存 1s）
   shockR: 50, shockSec: 1, shockPct: 0.10,   // 每冢低伤震荡：每 1s 对 50px 内造成飞剑单次伤害的 10%
   siegeDps: 10, bossSmashCd: 1.2,            // 笼内每只敌人每秒对剑冢 10 伤害；Boss 每 1.2s 击碎一个剑冢
 };
@@ -7593,6 +7598,14 @@ function tombBurst(src) {
 }
 
 // ===== 剑冢 · 震荡 / 囚笼（V1.56 改版） =====
+function signedPolyArea(poly) {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
 function convexHull(pts) {
   const p = pts.slice().sort((a, b) => (a.x - b.x) || (a.y - b.y));
   if (p.length < 3) return p;
@@ -7609,15 +7622,11 @@ function convexHull(pts) {
     up.push(q);
   }
   lo.pop(); up.pop();
-  return lo.concat(up);
+  const hull = lo.concat(up);
+  return signedPolyArea(hull) < 0 ? hull.reverse() : hull;   // 统一为逆时针（内部恒在边左侧）
 }
 function polyArea(poly) {
-  let a = 0;
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i], q = poly[(i + 1) % poly.length];
-    a += p.x * q.y - q.x * p.y;
-  }
-  return Math.abs(a) / 2;
+  return Math.abs(signedPolyArea(poly));
 }
 function pointInPoly(x, y, poly) {
   let inside = false;
@@ -7691,31 +7700,126 @@ function pruneTombsAndCages() {
   }
   cages = cages.filter(c => !c.dead);
 }
+// 火焰刀·焰伤害：单独一条与点燃并存的火伤层（追加到 burnExtra，标记 cage；可与主点燃 / 爆裂额外层叠加）
+function applyCageBurn(e, dps, time) {
+  if (!(dps > 0)) return;
+  if (!e.burnExtra) e.burnExtra = [];
+  let entry = null;
+  for (const b of e.burnExtra) { if (b.cage) { entry = b; break; } }
+  if (entry) { entry.dps = dps; entry.t = time; }
+  else e.burnExtra.push({ dps, t: time, cage: true });
+  e.burnBy = idOfActive();
+}
+// 剑气弹射：伤害随反弹次数衰减（每次反弹 ×0.6）
+function cageQiHitDmg(base, bounces) { return base * Math.pow(SWORD_TOMB.qiBounceMul, bounces || 0); }
+// 无协同：每跳向笼内最多 3 个不同敌人各发射一枚可反弹的剑气
+function spawnCageQis(c) {
+  const inside = [];
+  for (const e of enemies) if (!e.dead && e.hp > 0 && pointInPoly(e.x, e.y, c.poly)) inside.push(e);
+  if (!inside.length) return;
+  const dmg = swordSingleHitDmg() * SWORD_TOMB.slashPct * (c.bonusMul || 1);
+  if (!(dmg > 0)) return;
+  const members = c.members.map(tid => tombByTid(tid)).filter(Boolean);
+  const pool = inside.slice();
+  const n = Math.min(pool.length, SWORD_TOMB.qiMaxSpawn);
+  for (let i = 0; i < n; i++) {
+    const tgt = pool.splice(Math.floor(rngCombat() * pool.length), 1)[0];
+    let src = null, sd = Infinity;
+    for (const m of members) {
+      const dd = Math.hypot(m.x - tgt.x, m.y - tgt.y);
+      if (dd < sd) { sd = dd; src = m; }
+    }
+    const sx = src ? src.x : c.poly[0].x, sy = src ? src.y : c.poly[0].y;
+    const ang = Math.atan2(tgt.y - sy, tgt.x - sx);
+    cageQis.push({
+      x: sx, y: sy, vx: Math.cos(ang) * SWORD_TOMB.qiSpeed, vy: Math.sin(ang) * SWORD_TOMB.qiSpeed,
+      dmg, bounces: 0, hit: new Set(), cage: c, owner: c.owner, life: SWORD_TOMB.qiLife,
+    });
+  }
+}
+// 凸包边界反弹：内部在边左侧 → 找越界最严重的边，按外侧法线反射
+function reflectQiOnPoly(q, poly) {
+  const s = signedPolyArea(poly) >= 0 ? 1 : -1;
+  let worst = 0, best = null;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const ex = b.x - a.x, ey = b.y - a.y;
+    const cr = s * (ex * (q.y - a.y) - ey * (q.x - a.x));
+    if (cr < worst) { worst = cr; best = { ex, ey }; }
+  }
+  if (!best) return false;
+  const len = Math.hypot(best.ex, best.ey) || 1;
+  const nx = s * best.ey / len, ny = -s * best.ex / len;
+  const dot = q.vx * nx + q.vy * ny;
+  if (dot > 0) { q.vx -= 2 * dot * nx; q.vy -= 2 * dot * ny; }
+  return true;
+}
+function updateCageQis(dt) {
+  if (!cageQis.length) return;
+  cageQis = cageQis.filter(q => q.cage && !q.cage.dead && q.cage.t > 0 && cages.indexOf(q.cage) >= 0);
+  if (!cageQis.length) return;
+  const steps = Math.max(1, Math.ceil(dt / 0.05));
+  const h = dt / steps;
+  for (const q of cageQis) {
+    q.life -= dt;
+    if (q.life <= 0) { q.dead = true; continue; }
+    const owner = players[q.owner] || activePlayer;
+    withCtx(owner, () => {
+      for (let s = 0; s < steps && !q.dead; s++) {
+        const ox = q.x, oy = q.y;
+        q.x += q.vx * h; q.y += q.vy * h;
+        if (!pointInPoly(q.x, q.y, q.cage.poly)) {
+          if (q.bounces >= SWORD_TOMB.qiMaxBounce) { q.dead = true; break; }
+          reflectQiOnPoly(q, q.cage.poly);
+          q.bounces++;
+          q.x = ox; q.y = oy;
+        }
+        for (const e of enemies.slice()) {
+          if (e.dead || e.hp <= 0 || q.hit.has(e)) continue;
+          if (Math.hypot(e.x - q.x, e.y - q.y) > SWORD_TOMB.qiR + e.r) continue;
+          q.hit.add(e);
+          inTombDmg++;
+          try { hitEnemy(e, cageQiHitDmg(q.dmg, q.bounces), 0, 0); } finally { inTombDmg--; }
+          if (q.dead) break;
+        }
+      }
+    });
+  }
+  cageQis = cageQis.filter(q => !q.dead);
+}
 function cageTick(c) {
   const owner = players[c.owner] || activePlayer;
   withCtx(owner, () => {
-    let baseDmg = swordSingleHitDmg() * SWORD_TOMB.slashPct;
-    if (c.kind === 'lightning') {
-      const ld = lightningBoltDamage(SWORD_TOMB.lightningPct);
-      if (ld > 0) baseDmg = ld;
-    }
     const bonus = c.bonusMul || 1;
-    const firePerSec = (SWORD_TOMB.fireTickDps + (stats.fireFlat || 0)) * (1 + (stats.burnDamage || 0)) * stats.elementalDamage * bonus;
-    inTombDmg++;
-    try {
+    if (c.kind === 'slash') { spawnCageQis(c); return; }
+    if (c.kind === 'lightning') {
+      // 金雷竹剑：持续对笼内敌人落雷；走 strikeEnemy，因此有闪电范围伤害时会照常溅射，
+      //   且不调用 triggerLightning / 不碰 lightningCdT / lightningPending，与原本的闪电不冲突
+      const dmg = lightningBoltDamage(SWORD_TOMB.lightningPct) * bonus;
+      if (!(dmg > 0)) return;
+      const hit = new Set();
       for (const e of enemies.slice()) {
         if (e.dead || e.hp <= 0) continue;
         if (!pointInPoly(e.x, e.y, c.poly)) continue;
-        const dmg = c.kind === 'fire'
-          ? firePerSec * SWORD_TOMB.tickSec * (e.type === 'boss' ? 0.5 : 1)
-          : baseDmg * bonus;
-        if (dmg > 0) hitEnemy(e, dmg, 0, 0);
+        inTombDmg++;
+        try { strikeEnemy(e, dmg, hit); } finally { inTombDmg--; }
       }
-    } finally { inTombDmg--; }
+      return;
+    }
+    if (c.kind === 'fire') {
+      // 火焰刀：持续挂上与点燃叠加的焰伤害（burnExtra 的独立 cage 层）
+      const dps = (SWORD_TOMB.fireTickDps + (stats.fireFlat || 0)) * (1 + (stats.burnDamage || 0)) * stats.elementalDamage * bonus;
+      if (!(dps > 0)) return;
+      for (const e of enemies.slice()) {
+        if (e.dead || e.hp <= 0) continue;
+        if (!pointInPoly(e.x, e.y, c.poly)) continue;
+        applyCageBurn(e, dps * (e.type === 'boss' ? 0.5 : 1), SWORD_TOMB.cageBurnTime);
+      }
+    }
   });
 }
 function updateTombs(dt) {
-  if (!tombs.length && !cages.length) return;
+  if (!tombs.length && !cages.length) { if (cageQis.length) cageQis = []; return; }
   // 寿命衰减
   for (const t of tombs) {
     t.life -= dt;
@@ -7723,7 +7827,7 @@ function updateTombs(dt) {
     if (t.shockFx > 0) t.shockFx = Math.max(0, t.shockFx - dt);
   }
   pruneTombsAndCages();
-  if (!tombs.length && !cages.length) return;
+  if (!tombs.length && !cages.length) { cageQis = []; return; }
 
   // 1) 每冢低伤震荡（不挂印、击杀不留冢）
   for (const t of tombs) {
@@ -7834,6 +7938,7 @@ function updateTombs(dt) {
   }
   tombs = tombs.filter(t => !t.dead);
   cages = cages.filter(c => !c.dead);
+  updateCageQis(dt);   // 无协同剑气：移动 / 撞墙反弹 / 命中
 }
 
 // 冰冻（硬控）：与点燃 / 减速各自独立抗性
@@ -8868,7 +8973,12 @@ function updateEnemies(dt) {
         for (const b of e.burnExtra) b.t -= dt;
         e.burnExtra = e.burnExtra.filter(b => b.t > 0);
       }
-      if (e.hp <= 0) { killEnemy(e, e.burnBy); continue; }
+      if (e.hp <= 0) {
+        const cageBurnKill = !!(e.burnExtra && e.burnExtra.some(b => b.cage));
+        if (cageBurnKill) inTombDmg++;
+        try { killEnemy(e, e.burnBy); } finally { if (cageBurnKill) inTombDmg--; }
+        continue;
+      }
     }
 
     // 割裂（镰刀）：每秒结算一次 DoT，不进任何伤害乘区
@@ -10909,6 +11019,23 @@ function drawTombs() {
     ctx.fillRect(t.x - 6, t.y - 14, 12, 1.8);
     ctx.globalAlpha = dim;
     if (t.maxHp > 1 && t.hp < t.maxHp) drawBar(t.x, t.y - 27, 20, 3, t.hp / t.maxHp, '#bfe8ff');
+    ctx.globalAlpha = 1;
+  }
+  // 无协同：囚笼内反弹的剑气
+  if (cageQis.length) {
+    ctx.shadowColor = 'rgba(157,224,255,0.9)';
+    ctx.shadowBlur = 8;
+    ctx.strokeStyle = '#eaf8ff';
+    ctx.lineWidth = 2;
+    for (const q of cageQis) {
+      const ang = Math.atan2(q.vy, q.vx);
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(q.x - Math.cos(ang) * 16, q.y - Math.sin(ang) * 16);
+      ctx.lineTo(q.x, q.y);
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
     ctx.globalAlpha = 1;
   }
   ctx.restore();
