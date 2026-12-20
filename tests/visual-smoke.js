@@ -3963,6 +3963,24 @@ async function visualChecks() {
     petOnHit({}, v162Dead, 1, false);
     assert(squad.shield === 2 && squad.petGuardCd === PET_GUARD_CD, 'V1.62 宠物「守护」冷却结束后可再次触发（约 1s 一次）');
 
+    // ==================== V1.63：美术自优化（地面细节 / 林间光柱 / 枪口火光 / 命中火花 / 移动扬尘） ====================
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; bullets = []; weapons = []; obstacles = []; impactFx = [];
+    addWeapon('shotgun');
+    const v163W = getWeapon('shotgun');
+    fireWeapon(v163W, squad.x, squad.y, { x: squad.x + 80, y: squad.y }, { spent: false });
+    assert(v163W.flashT === MUZZLE_FLASH_TIME && MUZZLE_FLASH_TIME > 0, 'V1.63 美术：开火写入枪口火光计时');
+    updateWeapons(0.02);
+    assert(Math.abs(v163W.flashT - (MUZZLE_FLASH_TIME - 0.02)) < 1e-9, 'V1.63 美术：枪口火光快速衰减');
+    for (let i = 0; i < 3; i++) spawnImpactFx(squad.x + i, squad.y, '#fff0c2', i === 0);
+    assert(impactFx.length === 3 && impactFx[0].big === true, 'V1.63 美术：命中 / 击杀火花进入表现队列');
+    updateImpactFx(0.2);
+    assert(impactFx.length === 1 && impactFx[0].big === true, 'V1.63 美术：普通命中火花先消散，击杀扩散环保留更久');
+    squad.moving = true; squad.mvAng = 0.4; v163W.flashT = MUZZLE_FLASH_TIME;
+    let v163RenderThrew = false;
+    try { render(); } catch (err) { v163RenderThrew = true; }
+    assert(!v163RenderThrew, 'V1.63 美术：枪口火光 / 移动扬尘 / 命中火花 / 林间光柱渲染不抛错');
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';

@@ -1360,6 +1360,14 @@ const IRON_GUARD_CD = 1.0;   // V1.62：进化 · 铁壁霰弹「近距离击杀
 const PET_GUARD_CD = 1.0;    // V1.62：宠物「守护」天赋「击杀回盾」内置冷却（秒）
 const LASER_OVERHEAT = { maxLayers: 6, perLayer: 0.025, decaySec: 3, fullPierce: 2 }; // 机枪：过热层（敌人身上）
 const SNIPER_EXECUTE = { normal: 0.25, elite: 0.15, boss: 0.10 }; // 狙击：斩首线（普通 / 精英 / 首领）
+// V1.63 美术：枪口火光的位置系数与颜色（纯表现，不参与判定）
+const MUZZLE_FX = {
+  rifle:   { len: 2.30, color: '#ffe066' },
+  shotgun: { len: 2.15, color: '#ffd07a' },
+  laser:   { len: 2.25, color: '#ff7ab8' },
+  sniper:  { len: 2.45, color: '#d6c4ff' },
+};
+const MUZZLE_FLASH_TIME = 0.085;
 
 // 元素类（局内获得，走「元素伤害」乘区，不吃召唤物加成）
 const ELEMENT_DEFS = {
@@ -2190,6 +2198,7 @@ let lightningBolts = [];
 let iceSpikes = [];  // 冰刺命中特效（碎冰炸裂）
 let petFx = [];      // 宠物技能特效与持续判定（喷火 / 火龙卷 / 熔岩 / 静电场 / 龙威…）
 let blasts = [];     // 火球爆炸特效
+let impactFx = [];   // V1.63 美术：命中火花 / 击杀扩散环（纯表现）
 let swordSlashes = [];  // 飞剑贯穿斩痕
 let hitStop = 0;     // 顿帧剩余时间（贯穿命中时短暂冻结逻辑，渲染照常）
 let lastHitStopT = -1;
@@ -4888,7 +4897,7 @@ function updateTreeSpiritAura(dt) {
         const lim = HIDDEN_BOSS.treeSpiritAuraR + e.r;
         if (dx * dx + dy * dy > lim * lim) continue;
         e.treeSlowT = HIDDEN_BOSS.treeSpiritTick + 0.05;
-        if (hitNow) hitEnemy(e, HIDDEN_BOSS.treeSpiritDmg, 0, 0, { noTreeBonus: true });
+        if (hitNow) hitEnemy(e, HIDDEN_BOSS.treeSpiritDmg, 0, 0, { noTreeBonus: true, quiet: true });
       }
     });
   }
@@ -5349,6 +5358,7 @@ function restoreRun(s) {
     iceSpikes = [];
     petFx = [];
     blasts = [];
+    impactFx = [];
     swordSlashes = [];
     pendingLightning = [];
     lightningCdT = 0;
@@ -5776,6 +5786,7 @@ function reset(seed) {
   iceSpikes = [];
   petFx = [];
   blasts = [];
+  impactFx = [];
   swordSlashes = [];
   pendingLightning = [];
   lightningCdT = 0;
@@ -5997,6 +6008,8 @@ function updateSquad(dt) {
   }
 
   if (squadRootedT > 0) { mx = 0; my = 0; }   // 被藤蔓 / 网缠住时无法移动
+  squad.moving = !!(mx || my);                 // V1.63：供表现层画移动扬尘（只读）
+  if (mx || my) squad.mvAng = Math.atan2(my, mx);
 
   if (mx || my) {
     const l = Math.hypot(mx, my);
@@ -6185,6 +6198,7 @@ function effectiveWeaponRate(w) { return weaponRateMul(w) * (w.berserkT > 0 ? LA
 function updateWeapons(dt) {
   weapons.forEach(w => {
     const def = WEAPON_DEFS[w.type];
+    if (w.flashT > 0) w.flashT = Math.max(0, w.flashT - dt);   // V1.63 美术：枪口火光计时
     if (w.berserkT > 0) w.berserkT = Math.max(0, w.berserkT - dt);
     // V1.54：散弹「贴脸连喷」的追加一轮改为短暂延迟后的第二喷（不再是同一帧叠着打出）
     if (w.twinT > 0) {
@@ -6228,6 +6242,7 @@ function updateWeapons(dt) {
 
 function fireWeapon(w, x, y, target, volleyTag) {
   const def = WEAPON_DEFS[w.type];
+  w.flashT = MUZZLE_FLASH_TIME;   // V1.63 美术：开火瞬间的枪口火光
   const cnt = def.baseCount + w.extraCount;
   const dmg = def.dmg * w.dmgMul * stats.bulletDamage;
   let pierce = w.pierce || 0;
@@ -6611,6 +6626,23 @@ function updateIceSpikes(dt) {
 function updateBlasts(dt) {
   for (const b of blasts) b.life -= dt;
   blasts = blasts.filter(b => b.life > 0);
+}
+
+// V1.63 美术：命中火花 / 击杀扩散环（纯表现，上限 48 条，防止高攻速时堆积）
+const IMPACT_FX_MAX = 48;
+function spawnImpactFx(x, y, color, big) {
+  if (impactFx.length >= IMPACT_FX_MAX) impactFx.shift();
+  const life = big ? 0.26 : 0.14;
+  impactFx.push({ x, y, color: color || '#fff0c2', big: !!big, life, maxLife: life, seed: rngFx() * 6.283 });
+}
+function updateImpactFx(dt) {
+  let j = 0;
+  for (let i = 0; i < impactFx.length; i++) {
+    const f = impactFx[i];
+    f.life -= dt;
+    if (f.life > 0) impactFx[j++] = f;
+  }
+  impactFx.length = j;
 }
 
 // 冰刺：周期性向附近敌人射出冰刺，命中造成元素伤害并附带霜冻减速（可升级冰冻）
@@ -8444,6 +8476,7 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
     dmg -= absorb;
     spawnDamageNumber(e.x, e.y - e.r - 12, absorb, '#7fd8ff');
     sfxHit();
+    if (!(opts && opts.quiet)) spawnImpactFx(e.x, e.y, '#7fd8ff', false);
     if (e.shield <= 0) spawnParticles(e.x, e.y, '#7fd8ff', 10);
     if (dmg <= 0) return;
   }
@@ -8462,6 +8495,8 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
   e.hp -= dmg;
   spawnDamageNumber(e.x, e.y - e.r, shown, dmgColor, big);
   sfxHit();
+  // V1.63 美术：命中火花（普通淡金 / 暴击金色 / 处决白色；树灵祝福的持续跳伤不刷火花避免刷屏）
+  if (!(opts && opts.quiet)) spawnImpactFx(e.x, e.y, exec ? '#ffffff' : (crit ? '#ffb02e' : '#fff0c2'), big);
   // V1.51 毁灭树人进食时被攻击：30% 概率打断 → 原地眩晕 0.5s
   if (e.type === 'boss' && e.kind === 'ruin' && e.ruinState === 'eat' && e.hp > 0 && rngCombat() < HIDDEN_BOSS.eatInterrupt) {
     e.ruinState = ''; e.ruinT = 0; e.stunT = HIDDEN_BOSS.eatStun; e.eatCd = HIDDEN_BOSS.eatCd;
@@ -8507,6 +8542,7 @@ function killEnemy(e, byId, scytheKill) {
   shake = Math.min(10, shake + (e.type === 'boss' ? 8 : 1.5));
   sfxKill();
   spawnParticles(e.x, e.y, ENEMY_TYPES[e.type].color, 8);
+  spawnImpactFx(e.x, e.y, '#ffefc0', true);   // V1.63 美术：击杀瞬间的扩散环
   if (e.type === 'bomber') bomberFuseOnDeath(e);   // 自爆怪：死亡改挂**延迟引信**（V1.31）
   if (e.affixVolatile) affixExplode(e);          // 殉爆词缀：死亡原地爆炸
   if (e.affixSplit) spawnSplitElites(e);         // 分裂词缀：死亡裂成 2 只残血小精英
@@ -11260,6 +11296,19 @@ function buildTerrain() {
     c.fillStyle = i % 3 ? '#9ca87b07' : '#0b282a19';
     c.beginPath(); c.ellipse(x, y, 14 + i % 41, 6 + i % 19, i, 0, Math.PI * 2); c.fill();
   }
+  // V1.63 美术：大块柔和明暗苔斑，给地面一层缓慢起伏的体积感（确定性生成，不进随机流）
+  for (let i = 0; i < 26; i++) {
+    const x = (i * 523.7 + 140) % WORLD.w;
+    const y = (i * 811.3 + 220) % WORLD.h;
+    const rr = 150 + (i % 5) * 42;
+    const light = i % 2 === 0;
+    const g = c.createRadialGradient(x, y, 0, x, y, rr);
+    g.addColorStop(0, light ? 'rgba(92,138,112,0.13)' : 'rgba(6,28,32,0.20)');
+    g.addColorStop(0.65, light ? 'rgba(70,115,95,0.05)' : 'rgba(6,28,32,0.08)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.ellipse(x, y, rr, rr * 0.72, (i % 7) * 0.3, 0, Math.PI * 2); c.fill();
+  }
   // 遗迹石板和远离中央活动区的苔藓。
   for (let y = 60; y < WORLD.h; y += 120) {
     for (let x = 55; x < WORLD.w; x += 112) {
@@ -11284,6 +11333,37 @@ function buildTerrain() {
       c.fillStyle = '#e4d393'; c.fillRect(d.x-1,d.y-1,2,2);
     }
   });
+  // V1.63 美术：低对比草丛 / 落叶 / 野花 / 碎石点缀（确定性坐标，不改变地形判定）
+  for (let i = 0; i < 190; i++) {
+    const x = (i * 947.3 + 77) % WORLD.w;
+    const y = (i * 613.9 + 191) % WORLD.h;
+    const k = i % 10;
+    if (k < 4) {
+      const h = 5 + (i % 5);
+      c.strokeStyle = i % 2 ? 'rgba(100,145,96,0.42)' : 'rgba(120,165,108,0.32)';
+      c.lineWidth = 1.1;
+      for (let j = -1; j <= 1; j++) {
+        c.beginPath(); c.moveTo(x + j * 2, y);
+        c.quadraticCurveTo(x + j * 3 + (i % 3 - 1), y - h * 0.6, x + j * 4 + (i % 5 - 2) * 0.6, y - h);
+        c.stroke();
+      }
+    } else if (k < 6) {
+      c.save(); c.translate(x, y); c.rotate((i % 17) * 0.4);
+      c.fillStyle = i % 2 ? 'rgba(178,150,74,0.30)' : 'rgba(135,160,86,0.28)';
+      c.beginPath(); c.ellipse(0, 0, 4.2, 2, 0, 0, Math.PI * 2); c.fill();
+      c.restore();
+    } else if (k < 8) {
+      c.fillStyle = i % 3 === 0 ? 'rgba(236,214,132,0.58)' : (i % 3 === 1 ? 'rgba(230,170,190,0.48)' : 'rgba(210,230,220,0.44)');
+      for (let p = 0; p < 4; p++) {
+        const a = p * Math.PI / 2 + 0.4;
+        c.beginPath(); c.arc(x + Math.cos(a) * 2.2, y + Math.sin(a) * 2.2, 1.4, 0, Math.PI * 2); c.fill();
+      }
+      c.fillStyle = 'rgba(255,238,170,0.78)'; c.beginPath(); c.arc(x, y, 1.1, 0, Math.PI * 2); c.fill();
+    } else {
+      c.fillStyle = 'rgba(30,48,50,0.35)'; c.beginPath(); c.ellipse(x, y, 4, 2.4, (i % 5) * 0.4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(160,178,160,0.35)'; c.beginPath(); c.ellipse(x - 0.8, y - 0.8, 2.2, 1.2, 0, 0, Math.PI * 2); c.fill();
+    }
+  }
   c.strokeStyle = '#8fbfa524'; c.lineWidth = 1;
   dividers.forEach(y => {
     c.beginPath(); c.moveTo(20,y); c.lineTo(WORLD.w-20,y); c.stroke();
@@ -11303,12 +11383,19 @@ function drawBackground() {
   const w = Math.min(viewW() + 24, WORLD.w - x), h = Math.min(viewH() + 24, WORLD.h - y);
   ctx.drawImage(terrainCache, x, y, w, h, x, y, w, h);
   if (!richEffects()) return;
-  // 低对比萤火只作环境点缀，不覆盖敌人的危险预警。
-  for (let i = 0; i < 18; i++) {
-    const t = reducedMotion.matches ? 0 : gameTime;
+  // 低对比萤火只作环境点缀，不覆盖敌人的危险预警；V1.63：加上呼吸明暗与轻微光晕
+  const t = reducedMotion.matches ? 0 : gameTime;
+  for (let i = 0; i < 24; i++) {
     const px = (i * 137.7) % WORLD.w + Math.sin(t * .4 + i) * 14;
     const py = (i * 293.3) % WORLD.h + Math.cos(t * .3 + i) * 12;
-    ctx.fillStyle = '#d2e8a359'; ctx.beginPath(); ctx.arc(px, py, 1.5, 0, Math.PI * 2); ctx.fill();
+    if (px < camera.x - 10 || px > camera.x + viewW() + 10 || py < camera.y - 10 || py > camera.y + viewH() + 10) continue;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 1.6 + i * 1.7);
+    ctx.fillStyle = `rgba(210,232,163,${(0.18 + pulse * 0.28).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(px, py, 1.1 + pulse * 0.6, 0, Math.PI * 2); ctx.fill();
+    if (i % 3 === 0) {
+      ctx.fillStyle = `rgba(210,232,163,${(0.05 + pulse * 0.06).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(px, py, 4.2 + pulse * 1.6, 0, Math.PI * 2); ctx.fill();
+    }
   }
 }
 
@@ -12305,8 +12392,51 @@ function drawVines() {
     }
   });
 }
+// V1.63 美术：枪口火光（短促星芒 + 前向焰锥；只在开火后的 MUZZLE_FLASH_TIME 内绘制）
+function drawMuzzleFlash(x, y, ang, color, k) {
+  if (!(k > 0)) return;
+  const a = Math.max(0, Math.min(1, k));
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(ang);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = a;
+  const fr = 16 * (0.55 + a * 0.45);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, fr);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.35, color);
+  g.addColorStop(1, 'rgba(255,200,120,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, fr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(0, -2.4 * a); ctx.lineTo(15 * a, 0); ctx.lineTo(0, 2.4 * a); ctx.lineTo(-4 * a, 0);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-5 * a, -7 * a); ctx.lineTo(4 * a, 0);
+  ctx.moveTo(-5 * a, 7 * a); ctx.lineTo(4 * a, 0);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawSoldiers(nameOverride) {
   const r = charRadius();
+  // V1.63 美术：移动时脚下扬尘（纯表现，按时间相位确定，不消耗随机流）
+  if (squad.moving && richEffects()) {
+    const mvAng = squad.mvAng || 0;
+    const mdx = Math.cos(mvAng), mdy = Math.sin(mvAng);
+    for (let i = 0; i < soldiers.length; i++) {
+      const s = soldiers[i];
+      for (let k = 0; k < 3; k++) {
+        const ph = (gameTime * 2.3 + k * 0.33 + i * 0.21) % 1;
+        const px = s.x - mdx * (8 + ph * 16) + Math.sin(i * 2.1 + k * 1.7) * 3;
+        const py = s.y + 12 - mdy * (5 + ph * 9) + 2;
+        ctx.fillStyle = `rgba(186,212,188,${((1 - ph) * 0.16).toFixed(3)})`;
+        ctx.beginPath(); ctx.ellipse(px, py, 2.5 + ph * 4.5, 1.4 + ph * 2.4, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
   // 朝向与 updateWeapons 同一口径：只瞄**武器射程内**真正会开火的目标；
   // 射程内没敌人就退回 squad.aimAng（移动方向 / 上一帧朝向），不再死盯打不到的优先目标。
   const dw0 = weapons[0];
@@ -12317,6 +12447,12 @@ function drawSoldiers(nameOverride) {
 
     // 手持模型跟着**当前主武器**走（局内捡到别的武器时剪影也会跟着换）
     drawCharacter(ctx, s.x, s.y, r, ang, meta.character, { time: gameTime, phase: i * .73, weaponType: (weapons[0] && weapons[0].type) || meta.equipped.weapon });
+    // V1.63 美术：开火瞬间的枪口火光（按主武器配色）
+    const wMain = weapons[0];
+    if (wMain && wMain.flashT > 0) {
+      const mf = MUZZLE_FX[wMain.type] || MUZZLE_FX.rifle;
+      drawMuzzleFlash(s.x + Math.cos(ang) * r * mf.len, s.y + Math.sin(ang) * r * mf.len, ang, mf.color, wMain.flashT / MUZZLE_FLASH_TIME);
+    }
 
     // 被网缠住（V1.50）：身上套一张明显的藤蔓网（外圈 + 菱形网面 + 两片叶子）
     if ((squad.netT || 0) > 0) {
@@ -14657,6 +14793,35 @@ function drawBlasts() {
   });
 }
 
+// V1.63 美术：命中火花 / 击杀扩散环（加色混合；只读 impactFx，不消耗随机流）
+function drawImpactFx() {
+  if (!impactFx.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const f of impactFx) {
+    const k = Math.max(0, f.life / f.maxLife);
+    const grow = 1 - k;
+    ctx.save();
+    ctx.translate(f.x, f.y);
+    ctx.globalAlpha = k * 0.85;
+    ctx.strokeStyle = f.color;
+    ctx.lineWidth = f.big ? 2 : 1.2;
+    const rr = (f.big ? 7 : 3.5) + grow * (f.big ? 15 : 7);
+    ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.stroke();
+    const rays = f.big ? 6 : 4;
+    for (let i = 0; i < rays; i++) {
+      const a = f.seed + i * (Math.PI * 2 / rays) + grow * 0.3;
+      const r0 = rr * 0.55, r1 = rr + (f.big ? 5 : 3) * k + 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawParticles() {
   if (!particles.length) return;
   const rich = richEffects();   // V1.59：每帧只取一次环境特效设置
@@ -14748,8 +14913,30 @@ function drawHUD() {
 function drawAtmosphere() {
   // 屏幕边缘表现不会改变世界坐标或碰撞。
   const low = squadMaxHp > 0 && squadHp / squadMaxHp < .3 && isLive();
+  // V1.63 美术：斜向林间光柱（缓慢摆动、纯表现；精简特效 / 减少动态时关闭）
+  if (richEffects()) {
+    const t = reducedMotion.matches ? 0 : gameTime;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const sway = Math.sin(t * 0.16 + i * 2.1) * 26;
+      const x = W * (0.12 + i * 0.3) + sway;
+      const g = ctx.createLinearGradient(x, 0, x + W * 0.22, H * 0.9);
+      g.addColorStop(0, `rgba(198,236,196,${(0.045 + i * 0.012).toFixed(3)})`);
+      g.addColorStop(0.45, 'rgba(170,220,190,0.02)');
+      g.addColorStop(1, 'rgba(170,220,190,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x - 26, 0); ctx.lineTo(x + 34, 0);
+      ctx.lineTo(x + W * 0.22 + 150, H * 0.92); ctx.lineTo(x + W * 0.22 - 40, H * 0.92);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  const lowPulse = low ? 0.5 + 0.5 * Math.sin(gameTime * 6) : 0;
   const g = ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.7);
-  g.addColorStop(0,'#00000000'); g.addColorStop(1,low ? '#b6403655' : '#061c243b');
+  g.addColorStop(0,'#00000000');
+  g.addColorStop(1, low ? `rgba(182,64,54,${(0.28 + lowPulse * 0.12).toFixed(3)})` : '#061c243b');
   ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
   if (enemySlowT > 0) { ctx.strokeStyle = '#a3e5e755'; ctx.lineWidth = 5; ctx.strokeRect(3,3,W-6,H-6); }
 }
@@ -14783,6 +14970,7 @@ function render() {
   drawBossTelegraph();
   drawIceSpikes();
   drawEnemies();
+  drawImpactFx();                 // V1.63 美术：命中火花 / 击杀扩散环（压在敌人上层）
   drawForestAllies();             // 树林庇护：友方树灵（V1.51）
   drawBullets();
   drawEnemyBullets();
@@ -14921,6 +15109,7 @@ function update(dt) {
   updateLightningBolts(dt);
   updateIceSpikes(dt);
   updateBlasts(dt);
+  updateImpactFx(dt);     // V1.63 美术：命中火花 / 击杀环寿命
   updateDrops(dt);
   updateSpawning(dt);
   updateObstacles(dt);
