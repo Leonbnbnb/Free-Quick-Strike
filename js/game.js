@@ -1147,8 +1147,11 @@ const ENEMY_TYPES = {
 // 这里把它们的曲线折半（倍率 = 1 + (全场倍率 - 1) × 系数），保留前期的基数优势。
 const HEAVY_HP_CURVE = { elite: 0.5, treant: 0.5 };
 
-// V1.38：全时段怪物血量整体上调（含小怪 / 精英 / 首领 / 树怪，乘在基础血量与成长曲线之后）
-const ENEMY_HP_MUL = 1.25;
+// 全时段怪物血量整体倍率（含小怪 / 精英 / 首领 / 树怪，乘在基础血量与成长曲线之后）
+// V1.38：1.25；V1.61：1.25 → 1.45（配合移速下调，全时期基础血量再抬高）
+const ENEMY_HP_MUL = 1.45;
+// V1.61：怪物移速整体倍率（在基础移速 × 波次成长 × 前期加成之后；-15%）
+const ENEMY_SPEED_MUL = 0.85;
 
 // ---- 自爆怪（V1.31 重做）----
 // 三条行为：① 靠近玩家到「引信距离」立刻点燃引信（短暂蓄爆后炸）；② 被击杀改为**延迟引信**爆炸
@@ -1866,7 +1869,7 @@ const BOSS_BUFFS = [
   },
   {
     id: 'syn-thunder-scythe', name: '紫电雷镰', synergy: true, once: true, exclusive: 'scythe-enchant',
-    desc: `镰刀攻击敌人时 ${Math.round(SYNERGY_SCYTHE_CHANCE * 100)}% 概率追加一次雷击（伤害为雷击的 ${Math.round(SYNERGY_SCYTHE_LIGHTNING_PCT * 100)}%），刀刃附带闪电特效（需「召唤：镰刀」+「元素：雷电」，与「烈焰镰」二选一）`,
+    desc: `镰刀攻击敌人时 ${Math.round(SYNERGY_SCYTHE_CHANCE * 100)}% 概率追加一次雷击（伤害为雷击的 ${Math.round(SYNERGY_SCYTHE_LIGHTNING_PCT * 100)}%，只打被镰刀命中的目标、不触发范围溅射），刀刃附带闪电特效（需「召唤：镰刀」+「元素：雷电」，与「烈焰镰」二选一）`,
     req: () => hasSummon('scythe') && hasSummon('lightning'),
     apply() { stats.scytheLightning = true; const s = getSummon('scythe'); if (s) s.enchant = 'lightning'; },
   },
@@ -1931,7 +1934,7 @@ const EVOLUTIONS = [
     apply() { const w = getWeapon('shotgun'); w.splitCount = 4; w.dmgMul *= 1.3; },
   },
   {
-    id: 'evo-shotgun-guard', name: '进化 · 铁壁霰弹', desc: '散弹：近距离（110px 内）击杀敌人时回复 3 点队伍生命与 2 点护盾',
+    id: 'evo-shotgun-guard', name: '进化 · 铁壁霰弹', desc: '散弹：近距离（110px 内）击杀敌人时回复 3 点队伍生命与 1 点护盾',
     route: 'shotgun', need: 3,
     req: () => { const w = getWeapon('shotgun'); return !!w && (w.extraCount || 0) > 0 && (w.spreadMul || 1) < 1; },
     apply() { getWeapon('shotgun').closeGuard = true; },
@@ -3311,7 +3314,10 @@ function buildUpgradePool() {
   pool.push({ id: 'heal', name: '医疗包', desc: '全队回复 40% 生命', weight: W_LOW, apply() { healAll(CFG.healAmount); } });
   // V1.53：增援卡已移除（队伍规模固定）；弹速固定为武器数值（弹速卡已移除）
   pool.push({ id: 'pickup', name: '拾取范围 +30%', desc: '经验光球磁吸更远', weight: W_NORM, apply() { stats.pickupRange *= 1.3; } });
-  pool.push({ id: 'shield', name: '护盾 +20', desc: '护盾抵挡伤害，破盾 5 秒后恢复', weight: W_NORM, apply() { squad.shieldMax += 20; squad.shield += 20; learnTag('护盾：受伤先扣盾，破盾 5 秒后恢复'); } });
+  // V1.61：护盾牌改为最多 4 次（原来无上限、可无限叠盾上限并当场回满 20 盾）
+  if (poolGate(canPick('shield', SHIELD_CARD_MAX))) {
+    pool.push({ id: 'shield', name: '护盾 +20', desc: `护盾抵挡伤害，破盾 5 秒后恢复（最多 ${SHIELD_CARD_MAX} 次）`, weight: W_NORM, apply() { markPick('shield'); squad.shieldMax += 20; squad.shield += 20; learnTag('护盾：受伤先扣盾，破盾 5 秒后恢复'); } });
+  }
   // ===== 守护线（V1.35）：守护 → 盾反 → 坚定守护，严格按顺序解锁 =====
   if (poolGate(squad.shieldMax > 0)) {
     const gLv = cardLv('guardian');
@@ -3938,7 +3944,8 @@ function separateEnemies() {
     if (e.r > maxR) maxR = e.r;
   }
   const n = list.length;
-  if (n < 2) return;
+  if (n < 2) return false;
+  let moved = false;
   list.sort((a, b) => a.x - b.x);
   for (let i = 0; i < n; i++) {
     const a = list[i];
@@ -3958,12 +3965,16 @@ function separateEnemies() {
       if (d < 0.001) { ux = 1; uy = 0; d = 1; }      // 完全重合：沿 +x 随便推开
       else { ux = dx / d; uy = dy / d; }
       const bBoss = b.type === 'boss';
-      const wa = (aBoss && bBoss) ? b.r / minD : aBoss ? 0 : bBoss ? 1 : b.r / minD;
+      // V1.61：体质按面积（r²）分配推开量 —— 大体型更难被小怪挤动，减少大小体型互推时的穿插
+      const aM = aR * aR, bM = b.r * b.r;
+      const wa = (aBoss && bBoss) ? bM / (aM + bM) : aBoss ? 0 : bBoss ? 1 : bM / (aM + bM);
       const push = minD - d;
       a.x -= ux * push * wa;          a.y -= uy * push * wa;
       b.x += ux * push * (1 - wa);    b.y += uy * push * (1 - wa);
+      moved = true;
     }
   }
+  return moved;
 }
 
 // 敌人不能与小兵（玩家）重叠：把敌人逐个推出小兵的碰撞圈。
@@ -3972,6 +3983,7 @@ const CONTACT_PAD = 6;
 // V1.37 双人：**每名玩家的小兵**都要把敌人推开（否则敌人会叠在客机身上）。
 // 单人局与改动前完全等价（players 只有 P1，循环退化成 for e { for s }）。
 function separateEnemiesFromSquad() {
+  let moved = false;
   for (const p of players) {
     const arr = soldiersOf(p);
     if (!arr.length) continue;
@@ -3984,12 +3996,14 @@ function separateEnemiesFromSquad() {
         const d2 = dx * dx + dy * dy;
         if (d2 >= minD * minD) continue;
         const d = Math.sqrt(d2);
-        if (d < 0.001) { e.x = s.x + minD; e.y = s.y; continue; }   // 完全重合：沿 +x 推开
+        if (d < 0.001) { e.x = s.x + minD; e.y = s.y; moved = true; continue; }   // 完全重合：沿 +x 推开
         e.x = s.x + (dx / d) * minD;
         e.y = s.y + (dy / d) * minD;
+        moved = true;
       }
     }
   }
+  return moved;
 }
 
 function resolveEnemyCollisions() {
@@ -4037,9 +4051,12 @@ function resolveEnemyCollisions() {
   solveObstacles();
   // 「敌人互推」与「推出玩家圈」交替迭代：两者会互相破坏对方的结果（小兵把敌人压成一层壳、
   // 壳上装不下就得往外挤），各跑各的收敛不彻底，交替投影能把密集堆叠理得更干净。
-  for (let pass = 0; pass < 2; pass++) {
-    separateEnemies();
-    separateEnemiesFromSquad();
+  // V1.61：从固定 2 趟改为「最多 3 趟、稳定即停」——稀疏场景第 1 趟无位移就提前结束（更快），
+  //   密集堆叠多补一趟把残余重叠压下去。
+  for (let pass = 0; pass < 3; pass++) {
+    const a = separateEnemies();
+    const b = separateEnemiesFromSquad();
+    if (!a && !b) break;
   }
   // 收尾再解一次障碍物：上面的推挤可能把敌人挤进树木 / 石柱里（穿障比轻微重叠更显眼）
   solveObstacles();
@@ -6125,7 +6142,8 @@ function fireWeapon(w, x, y, target, volleyTag) {
     const bx = x + Math.cos(volley + Math.PI / 2) * off;
     const by = y + Math.sin(volley + Math.PI / 2) * off;
     let ang = volley + t * spread + (rngCombat() - 0.5) * gap * 0.8;   // 锥内固定角 + 少量抖动
-    const b = { x: bx, y: by, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, dmg, r: def.tracer ? 4 : 3, aoe: 0, burnDps: 0, burnTime: 0, color: def.color, pierce, split, splitCount, hit: null, tracer: !!def.tracer, volley: volleyTag, wtype: w.type };
+    const b = { x: bx, y: by, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, dmg, r: def.tracer ? 4 : 3, aoe: 0, burnDps: 0, burnTime: 0, color: def.color, pierce, split, splitCount, hit: null, tracer: !!def.tracer, volley: volleyTag, wtype: w.type,
+      extra: i >= def.baseCount };   // V1.61：额外一组弹丸（弹丸 +N 卡）单独标记，绘制时用不同造型
     if (def.falloff) {                 // 距离衰减：命中时按飞行距离结算（贴脸增伤、远距减伤）
       b.sx = bx; b.sy = by;
       b.fo = def.falloff;
@@ -6154,7 +6172,7 @@ function falloffMul(b) {
 let lastGuardText = 0;
 function closeKillReward() {
   healSquad(3);
-  if (squad.shieldMax > 0) squad.shield = Math.min(squad.shieldMax, squad.shield + 2);
+  if (squad.shieldMax > 0) squad.shield = Math.min(squad.shieldMax, squad.shield + 1);   // V1.61：击杀回盾 +2 → +1
   if (gameTime - lastGuardText > 0.5) {
     lastGuardText = gameTime;
     spawnFloatText(squad.x, squad.y - 38, '抵近 +3', '#9be060');
@@ -6245,7 +6263,9 @@ function updateScythe(s, prevAngle) {
           if (reapLv > 0) leechHeal(dealt * SCYTHE_REAP_LEECH[reapLv - 1], '#ff8f9a');   // 噬魂：割裂目标额外回血
           // 协同「紫电雷镰」/「烈焰镰」（V1.56）：镰刀命中时按概率追加雷击 / 点燃（二选一，见 exclusive）
           if (e.hp > 0 && stats.scytheLightning && rngCombat() < SYNERGY_SCYTHE_CHANCE) {
-            strikeEnemy(e, lightningBoltDamage(SYNERGY_SCYTHE_LIGHTNING_PCT), new Set());
+            // V1.61：紫电雷镰的追加雷击是「局部落雷」—— 只结算被镰刀命中的这个目标，
+            //   不走 lightningSplash / 过载爆炸，避免实际伤害范围超出镰刀扫过的圈。
+            strikeEnemy(e, lightningBoltDamage(SYNERGY_SCYTHE_LIGHTNING_PCT), new Set(), true);
           }
           if (e.hp > 0 && stats.scytheFire && rngCombat() < SYNERGY_SCYTHE_CHANCE) {
             applyBurn(e, BURN_DPS, BURN_TIME);
@@ -6392,19 +6412,22 @@ function triggerLightning() {
   }
 }
 
-function strikeEnemy(e, dmg, hit) {
+function strikeEnemy(e, dmg, hit, local) {
   if (stats.vuln > 0) dmg *= 1 + stats.vuln;      // 易伤同样作用于雷电
   e.hp -= dmg;
   creditPlayer(idOfActive(), dmg, false);         // 结算页战绩（落雷直击不走 hitEnemy，得在这里单记）
   spawnDamageNumber(e.x, e.y, dmg, '#9de0ff');
   sfxThunder();
-  spawnLightningBolt(e.x, e.y, stats.lightningSplashR || 0);
+  // V1.61：local = 局部落雷（紫电雷镰的追加雷击）—— 不展开闪电专精范围圈 / 溅射，也不触发过载爆炸
+  spawnLightningBolt(e.x, e.y, local ? 0 : (stats.lightningSplashR || 0));
   if (stats.lifesteal > 0) leechHeal(dmg * stats.lifesteal);
   if (e.hp <= 0) killEnemy(e);
   hit.add(e);
-  lightningSplash(e, dmg);
-  // 协同「过载」（V1.35）：闪电击中燃烧中的敌人时引发爆炸
-  if (stats.overload && e.burnT > 0 && !e.dead) overloadBlast(e);
+  if (!local) {
+    lightningSplash(e, dmg);
+    // 协同「过载」（V1.35）：闪电击中燃烧中的敌人时引发爆炸
+    if (stats.overload && e.burnT > 0 && !e.dead) overloadBlast(e);
+  }
 }
 
 // 协同「过载」：以被击中的燃烧敌人为中心炸开一圈固定伤害
@@ -7551,7 +7574,7 @@ function tryShotgunSplit(e, b) {
   for (let i = 0; i < n; i++) {
     const ang = base + (t ? (rngCombat() - 0.5) * 0.5 : (i - (n - 1) / 2) * 0.2);
     // V1.37：同上（二次生成的子弹）—— 这发碎片也要自己盖归属戳，否则双人时会算到房主头上
-    bullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * def.speed, vy: Math.sin(ang) * def.speed, dmg: b.dmg, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: def.color, pierce: 0, split: 0, hit: null, wtype: 'shotgun', owner: idOfActive() });
+    bullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * def.speed, vy: Math.sin(ang) * def.speed, dmg: b.dmg, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: def.color, pierce: 0, split: 0, hit: null, wtype: 'shotgun', frag: true, owner: idOfActive() });
   }
   spawnParticles(e.x, e.y, '#c6ff8a', 6);
 }
@@ -7652,6 +7675,7 @@ const SCYTHE_MASTERY_DMG = [2, 5, 9];                // 镰刀专精：固定伤
 const SCYTHE_MASTERY_CD = [0.08, 0.15, 0.25];        // 镰刀专精：命中冷却 -8% / -15% / -25%
 
 // ===== 守护线（V1.35）：护盾 → 守护 → 盾反 → 坚定守护，四级严格前置 =====
+const SHIELD_CARD_MAX = 4;                           // V1.61：「护盾 +20」最多选 4 次（原无上限）
 const GUARDIAN_SHIELD = [5, 15, 30];                 // 守护：护盾上限 +N（累计值）
 const GUARDIAN_MOVE = [0.05, 0.10, 0.15];            // 守护：拥有护盾时移速 +N%（累计值）
 const SHIELD_THORNS = [0.10, 0.25, 0.40];            // 盾反：护盾激活时受击反弹伤害的比例
@@ -8638,15 +8662,48 @@ function enemySpeed(e) {
 }
 function enemyDmg(e, base) { return (base === undefined ? e.dmg : base) * (e.buffDmg || 1); }
 
+// V1.61：前进方向上的障碍物绕行。只对「在正前方锥形内、已经靠得很近」的障碍物生效；
+// 沿障碍物切线滑过去（用障碍物→目标方向选同侧，纯几何决定、无需额外状态），避免顶在树 / 石柱上原地卡住。
+function enemySteer(e, target, ux, uy) {
+  if (!obstacles.length) return null;
+  let best = null, bestD = 1e9;
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    if (o.dead) continue;
+    const or = o.type === 'tree' ? ((o.grow || 0) < 1 ? 0 : o.r) : o.r;
+    if (or <= 0) continue;
+    const limit = e.r + or + 30;
+    const dx = o.x - e.x, dy = o.y - e.y;
+    if (dx > limit || dx < -limit || dy > limit || dy < -limit) continue;   // 粗筛，跳过绝大部分障碍物
+    const d = Math.hypot(dx, dy);
+    if (d > limit || d < 1e-4) continue;
+    if (dx * ux + dy * uy < d * 0.15) continue;                            // 在身后 / 侧后方不绕
+    if (d < bestD) { bestD = d; best = o; }
+  }
+  if (!best) return null;
+  const rx = e.x - best.x, ry = e.y - best.y;
+  const rl = Math.hypot(rx, ry) || 1;
+  const t1x = -ry / rl, t1y = rx / rl;                 // 障碍物切线方向
+  const tgx = target.x - best.x, tgy = target.y - best.y;
+  const sign = (t1x * tgx + t1y * tgy) >= 0 ? 1 : -1;  // 取朝向目标那一侧的切线
+  const tx = t1x * sign, ty = t1y * sign;
+  // 切向为主 + 少量朝目标的推进分量：既绕得开，也不会绕着障碍物原地转圈
+  const nx = tx * 0.84 + ux * 0.16, ny = ty * 0.84 + uy * 0.16;
+  const nl = Math.hypot(nx, ny) || 1;
+  return { x: nx / nl, y: ny / nl };
+}
+
 function moveEnemy(e, target, dt) {
   if (e.devStatic) return;                                           // 调试：站桩敌人不移动
   if (e.freezeT > 0) return;                                        // 冰冻：完全无法移动
   const dx = target.x - e.x, dy = target.y - e.y;
   const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const steer = enemySteer(e, target, ux, uy);                      // V1.61：绕障转向（无遮挡时 null，原路径不变）
   const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1);
   const sp = enemySpeed(e) * slow;
-  e.x += (dx / len) * sp * dt;
-  e.y += (dy / len) * sp * dt;
+  e.x += (steer ? steer.x : ux) * sp * dt;
+  e.y += (steer ? steer.y : uy) * sp * dt;
 }
 
 function fireEnemyBullet(e, target) {
@@ -10029,7 +10086,7 @@ function spawnEnemy(type, px, py, opts = {}) {
 
   const e = {
     x, y, hp, maxHp: hp,
-    speed: (bossDef ? bossDef.speed : def.speed) * enemySpeedScale() * earlySpeedMul() * (opts.speedMul || 1),
+    speed: (bossDef ? bossDef.speed : def.speed) * enemySpeedScale() * earlySpeedMul() * ENEMY_SPEED_MUL * (opts.speedMul || 1),
     r: def.r,
     // V1.39：接触伤害统一走线性成长（首领 / 小怪同一条曲线；小怪额外吃前 3 波减负档）
     dmg: def.dmg * enemyDmgScale() * earlyDmgMul() * (opts.dmgMul || 1),
@@ -12410,20 +12467,10 @@ function drawSwordBlade(b, sizeMul, enchant) {
   ctx.restore();
 }
 
-function drawSummons() {
+// V1.61：镰刀单独成层画在「角色下层」（见 render()），这样体型叠得很大时也不会把角色挡住。
+// 同时按刀身与角色的重叠程度略微降低不透明度，保证大镰刀从角色身后扫过时角色仍然清晰。
+function drawScythes() {
   summons.forEach(s => {
-    if (s.type === 'sword') {
-      const ench = s.enchant || null;
-      (s.blades || []).forEach(b => drawSwordBlade(b, s.sizeMul || 1, ench));
-      // V1.57 万剑：剑冢化成的临时飞剑（半透明 + 无协同特效，10s 后消散）
-      if (s.tempBlades && s.tempBlades.length) {
-        ctx.save();
-        ctx.globalAlpha = 0.82;
-        s.tempBlades.forEach(b => drawSwordBlade(b, s.sizeMul || 1, null));
-        ctx.restore();
-      }
-      return;
-    }
     if (s.type !== 'scythe') return;
     const def = SUMMON_DEFS.scythe;
     const cnt = def.baseCount + s.extraCount;
@@ -12431,11 +12478,15 @@ function drawSummons() {
     const rad = def.orbitRadius;                    // 与伤害判定一致：环半径固定
     const anchor = scytheAnchor();
     const enchant = s.enchant || null;              // V1.56：协同「紫电雷镰 / 烈焰镰」的刀刃特效
+    const visR = size * 1.36;
+    const inner = rad - visR;                       // 刀身内侧到锚点的最近距离
+    const alpha = inner < 34 ? Math.max(0.55, 1 - (34 - inner) / 70) : 1;
     for (let i = 0; i < cnt; i++) {
       const a = (s.orbitAngle || 0) + (Math.PI * 2 / cnt) * i;
       const bx = anchor.x + Math.cos(a) * rad;
       const by = anchor.y + Math.sin(a) * rad;
       ctx.save();
+      ctx.globalAlpha = alpha;
       // V1.57：挥砍残影改为两层渐变圆弧（外淡内亮），颜色随协同 / 进化切换
       const trailCol = enchant === 'lightning' ? '157,224,255' : enchant === 'fire' ? '255,157,92' : (s.evolved ? '239,180,214' : '160,218,196');
       ctx.lineCap = 'round';
@@ -12471,7 +12522,26 @@ function drawSummons() {
       ctx.fillStyle = enchant === 'fire' ? '#ffb067' : enchant === 'lightning' ? '#a9e4ff' : (s.evolved ? '#efb4d6' : '#a6d8c9');
       ctx.beginPath(); ctx.arc(sx0, sy0, 2.6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = alpha;
       drawScytheBlade(bx, by, a, size, s.evolved, enchant);
+      ctx.restore();
+    }
+  });
+}
+
+// 飞剑（画在角色上层）
+function drawSummons() {
+  summons.forEach(s => {
+    if (s.type !== 'sword') return;
+    const ench = s.enchant || null;
+    (s.blades || []).forEach(b => drawSwordBlade(b, s.sizeMul || 1, ench));
+    // V1.57 万剑：剑冢化成的临时飞剑（半透明 + 无协同特效，10s 后消散）
+    if (s.tempBlades && s.tempBlades.length) {
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      s.tempBlades.forEach(b => drawSwordBlade(b, s.sizeMul || 1, null));
+      ctx.restore();
     }
   });
 }
@@ -14207,15 +14277,45 @@ function drawBullets() {
       ctx.translate(b.x, b.y);
       ctx.rotate(ang);
       if (b.wtype === 'shotgun') {                   // 散弹：小圆弹丸 + 短拖尾
-        ctx.strokeStyle = 'rgba(155,224,96,0.45)';
-        ctx.lineWidth = b.r * 1.1; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(0, 0); ctx.stroke();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = 'rgba(155,224,96,0.5)';
-        ctx.beginPath(); ctx.arc(0, 0, b.r * 2.1, 0, Math.PI * 2); ctx.fill();
-        ctx.globalCompositeOperation = 'source-over';
-        ctx.fillStyle = '#e9ffd0';
-        ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill();
+        if (b.frag) {                                // V1.61：击杀分裂碎片 —— 更小的亮绿菱形 + 淡拖尾
+          ctx.strokeStyle = 'rgba(198,255,138,0.45)';
+          ctx.lineWidth = b.r * 0.9; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(0, 0); ctx.stroke();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = 'rgba(220,255,160,0.55)';
+          ctx.beginPath(); ctx.arc(0, 0, b.r * 2.4, 0, Math.PI * 2); ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = '#f4ffd9';
+          ctx.beginPath();
+          ctx.moveTo(b.r * 1.55, 0); ctx.lineTo(0, -b.r * 0.9); ctx.lineTo(-b.r * 1.35, 0); ctx.lineTo(0, b.r * 0.9);
+          ctx.closePath(); ctx.fill();
+        } else if (b.extra) {                        // V1.61：额外一组弹丸 —— 金绿菱形 + 双环光晕，与基础青绿圆弹区分
+          ctx.strokeStyle = 'rgba(255,232,120,0.5)';
+          ctx.lineWidth = b.r * 1.05; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(-11, 0); ctx.lineTo(0, 0); ctx.stroke();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = 'rgba(255,226,96,0.5)';
+          ctx.beginPath(); ctx.arc(0, 0, b.r * 2.6, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(255,246,180,0.7)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(0, 0, b.r * 1.85, 0, Math.PI * 2); ctx.stroke();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = '#fff4a8';
+          ctx.beginPath();
+          ctx.moveTo(b.r * 1.7, 0); ctx.lineTo(0, -b.r * 1.05); ctx.lineTo(-b.r * 1.7, 0); ctx.lineTo(0, b.r * 1.05);
+          ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(0, 0, b.r * 0.55, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.strokeStyle = 'rgba(155,224,96,0.45)';
+          ctx.lineWidth = b.r * 1.1; ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(0, 0); ctx.stroke();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = 'rgba(155,224,96,0.5)';
+          ctx.beginPath(); ctx.arc(0, 0, b.r * 2.1, 0, Math.PI * 2); ctx.fill();
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.fillStyle = '#e9ffd0';
+          ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill();
+        }
       } else if (b.wtype === 'laser') {              // 机枪：粉色能量束
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = 'rgba(255,77,141,0.5)';
@@ -14560,6 +14660,7 @@ function render() {
   drawEnemyStrikes();             // 织网者的落点红圈预警 / 落网藤网（V1.50）
   drawRuinGround();               // 毁灭树人：种子 / 投掷红圈 / 蓄力预警（V1.51）
   drawBossDropRing();             // 首王落点预警圈（V1.31）
+  drawScythes();      // V1.61：镰刀画在角色下层（体型放大后不会挡住角色）
   drawAllPlayers();   // V1.37：双人时两名玩家都画（各自的手持武器 / 护盾 / 血条）
   drawVines();
   drawSummons();

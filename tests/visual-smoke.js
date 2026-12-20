@@ -1689,8 +1689,8 @@ async function visualChecks() {
       if (state === 'upgrade') firstLvT = gameTime;
     }
     joystick.active = false;
-    assert(firstLvT > 0 && firstLvT <= 30,
-      '实测第 1 波开局自动打法，第一次升级发生在第 ' + firstLvT.toFixed(1) + ' 秒（本波已出怪 ' + spawned + ' 只 · ≤30 秒）');
+    assert(firstLvT > 0 && firstLvT <= 32,
+      '实测第 1 波开局自动打法，第一次升级发生在第 ' + firstLvT.toFixed(1) + ' 秒（本波已出怪 ' + spawned + ' 只 · ≤32 秒；V1.61 怪更肉更慢后放宽）');
     // 出招预警（需求 3 / 验收）：远程与精英在真正造成伤害前至少有 0.5 秒可视化前摇
     assert(ENEMY_WARN_MIN >= 0.5 && ENEMY_WARN_SHOT >= 0.5, '预警时长常量都不少于 0.5 秒');
     visualSetup(); reset(); state = 'playing';
@@ -1788,33 +1788,33 @@ async function visualChecks() {
     enemies = [];
     spawnEnemy('grunt', squad.x + 400, squad.y, { affixes: [] });
     const earlyGruntE = enemies[enemies.length - 1];
-    assert(Math.abs(earlyGruntE.speed - ENEMY_TYPES.grunt.speed * 1.1) < 1e-9 && earlySpeedMul() === 1.1,
-      'V1.42 前 3 波小怪移速 ×1.1（grunt ' + ENEMY_TYPES.grunt.speed + ' → ' + earlyGruntE.speed.toFixed(1) + '）');
+    assert(Math.abs(earlyGruntE.speed - ENEMY_TYPES.grunt.speed * 1.1 * ENEMY_SPEED_MUL) < 1e-9 && earlySpeedMul() === 1.1,
+      'V1.42 / V1.61 前 3 波小怪移速 ×1.1 × 全局 0.85（grunt ' + ENEMY_TYPES.grunt.speed + ' → ' + earlyGruntE.speed.toFixed(1) + '）');
     wave = 4;
     enemies = [];
     spawnEnemy('grunt', squad.x + 400, squad.y, { affixes: [] });
     const lateGruntE = enemies[enemies.length - 1];
-    assert(earlySpeedMul() === 1 && Math.abs(lateGruntE.speed - ENEMY_TYPES.grunt.speed * enemySpeedScale()) < 1e-9,
-      'V1.42 第 4 波起移速回到常规曲线（不再有前期加成）');
+    assert(earlySpeedMul() === 1 && Math.abs(lateGruntE.speed - ENEMY_TYPES.grunt.speed * enemySpeedScale() * ENEMY_SPEED_MUL) < 1e-9,
+      'V1.42 / V1.61 第 4 波起移速回到常规曲线（仍乘全局 0.85）');
     wave = 4;
     assert(Math.abs(spawnInterval() - 4.0 / 2.05) < 1e-9, 'V1.38 非减负阶段出怪间隔按 4.0 / pace 收紧');
     wave = 1; bossKills = 0;
-    assert(Math.abs(scaledEnemyHp('grunt') - 52 * 1.25 * 1.3) < 1e-9
-      && Math.abs(scaledEnemyHp('elite') - 165 * 1.25) < 1e-9,
-      'V1.38 全时段怪物血量 ×1.25（精英 165 → 206.25；V1.43 起第 1 波近战怪再 ×1.3）');
+    assert(Math.abs(scaledEnemyHp('grunt') - 52 * 1.45 * 1.3) < 1e-9
+      && Math.abs(scaledEnemyHp('elite') - 165 * 1.45) < 1e-9,
+      'V1.38 / V1.61 全时段怪物血量 ×1.45（V1.38 ×1.25 → V1.61 ×1.45；精英 165 → 239.25；第 1 波近战怪再 ×1.3）');
     // V1.43：前 3 波近战怪血量 ×1.3（让怪能走到身边逼出移动），远程不加；第 4 波起取消
-    assert(Math.abs(scaledEnemyHp('fast') - 30 * 1.25 * 1.3) < 1e-9
-      && Math.abs(scaledEnemyHp('ranged') - 50 * 1.25) < 1e-9
+    assert(Math.abs(scaledEnemyHp('fast') - 30 * 1.45 * 1.3) < 1e-9
+      && Math.abs(scaledEnemyHp('ranged') - 50 * 1.45) < 1e-9
       && earlyHpMul('grunt') === 1.3 && earlyHpMul('fast') === 1.3 && earlyHpMul('ranged') === 1,
       'V1.43 前 3 波近战怪血量 ×1.3：grunt ' + scaledEnemyHp('grunt').toFixed(1)
       + ' / fast ' + scaledEnemyHp('fast').toFixed(1) + '，远程不加（ranged ' + scaledEnemyHp('ranged').toFixed(1) + '）');
     wave = 4;
-    assert(earlyHpMul('grunt') === 1 && earlyHpMul('fast') === 1 && Math.abs(scaledEnemyHp('grunt') - 52 * 1.25 * 1.3) < 1e-9,
+    assert(earlyHpMul('grunt') === 1 && earlyHpMul('fast') === 1 && Math.abs(scaledEnemyHp('grunt') - 52 * 1.45 * 1.3) < 1e-9,
       'V1.43 第 4 波起近战怪血量加成取消（回到常规成长曲线）');
     wave = 1;
     enemies = [];
     spawnEnemy('boss', squad.x + 120, squad.y, { noDrop: true });
-    assert(Math.abs(enemies[enemies.length - 1].maxHp - 2600 * 1.25) < 1e-9, 'V1.38 首领血量同样 ×1.25（2600 → 3250）');
+    assert(Math.abs(enemies[enemies.length - 1].maxHp - 2600 * 1.45) < 1e-6, 'V1.38 / V1.61 首领血量同样 ×1.45（2600 → 3770）');
     wave = 5; let gElite = waveGoalInfo();
     assert(gElite.eliteWave === 10 && gElite.bossWave === 10, 'V1.38 精英频率提高为每 5 波（第 10 波首领与精英同场）');
     reset(); state = 'playing'; enemies = []; wave = 5; eliteIntroDone = false;
@@ -2230,7 +2230,7 @@ async function visualChecks() {
     const expMindHp = BOSS_KINDS.ruin.hp * bossHpScale() * ENEMY_HP_MUL * HIDDEN_BOSS.mindlessHpMul * coopHpMul();
     assert(hiddenBossState === null && mindless0 && Math.abs(mindless0.maxHp - expMindHp) < 1e-6
       && mindless0.dmg < ENEMY_TYPES.boss.dmg * enemyDmgScale() * earlyDmgMul()
-      && mindless0.speed > BOSS_KINDS.ruin.speed * enemySpeedScale() * earlySpeedMul() * 2,
+      && mindless0.speed > BOSS_KINDS.ruin.speed * enemySpeedScale() * earlySpeedMul() * ENEMY_SPEED_MUL * 2,
       'V1.51 汇聚失败：树怪被打到 5 只以下 → 不生成完整 BOSS，改为出现失智的毁灭树人（血少 / 伤害低 / 移速快）');
     // 机制一：拔树（未苏醒）→ 红圈预警 → 命中禁锢 + 持续掉血；踢树（已苏醒）→ 击退 + 伤害且树怪扣等量血
     visualSetup(); reset(); state = 'playing';
@@ -3703,8 +3703,83 @@ async function visualChecks() {
     wave = 20; enemies = [];
     spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
     const v160G = enemies[enemies.length - 1];
-    assert(Math.abs(v160G.maxHp - 52 * 3.9 * 1.25) < 1e-6 && Math.abs(v160G.dmg - 11 * 2.06) < 1e-9,
-      'V1.60 第 20 波 grunt 实测：血量 189 → 253.5、接触伤害 19.36 → 22.66');
+    assert(Math.abs(v160G.maxHp - 52 * 3.9 * ENEMY_HP_MUL) < 1e-6 && Math.abs(v160G.dmg - 11 * 2.06) < 1e-9,
+      'V1.60 第 20 波 grunt 实测：血量 = 52 × 3.9 × ' + ENEMY_HP_MUL + '、接触伤害 22.66');
+
+    // ==================== V1.61：敌速 / 血量再调 + 绕障与碰撞 + 护盾收敛 + 散弹额外弹丸表现 + 镰刀层级 + 雷镰范围 ====================
+    // 1) 全局移速 ×0.85、全时段血量 ×1.45
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = [];
+    wave = 20; bossKills = 0;
+    spawnEnemy('grunt', squad.x + 100, squad.y, { affixes: [] });
+    const v161G = enemies[enemies.length - 1];
+    assert(ENEMY_HP_MUL === 1.45 && ENEMY_SPEED_MUL === 0.85
+      && Math.abs(v161G.maxHp - 52 * 3.9 * 1.45) < 1e-6
+      && Math.abs(v161G.speed - ENEMY_TYPES.grunt.speed * enemySpeedScale() * 0.85) < 1e-9,
+      'V1.61 第 20 波 grunt：血量 294.06（×1.45 全时段）、移速 ×0.85（' + v161G.speed.toFixed(2) + '）');
+    // 2) 绕障：正前方隔着石柱也能绕过去，不会顶死在障碍物上
+    visualSetup(); reset(20261220); state = 'playing';
+    wave = 4; bossKills = 0; enemies = [];
+    obstacles = [{ x: 660, y: 600, r: 22, type: 'pillar', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0 }];
+    spawnEnemy('grunt', 600, 600, { affixes: [] });
+    const v161Steer = enemies[enemies.length - 1];
+    v161Steer.x = 600; v161Steer.y = 600;
+    const v161Target = { x: 760, y: 600 };
+    for (let i = 0; i < 300; i++) moveEnemy(v161Steer, v161Target, 1 / 60);
+    assert(Math.hypot(v161Steer.x - 760, v161Steer.y - 600) < 70,
+      'V1.61 绕障转向：正前方隔石柱的敌人会沿切线绕行接近目标（终点 ' + v161Steer.x.toFixed(0) + ',' + v161Steer.y.toFixed(0) + '）');
+    // 3) 护盾牌最多 4 次；铁壁霰弹击杀回盾 +2 → +1
+    visualSetup(); reset(20261220); state = 'playing';
+    const v161Sh0 = squad.shieldMax;
+    for (let i = 0; i < 4; i++) buildUpgradePool().find(u => u.id === 'shield').apply();
+    assert(squad.shieldMax === v161Sh0 + 80 && !buildUpgradePool().some(u => u.id === 'shield'),
+      'V1.61 护盾 +20 最多选 4 次（选满后不再进池）');
+    squad.shieldMax = 10; squad.shield = 5; squadHp = squadMaxHp;
+    closeKillReward();
+    assert(squad.shield === 6, 'V1.61 铁壁霰弹：近距离击杀回盾 +2 → +1');
+    // 4) 散弹额外弹丸 & 分裂碎片单独标记，可正常渲染
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; bullets = []; weapons = [];
+    addWeapon('shotgun');
+    const v161Shot = getWeapon('shotgun');
+    v161Shot.extraCount = 6;
+    fireWeapon(v161Shot, squad.x, squad.y, { x: squad.x + 100, y: squad.y }, { spent: false });
+    assert(bullets.length === 12 && bullets.filter(b => b.extra).length === 6
+      && bullets.slice(0, 6).every(b => !b.extra) && bullets.slice(6).every(b => b.extra),
+      'V1.61 散弹弹丸 +6：12 发中后 6 发标记为 extra（绘制与基础弹区分）');
+    const v161RngShot = rng.combat; rng.combat = () => 0;
+    tryShotgunSplit({ x: squad.x, y: squad.y, type: 'grunt', dead: true }, { x: squad.x, y: squad.y, vx: 0, vy: 1, dmg: 5, split: 1, splitCount: 2 });
+    rng.combat = v161RngShot;
+    assert(bullets.length === 14 && bullets.slice(12).every(b => b.frag), 'V1.61 散弹击杀分裂碎片标记 frag');
+    let v161RenderThrew = false;
+    try { render(); } catch (err) { v161RenderThrew = true; }
+    assert(!v161RenderThrew, 'V1.61 散弹额外弹丸 / 分裂碎片渲染不抛错');
+    // 5) 镰刀画在角色下层 + 巨大化透明度收敛（渲染不抛错）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; bullets = []; enemyBullets = []; weapons = []; summons = [];
+    addSummon('scythe');
+    getSummon('scythe').sizeMul = 5;
+    let v161ScyRenderThrew = false;
+    try { render(); } catch (err) { v161ScyRenderThrew = true; }
+    assert(!v161ScyRenderThrew && typeof drawScythes === 'function', 'V1.61 巨大镰刀层级渲染不抛错（角色画在镰刀上层）');
+    // 6) 紫电雷镰追加雷击只打镰刀命中的目标，不再通过闪电专精溅射打到圈外
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; lightningBolts = [];
+    addSummon('scythe'); addSummon('lightning');
+    stats.scytheLightning = true; stats.scytheFire = false;
+    stats.lightningSplashR = 180; stats.lightningSplashPct = 0.6;
+    const v161Sc = getSummon('scythe'); v161Sc.orbitAngle = 0;
+    const v161An = scytheAnchor();
+    spawnEnemy('grunt', v161An.x + 70, v161An.y, { affixes: [] });
+    const v161A = enemies[enemies.length - 1]; v161A.devStatic = true; v161A.devPeaceful = true; v161A.hp = v161A.maxHp = 10000;
+    spawnEnemy('grunt', v161An.x + 200, v161An.y, { affixes: [] });
+    const v161B = enemies[enemies.length - 1]; v161B.devStatic = true; v161B.devPeaceful = true; v161B.hp = v161B.maxHp = 10000;
+    const v161RngL = rng.combat; rng.combat = () => 0.1;
+    updateScythe(v161Sc, 0);
+    rng.combat = v161RngL;
+    assert(Math.abs((10000 - v161A.hp) - (10 + 18 * 0.7)) < 1e-6 && v161B.hp === 10000
+      && lightningBolts.length >= 1 && lightningBolts[lightningBolts.length - 1].radius === 0,
+      'V1.61 紫电雷镰局部落雷：命中目标吃 10 + 12.6，圈外 200px 目标不吃溅射（闪电专精不扩散）');
 
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
