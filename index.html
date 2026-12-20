@@ -25,6 +25,12 @@
       <button id="skill-slow" class="skill-btn hidden" title="时缓">时缓</button>
     </div>
 
+    <!-- V1.54：树林祝福 / 树林庇护 的 Buff 图标（点击图标查看具体效果） -->
+    <div id="buff-bar" class="buff-bar hidden" aria-label="增益效果">
+      <div id="buff-icons" class="buff-icons"></div>
+      <div id="buff-detail" class="buff-detail hidden" role="dialog"></div>
+    </div>
+
     <!-- 局内调试面板（仅开发者模式可见；对局中按 ` 或 F1 开关） -->
     <button id="dev-toggle" class="dev-toggle hidden" title="调试面板（`）" aria-label="调试面板">
       <svg viewBox="0 0 24 24"><path d="M7 8l-3 4 3 4M17 8l3 4-3 4M14 5l-4 14"/></svg>
@@ -537,6 +543,17 @@
         <div id="upgrade-multi" class="multi-hint hidden"></div>
         <div id="upgrade-cards"></div>
         <button id="btn-reroll" class="ghost">重掷</button>
+      </div>
+    </div>
+
+    <!-- V1.54：隐藏 BOSS 异变 / Buff 说明弹窗（确认后直接继续，无倒计时） -->
+    <div id="announce" class="overlay hidden">
+      <div class="panel announce-panel">
+        <div class="eyebrow" id="announce-eyebrow">WORLD MUTATION</div>
+        <h2 id="announce-title">异变</h2>
+        <div id="announce-body" class="announce-body"></div>
+        <div id="announce-buff" class="announce-buff"></div>
+        <button id="btn-announce-ok" class="btn-primary">确认并继续</button>
       </div>
     </div>
 

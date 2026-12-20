@@ -1218,7 +1218,7 @@ function rollAffixes() {
 
 // 场景植物（第一波 Boss 之后随世界变化出现）
 const FLORA_CFG = {
-  tree: { r: 24, nearR: 80, aggroTime: 3.5, decay: 0.6, growTime: 2.6, bossAggroMul: 3.5 },   // 破土长出 2.6s；靠近 3.5s 变树怪；首领撞上按 3.5 倍速积累（1s 苏醒）
+  tree: { r: 24, nearR: 80, aggroTime: 5.0, decay: 0.6, growTime: 4.0, bossAggroMul: 3.5 },   // V1.54：破土长出 2.6 → 4.0s；靠近 3.5 → 5.0s 变树怪；首领撞上按 3.5 倍速积累（约 1.43s 苏醒）
   vine: { triggerR: 110, grabR: 62, windTime: 0.9, holdTime: 1.8, minLife: 25, maxLife: 40, cooldown: 2.5, growTime: 1.0 },
 };
 
@@ -1237,8 +1237,9 @@ const BOSS_SKILL = { chargeTime: 1.0, dashSpeed: 880, dashTime: 0.42, cooldown: 
 const HIDDEN_BOSS = {
   killsNeed: 6,                 // 绿色精英累计击杀触发数
   mergeNeed: 5,                 // 汇聚成 BOSS 所需树怪数
-  triggerWake: 2.4,             // 触发后「树木苏醒倒计时」（场上已有树时直接开始；没树先长树 2.6s 再开始）
+  triggerWake: 4.0,             // V1.54：触发后「树木苏醒倒计时」2.4 → 4.0s（场上已有树时直接开始；没树先长树 4s 再开始）
   mergeSpeed: 190, mergeStop: 16, mergeGap: 0.35,
+  fuseGap: 0.65,                // V1.54：聚集满 5 只后进入「逐个融合」，每 0.65s 吸收一只
   throwRange: 200,              // 拔树 / 踢树索敌半径
   uprootWind: 0.55,             // 拔树前摇
   treeFly: 0.55, treeR: 70, treeRoot: 2.0, treeDot: 4,   // 投树：飞行 / 落点半径 / 禁锢 / 每秒伤害
@@ -1247,16 +1248,18 @@ const HIDDEN_BOSS = {
   atkRange: 135, atkWind: 0.5, atkCd: 1.5, atkDmg: 24, atkArc: 1.15,   // 普通攻击「枝鞭横扫」：近身扇形（半径 135 / 半角约 66° / 前摇 0.5s）
   seedCd: 5.0, seedCdP2: 3.0, seedWind: 0.55, seedGrow: 2.0, seedCount: 3,
   seedHpMul: 0.45, seedDmgMul: 0.6,     // 播撒出的怪：低血量 / 低伤害
-  eatThreshold: 0.6, seekRange: 420, eatRange: 70, eatTime: 1.1, eatCd: 4.0,
+  eatThreshold: 0.6, seekRange: 420, eatRange: 70, eatTime: 1.1, eatCd: 8.0,
   eatWorldTree: 0.12, eatWorldTreant: 0.08, eatSownTreant: 0.04, eatVine: 0.04,   // 吞噬回血（最大生命比例；世界树 / 树怪 / 灌木 与 自己种的 / 藤蔓 分开）
   eatInterrupt: 0.3, eatStun: 0.5,      // 进食被打断概率 / 原地眩晕
   seedAliveCap: 10,             // 同屏 BOSS 播种怪上限（限制强度 / 性能）
   p2SpeedMul: 1.6,              // 半血狂暴：移速倍率
-  growEvery: 5.0, growWake: 7.0,        // BOSS 战期间每 5s 长一棵树，长成 7s 后自动苏醒
+  growEvery: 5.0, growWake: 10.0,       // V1.54：BOSS 战期间每 5s 长一棵树，长成 10s 后自动苏醒（原 7s）
   dyingThrowWind: 0.35, dyingDashWind: 0.5, dyingDashSpd: 760, dyingDashTime: 0.32, dyingDmg: 35,
   reviveFrac: 0.5,              // 玩家首次阵亡复活后的血量比例（仅一次，且没有获胜后的友谊效果）
+  revertTime: 3.5,              // V1.54：树林祝福复活后，绿色树怪逐渐减速并在此时间内变回树木
+  xpMul: 3,                     // V1.54：隐藏 BOSS 期间树怪 / 灌木（织网者）经验 ×3（仅限事件期间）
   blessTreeR: 130, blessPct: 0.01, blessRegenSec: 3, blessTreeRegenSec: 1,   // 树林庇护：3s 回 1%、树下 1s 回 1%
-  allyMax: 5, allyHp: 240, allyDmg: 24, allySpeed: 75, allyAtkCd: 1.0,   // 站在树旁唤醒的友方树灵（沿用树怪苏醒读条）
+  allyMax: 5, allyHp: 1000, allyDmg: 30, allySpeed: 75, allyAtkCd: 1.0, allyAtkR: 110,   // V1.54：友方树灵大幅加血 + 范围攻击（站在树旁唤醒，沿用树怪苏醒读条）
   // 失智的毁灭树人（汇聚被阻止后出现）：血量 / 伤害低、移速快、只会近战，死亡后才给 BOSS 奖励
   mindlessHpMul: 0.32, mindlessSpeedMul: 2.7, mindlessDmgMul: 0.6,
   // 藤蔓活化（BOSS 战期间）：触发范围更大、前摇更短
@@ -1344,7 +1347,7 @@ const LASER_BERZERK = { chance: 0.15, time: 3, rate: 1.5 };
 // V1.47：步枪基础伤害回调 16，弱点概率 25% → 35%
 const RIFLE_WEAKSPOT = { chance: 0.35, mul: 2 };                 // 步枪：弱点（命中概率 ×2，暴击样式）
 // V1.48 散弹专属卡「贴脸连喷」：近距倍率 1.25 → 1.4，并附带距离衰减降低（远距倍率 0.35 → 0.55）
-const SHOTGUN_BLAST = { near: 110, dmgMul: 1.4, chance: 0.2 };
+const SHOTGUN_BLAST = { near: 110, dmgMul: 1.4, chance: 0.2, followUp: 0.14 };   // V1.54：连喷改为 0.14s 后的「紧接着再喷一次」
 const SHOTGUN_FALLOFF = { farMul: 0.55 };
 const LASER_OVERHEAT = { maxLayers: 6, perLayer: 0.025, decaySec: 3, fullPierce: 2 }; // 机枪：过热层（敌人身上）
 const SNIPER_EXECUTE = { normal: 0.25, elite: 0.15, boss: 0.10 }; // 狙击：斩首线（普通 / 精英 / 首领）
@@ -1368,7 +1371,7 @@ const ELEMENT_DEFS = {
 // 召唤物（局内获得，走「召唤物伤害」乘区）
 const SUMMON_DEFS = {
   scythe: {
-    cls: 'summon', name: '镰刀', dmg: 10, orbitSpeed: 3.5, orbitRadius: 52, size: 12, hitR: 24, hitCd: 0.16, color: '#e8e8e8', baseCount: 1,
+    cls: 'summon', name: '镰刀', dmg: 10, orbitSpeed: 3.5, orbitRadius: 52, size: 15, hitR: 30, hitCd: 0.16, color: '#e8e8e8', baseCount: 1,   // V1.54：初始体积 12 → 15、判定半径 24 → 30
     init: { orbitAngle: 0, sizeMul: 1, blockChance: 0.10, knockback: false, lifesteal: 0 },
   },
   sword: {
@@ -1460,7 +1463,7 @@ function petTree(id) {
   const atk = { id: 'atk', name: '基础强化', reqLv: 1, max: PET_DEV_CFG.skillMax, desc: '普攻伤害 +6% / 攻速 +5%（每点）' };
   const nodes = (PET_SKILLS[id] || []).map(sk => ({
     id: sk.id, name: sk.name, reqLv: sk.req, max: PET_DEV_CFG.skillMax, skill: sk,
-    desc: `专精：每点 冷却 -8% / 效果 +15%（局内选中「${sk.name}」后生效）`,
+    desc: `专精：每点 冷却 -8% / 效果 +15%（局外选定并在局内解锁「${sk.name}」后生效）`,
   }));
   return [atk].concat(nodes);
 }
@@ -1847,9 +1850,9 @@ const BOSS_BUFFS = [
   },
   {
     id: 'syn-all-in', name: '我摊牌了不装了', synergy: true, once: true,
-    desc: '移速清零（原地不动）、免伤 +66%（受伤 ×0.34）、子弹伤害 +200%、元素伤害 +50%、每秒回复清零（需已有元素伤害来源与武器）（仅一次）',
+    desc: '移速清零（原地不动）、免伤 +40%（受伤 ×0.6）、拾取范围 +200%、子弹伤害 +200%、元素伤害 +50%、每秒回复清零（需已有元素伤害来源与武器）（仅一次）',
     req: () => hasElementalSource() && weapons.length > 0,
-    apply() { stats.moveSpeed = 0; stats.damageTaken *= 0.34; addDamageBonus('bullet', 2.0); addDamageBonus('ele', 0.5); stats.regen = 0; },
+    apply() { stats.moveSpeed = 0; stats.damageTaken *= 0.6; stats.pickupRange *= 3; addDamageBonus('bullet', 2.0); addDamageBonus('ele', 0.5); stats.regen = 0; },
   },
   {
     id: 'syn-atomic-guard', name: '原子守护', synergy: true, once: true,
@@ -1963,6 +1966,7 @@ const STATE_DEFS = {
   paused:     { overlay: 'pause',    live: false, pauseBtn: false, label: '暂停' },
   upgrade:    { overlay: 'upgrade',  live: false, pauseBtn: false, label: '升级选卡' },
   bossreward: { overlay: 'upgrade',  live: false, pauseBtn: false, label: '首领奖励' },
+  announce:   { overlay: 'announce', live: false, pauseBtn: false, label: '异变提示' },   // V1.54：隐藏 BOSS 触发 / 胜利的停顿说明（确认后直接继续，无倒计时）
   merchant:   { overlay: 'merchant', live: false, pauseBtn: false, label: '商人' },   // 预留：局内商人尚未接入玩法（见「11. 待开发」）
   gameover:   { overlay: 'gameover', live: false, pauseBtn: false, label: '结算' },
 };
@@ -1970,10 +1974,11 @@ const STATES = Object.keys(STATE_DEFS);
 // 允许的状态转移表：只用于开发期告警，**不做硬拦截** —— 避免某条正常流程被表漏掉后直接卡死。
 const STATE_TRANSITIONS = {
   menu:       ['playing'],
-  playing:    ['paused', 'upgrade', 'bossreward', 'merchant', 'gameover', 'menu'],
+  playing:    ['paused', 'upgrade', 'bossreward', 'announce', 'merchant', 'gameover', 'menu'],
   paused:     ['playing', 'upgrade', 'menu'],
   upgrade:    ['playing', 'paused', 'menu'],
   bossreward: ['playing', 'menu'],
+  announce:   ['playing', 'bossreward', 'menu'],
   merchant:   ['playing'],
   gameover:   ['playing', 'menu'],
 };
@@ -2109,7 +2114,8 @@ let hiddenBossActive = false;
 let hiddenBossDone = false;  // 触发过就不再触发（失败也算）
 let hiddenReviveUsed = false;
 let hiddenGrowT = 0;         // BOSS 战期间长树计时
-let forestBlessed = false;   // 「树林庇护」是否已获得
+let forestBlessing = false;  // V1.54：「树林祝福」—— 触发隐藏 BOSS 时获得，阵亡时原地复活并让事件消散（一次性）
+let forestBlessed = false;   // 「树林庇护」是否已获得（击败隐藏 BOSS 后）
 let forestAllies = [];       // 友方树灵：{ x, y, hp, maxHp, r, atkCd }（站在树旁唤醒，见 awakenTree）
 let ruinShots = [];          // 毁灭树人投掷物（拔起的树 / 踢出的树怪）：{ kind, sx, sy, tx, ty, t, dur, treant }
 let ruinSeeds = [];          // 毁灭树人播撒的种子：{ x, y, t, maxT, kind:'treant'|'shrub' }
@@ -2471,7 +2477,7 @@ function normalizeMeta(m) {
   delete m.eggs.pity;                                // V1.28 起没有「必出宠物」保底了（合成靠能量满 100）
   Object.keys(PET_DEFS).forEach(id => {
     const d = m.petDev[id];
-    if (!d) { m.petDev[id] = { lv: 1, exp: 0, energy: 0, star: 1, affixes: [], talents: {} }; return; }
+    if (!d) { m.petDev[id] = { lv: 1, exp: 0, energy: 0, star: 1, affixes: [], talents: {}, skillPick: null }; return; }
     if (!d.lv) d.lv = 1;
     if (!d.exp) d.exp = 0;
     // V1.28：旧「碎片」整体并入该宠物的能量碎片（1:1）。能量未拥有时用于合成、已拥有时用于升星
@@ -2480,6 +2486,8 @@ function normalizeMeta(m) {
     if (!d.star) d.star = 1;
     if (!Array.isArray(d.affixes)) d.affixes = [];
     if (!d.talents) d.talents = {};
+    // V1.54：宠物技能改为局外选择（存技能 id，非法值归空并由 petChosenSkill() 退回第一个技能）
+    if (typeof d.skillPick !== 'string' || !(PET_SKILLS[id] || []).some(sk => sk.id === d.skillPick)) d.skillPick = null;
     // V1.27 天赋树换代：丢掉旧版分支（flame / might / scale…），只保留新树的节点并夹在合法范围内
     const tree = PET_TREES[id] || [];
     const kept = {};
@@ -2589,9 +2597,28 @@ function migrateMeta(raw) {
 // ==================== 宠物养成：数据与结算 ====================
 function petDev(id) {
   if (!meta.petDev) meta.petDev = {};
-  if (!meta.petDev[id]) meta.petDev[id] = { lv: 1, exp: 0, energy: 0, star: 1, affixes: [], talents: {} };
+  if (!meta.petDev[id]) meta.petDev[id] = { lv: 1, exp: 0, energy: 0, star: 1, affixes: [], talents: {}, skillPick: null };
   if (meta.petDev[id].energy === undefined) meta.petDev[id].energy = 0;
+  if (meta.petDev[id].skillPick === undefined) meta.petDev[id].skillPick = null;
   return meta.petDev[id];
+}
+
+// V1.54：宠物技能改为局外选择 —— 选定的技能进入对局后以一张「解锁卡」出现，抽中才解锁。
+// 未选择时默认第一个技能（保证任何老存档也能正常开局）。
+function petChosenSkill(id) {
+  const skills = PET_SKILLS[id] || [];
+  const cur = petDev(id).skillPick;
+  return skills.some(sk => sk.id === cur) ? cur : (skills[0] ? skills[0].id : null);
+}
+
+function choosePetSkill(id, skillId) {
+  if (!PET_SKILLS[id]) return;
+  if (!(PET_SKILLS[id] || []).some(sk => sk.id === skillId)) return;
+  const d = petDev(id);
+  if (d.skillPick === skillId) return;
+  d.skillPick = skillId;
+  saveMeta();
+  renderMenu(true);      // 就地刷新：选完技能留在宠物养成页
 }
 
 // 熟练度 → 升级（返回升了几级）
@@ -3158,7 +3185,7 @@ function moveSpeed() {
 function pickupRange() { return CFG.pickupBase * stats.pickupRange; }
 
 // ==================== 武器 / 召唤物工具 ====================
-function makeWeapon(type) { return { type, dmgMul: 1, extraCount: 0, rateMul: 1, speedMul: 1, spreadMul: 1, cd: 0, pierce: WEAPON_DEFS[type].pierce || 0, berserk: false, berserkT: 0, weakspot: false, closeBlast: false, falloffSoft: false, overheat: false, execute: false }; }
+function makeWeapon(type) { return { type, dmgMul: 1, extraCount: 0, rateMul: 1, speedMul: 1, spreadMul: 1, cd: 0, pierce: WEAPON_DEFS[type].pierce || 0, berserk: false, berserkT: 0, weakspot: false, closeBlast: false, falloffSoft: false, overheat: false, execute: false, twinT: 0, twinPending: false }; }
 function addWeapon(type) { weapons.push(makeWeapon(type)); }
 function getWeapon(type) { return weapons.find(w => w.type === type); }
 function weaponMul(type, mul) { const w = getWeapon(type); if (w) w.dmgMul *= mul; }
@@ -3358,7 +3385,7 @@ function buildUpgradePool() {
     if (!appliedIds.has('shotgun-closeblast')) {
       pool.push({
         id: 'shotgun-closeblast', name: '散弹：贴脸连喷',
-        desc: `命中 ${SHOTGUN_BLAST.near}px 内敌人的弹丸伤害 ×${SHOTGUN_BLAST.dmgMul}；正常开火时若目标在 ${SHOTGUN_BLAST.near}px 内，${Math.round(SHOTGUN_BLAST.chance * 100)}% 概率追加一轮连喷（连喷不再触发连喷）；距离衰减降低：${WEAPON_DEFS.shotgun.falloff.far}px 外 ×${WEAPON_DEFS.shotgun.falloff.farMul} → ×${SHOTGUN_FALLOFF.farMul}（仅一次）`,
+        desc: `命中 ${SHOTGUN_BLAST.near}px 内敌人的弹丸伤害 ×${SHOTGUN_BLAST.dmgMul}；正常开火时若目标在 ${SHOTGUN_BLAST.near}px 内，${Math.round(SHOTGUN_BLAST.chance * 100)}% 概率在 ${SHOTGUN_BLAST.followUp}s 后快速补喷一轮（连喷不再触发连喷）；距离衰减降低：${WEAPON_DEFS.shotgun.falloff.far}px 外 ×${WEAPON_DEFS.shotgun.falloff.farMul} → ×${SHOTGUN_FALLOFF.farMul}（仅一次）`,
         weight: 0.4, route: 'shotgun', weaponCard: true,
         apply() { const w = getWeapon('shotgun'); if (w) { w.closeBlast = true; w.falloffSoft = true; } },
       });
@@ -3491,7 +3518,7 @@ function buildUpgradePool() {
     if (poolGate(cardLv('scythe-mastery') >= 3)) {
       pool.push({ id: 'scythe-dmg', name: '镰刀伤害 +30%', desc: '镰刀伤害提升（同类相加；需先选满「镰刀专精」）', weight: W_NORM, route: 'scythe', apply() { summonMul('scythe', 1.3); } });
     }
-    pool.push({ id: 'scythe-size', name: '镰刀变大', desc: '刀刃体积与判定 +30%（环半径不变，更容易扫到贴身敌人）', weight: W_NORM, route: 'scythe', apply() { getSummon('scythe').sizeMul = (getSummon('scythe').sizeMul || 1) * 1.3; } });
+    pool.push({ id: 'scythe-size', name: '镰刀变大', desc: '刀刃体积与判定 +40%（环半径不变，更容易扫到贴身敌人）', weight: W_NORM, route: 'scythe', apply() { getSummon('scythe').sizeMul = (getSummon('scythe').sizeMul || 1) * 1.4; } });
     if (poolGate((sc.lifesteal || 0) < 0.20)) {
       pool.push({ id: 'scythe-leech', name: '镰刀：饮血 +10%', desc: '镰刀造成伤害的 10% 回复队伍生命（最多叠 2 次）', weight: W_NORM, route: 'scythe', apply() { const s = getSummon('scythe'); s.lifesteal = Math.min(0.20, (s.lifesteal || 0) + 0.10); } });
     }
@@ -3619,26 +3646,26 @@ function buildUpgradePool() {
   // 宠物（唯一，若选择）
   if (pet) {
     const pd = PET_DEFS[pet.type];
-    // V1.53：宠物增伤卡改为「选定宠物技能之后」才进池（先定方向，再给纯增伤）
+    // V1.54：宠物技能改为「局外先选定 → 局内抽到解锁卡后生效」；只出已选定那一个技能的解锁卡
     if (pet.skillPick) {
-      pool.push({ id: 'pet-dmg', name: `${pd.name}伤害 +30%`, desc: `${pd.name}伤害提升（同类相加；需先选定宠物技能）`, weight: W_NORM, apply() { pet.dmgAdd = (pet.dmgAdd || 0) + 0.3; pet.dmgMul = (pet.baseMul || 1) * (1 + pet.dmgAdd); } });
+      pool.push({ id: 'pet-dmg', name: `${pd.name}伤害 +30%`, desc: `${pd.name}伤害提升（同类相加；需先解锁宠物技能）`, weight: W_NORM, apply() { pet.dmgAdd = (pet.dmgAdd || 0) + 0.3; pet.dmgMul = (pet.baseMul || 1) * (1 + pet.dmgAdd); } });
     }
     pool.push({ id: 'pet-speed', name: `${pd.name}攻速 +10%`, desc: `${pd.name}攻击更快`, weight: W_NORM, apply() { pet.rateMul *= 1.1; } });
-    // 技能三选一（V1.29）：携带宠物的 3 个技能各出一张**互斥**卡，选一张才能释放（且只能选一个）
     const skills = PET_SKILLS[pet.type] || [];
     if (!pet.skillPick) {
-      skills.forEach(sk => {
-        const st = pet.skills && pet.skills[sk.id];
+      const chosen = skills.find(sk => sk.id === pet.skillChosen) || skills[0];
+      if (chosen) {
+        const st = pet.skills && pet.skills[chosen.id];
         const own = st && st.lv > 0 ? `（已专精 ${st.lv}/3）` : '';
         pool.push({
-          id: `pet-skill-${sk.id}`, name: `宠物技能 · ${sk.name}`,
-          desc: `${sk.desc}（CD ${sk.cd}s · **三选一**，选定后本局只能放这一个）${own}`,
+          id: `pet-skill-${chosen.id}`, name: `宠物技能 · ${chosen.name}`,
+          desc: `${chosen.desc}（CD ${chosen.cd}s · 局外已选定，抽到后本局解锁）${own}`,
           weight: W_NORM,
-          apply() { pet.skillPick = sk.id; pet.skillName = sk.name; pet.energy = 0; },
+          apply() { pet.skillPick = chosen.id; pet.skillName = chosen.name; pet.energy = 0; },
         });
-      });
+      }
     } else {
-      // 已选定 → 才出针对**这一个技能**的强化卡（升级靠局内）
+      // 已解锁 → 才出针对**这一个技能**的强化卡（升级靠局内）
       const sk = skills.find(s => s.id === pet.skillPick);
       if (sk) {
         const mods = pet.skillMods[sk.id] || (pet.skillMods[sk.id] = { cd: 0, power: 0 });
@@ -3938,7 +3965,7 @@ function awakenTree(o) {
   // V1.51 树林庇护：站在树旁（沿用唤醒树怪的读条）唤醒的不再是敌人，而是友方树灵
   if (forestBlessed) {
     if (forestAllies.length >= HIDDEN_BOSS.allyMax) { spawnFloatText(o.x, o.y - o.r - 16, '树灵已满', '#9be060'); return; }
-    forestAllies.push({ x: o.x, y: o.y, hp: HIDDEN_BOSS.allyHp, maxHp: HIDDEN_BOSS.allyHp, r: ENEMY_TYPES.treant.r, atkCd: 0 });
+    forestAllies.push({ x: o.x, y: o.y, hp: HIDDEN_BOSS.allyHp, maxHp: HIDDEN_BOSS.allyHp, r: ENEMY_TYPES.treant.r, atkCd: 0, slamT: 0 });
     spawnParticles(o.x, o.y, '#8fe06a', 16);
     spawnFloatText(o.x, o.y - o.r - 16, '树灵参战！', '#9be060');
     return;
@@ -4014,18 +4041,24 @@ function maybeTriggerHiddenBoss() {
   if (hiddenBossDone || hiddenBossActive || hiddenBossState) return;
   if (netEliteKills < HIDDEN_BOSS.killsNeed) return;
   hiddenBossDone = true;           // 触发即消耗（失败也不再来一次）
+  forestBlessing = true;           // V1.54：开启隐藏 BOSS 即获得「树林祝福」（阵亡时原地复活并让事件消散）
   const trees = obstacles.filter(o => !o.dead && o.type === 'tree');
+  let mutationMsg;
   if (trees.length === 0) {
-    // 场上没有树：先触发长树（破土生长动画 2.6s），长齐后再进入苏醒倒计时
+    // 场上没有树：先触发长树（破土生长动画），长齐后再进入苏醒倒计时
     spawnHiddenTrees(HIDDEN_BOSS.mergeNeed, 0);
     hiddenBossState = { phase: 'grow' };
-    showBanner('异变：大地开始长出树木……', 2.4);
+    mutationMsg = '异变：大地开始长出树木……';
+    showBanner(mutationMsg, 2.4);
   } else {
     // 场上已有树：直接开始苏醒倒计时（还没长成的树会先长成，见 updateHiddenConverge）
     beginHiddenWake(trees);
+    mutationMsg = '异变：所有树木开始苏醒……';
   }
   shake = Math.min(10, shake + 4);
   sfxExplode();
+  // V1.54：弹出异变说明 + 本次获得的「树林祝福」；确认后直接继续（无倒计时）
+  if (!netRole) openHiddenBossAnnounce(mutationMsg);
 }
 
 // 树木「苏醒倒计时」：树冠逐渐透红 + 红色进度环，倒计时（triggerWake = 2.4s）结束才全部苏醒
@@ -4108,7 +4141,8 @@ function updateHiddenConverge(dt) {
     }
     return;
   }
-  // 阶段三：汇聚融合（只统计参与汇聚的树怪质量；未参与、原地灰化的从属树怪不计入失败判定）
+  // 阶段三：汇聚（只统计参与汇聚的树怪质量；未参与、原地灰化的从属树怪不计入失败判定）
+  // V1.54：先让树怪聚到一处，凑齐 5 只后才进入「逐个融合」：每 fuseGap 秒吸收一只，最后诞生。
   const aliveTreants = enemies.filter(e => !e.dead && e.type === 'treant');
   const group = aliveTreants.filter(e => e.conv);
   const totalMass = group.reduce((s, e) => s + (e.mergeMass || 1), 0);
@@ -4127,25 +4161,41 @@ function updateHiddenConverge(dt) {
       e.facing = Math.atan2(dy, dx);
     }
   });
-  st.mergeCd -= dt;
+  if (st.phase === 'gather') {
+    const at = group.filter(e => Math.hypot(e.x - st.x, e.y - st.y) <= HIDDEN_BOSS.mergeStop + 14);
+    const atMass = at.reduce((s, e) => s + (e.mergeMass || 1), 0);
+    if (atMass >= HIDDEN_BOSS.mergeNeed) {
+      // 已经聚齐 5 只：进入逐个融合阶段
+      st.phase = 'fuse';
+      st.mergeCd = HIDDEN_BOSS.fuseGap;
+      showBanner('异变：树怪开始融合……', 1.8);
+    }
+    return;
+  }
+  // 融合阶段（phase === 'fuse'）：一只一只吸收进核心
+  st.mergeCd = (st.mergeCd || 0) - dt;
   if (st.mergeCd <= 0) {
-    const at = group.filter(e => !e.dead && Math.hypot(e.x - st.x, e.y - st.y) <= HIDDEN_BOSS.mergeStop + 14);
-    if (at.length >= 2) {
-      const a = at[0], b = at[1];
-      const addMass = b.mergeMass || 1;
-      a.mergeMass = (a.mergeMass || 1) + addMass;
-      a.r = Math.min(78, ENEMY_TYPES.treant.r * (0.7 + 0.3 * a.mergeMass));   // 越融越大
-      const addHp = b.maxHp * 0.5;
-      a.maxHp += addHp; a.hp = Math.min(a.maxHp, a.hp + addHp);
-      b.dead = true;
-      b.conv = false;
-      spawnParticles((a.x + b.x) / 2, (a.y + b.y) / 2, '#8fe06a', 20);
-      shake = Math.min(10, shake + 2);
-      sfxExplode();
-      st.mergeCd = HIDDEN_BOSS.mergeGap;
-      if (a.mergeMass >= HIDDEN_BOSS.mergeNeed) {
-        a.dead = true;
-        spawnHiddenBossAt(st.x, st.y);
+    const core = group.slice().sort((a, b) => (b.mergeMass || 1) - (a.mergeMass || 1))[0];
+    if (core) {
+      const others = group.filter(e => e !== core)
+        .sort((a, b) => Math.hypot(a.x - core.x, a.y - core.y) - Math.hypot(b.x - core.x, b.y - core.y));
+      const victim = others[0];
+      if (victim) {
+        const addMass = victim.mergeMass || 1;
+        core.mergeMass = (core.mergeMass || 1) + addMass;
+        core.r = Math.min(78, ENEMY_TYPES.treant.r * (0.7 + 0.3 * core.mergeMass));   // 越融越大
+        const addHp = victim.maxHp * 0.5;
+        core.maxHp += addHp; core.hp = Math.min(core.maxHp, core.hp + addHp);
+        victim.dead = true;
+        victim.conv = false;
+        spawnParticles((core.x + victim.x) / 2, (core.y + victim.y) / 2, '#8fe06a', 20);
+        shake = Math.min(10, shake + 2);
+        sfxExplode();
+        st.mergeCd = HIDDEN_BOSS.fuseGap;
+        if (core.mergeMass >= HIDDEN_BOSS.mergeNeed) {
+          core.dead = true;
+          spawnHiddenBossAt(st.x, st.y);
+        }
       }
     }
   }
@@ -4494,23 +4544,39 @@ function updateRuinBoss(e, target, dt) {
     return;
   }
   if (e.ruinState === 'eat') {
+    // V1.54：进食期间「持续回血」—— 把原本一次性回复的总量按 eatTime 摊到每一帧；
+    //   中途被打断会直接退出该状态，后续不再回血（已经吃进去的部分保留）
+    const frac = e.eatKind === 'tree' ? HIDDEN_BOSS.eatWorldTree
+      : e.eatKind === 'vine' ? HIDDEN_BOSS.eatVine
+      : (e.eatFromBoss ? HIDDEN_BOSS.eatSownTreant : HIDDEN_BOSS.eatWorldTreant);
+    const step = Math.min(dt, Math.max(0, HIDDEN_BOSS.eatTime - e.ruinT));
     e.ruinT += dt;
-    if (e.ruinT >= HIDDEN_BOSS.eatTime) {
-      const frac = e.eatKind === 'tree' ? HIDDEN_BOSS.eatWorldTree
-        : e.eatKind === 'vine' ? HIDDEN_BOSS.eatVine
-        : (e.eatFromBoss ? HIDDEN_BOSS.eatSownTreant : HIDDEN_BOSS.eatWorldTreant);
+    if (frac > 0 && step > 0 && e.hp < e.maxHp) {
       const before = e.hp;
-      e.hp = Math.min(e.maxHp, e.hp + e.maxHp * frac);
-      spawnDamageNumber(e.x, e.y - e.r - 10, Math.round(e.hp - before), '#8fe06a');
-      spawnParticles(e.x, e.y, '#8fe06a', 14);
+      e.hp = Math.min(e.maxHp, e.hp + e.maxHp * frac * (step / HIDDEN_BOSS.eatTime));
+      const gained = e.hp - before;
+      e.eatHealAcc = (e.eatHealAcc || 0) + gained;
+      e.eatTick = (e.eatTick || 0) + dt;
+      if (e.eatTick >= 0.22) {
+        e.eatTick = 0;
+        if (e.eatHealAcc >= 1) {
+          spawnDamageNumber(e.x, e.y - e.r - 10, Math.round(e.eatHealAcc), '#8fe06a');
+          e.eatHealAcc = 0;
+        }
+        if (e.eatX !== undefined) spawnParticles(e.eatX, e.eatY, '#8fe06a', 4);
+      }
+    }
+    if (e.ruinT >= HIDDEN_BOSS.eatTime) {
       e.ruinState = ''; e.ruinT = 0; e.eatCd = HIDDEN_BOSS.eatCd;
+      e.eatHealAcc = 0; e.eatTick = 0;
+      spawnParticles(e.x, e.y, '#8fe06a', 14);
     }
     return;
   }
   if (e.ruinState === 'seekEat') {
     moveRuinToward(e, e.eatX, e.eatY, dt, 1.1);
     if (Math.hypot(e.eatX - e.x, e.eatY - e.y) <= HIDDEN_BOSS.eatRange) {
-      e.ruinState = 'eat'; e.ruinT = 0;
+      e.ruinState = 'eat'; e.ruinT = 0; e.eatHealAcc = 0; e.eatTick = 0;
       spawnParticles(e.eatX, e.eatY, '#8a6a3a', 12);
     }
     return;
@@ -4522,7 +4588,7 @@ function updateRuinBoss(e, target, dt) {
       e.eatX = pick.x; e.eatY = pick.y; e.eatKind = pick.kind; e.eatFromBoss = pick.fromBoss;
       if (pick.kind === 'vine') pick.ref.state = 'dead'; else pick.ref.dead = true;
       e.ruinState = Math.hypot(pick.x - e.x, pick.y - e.y) <= HIDDEN_BOSS.eatRange ? 'eat' : 'seekEat';
-      e.ruinT = 0;
+      e.ruinT = 0; e.eatHealAcc = 0; e.eatTick = 0;
       spawnFloatText(e.x, e.y - e.r - 16, '吞噬！', '#8fe06a');
       return;
     }
@@ -4589,9 +4655,11 @@ function nearForestTree(x, y, r) {
 
 function updateForestAllies(dt) {
   // V1.51：树灵不再按固定间隔自动苏醒 —— 改为沿用树怪的唤醒方式（站在树旁读条，见 awakenTree）
+  // V1.54：树灵大幅加血，并改为「范围攻击」：靠近敌人后每 1s 震击自身周围 allyAtkR 内的所有敌人
   for (const a of forestAllies) {
     if (a.hp <= 0) continue;
     if (a.atkCd > 0) a.atkCd -= dt;
+    if (a.slamT > 0) a.slamT = Math.max(0, a.slamT - dt);
     let best = null, bd = Infinity;
     for (const e of enemies) {
       if (e.dead) continue;
@@ -4599,14 +4667,22 @@ function updateForestAllies(dt) {
       if (d < bd) { bd = d; best = e; }
     }
     if (!best) continue;
-    const reach = a.r + best.r + 14;
+    const reach = HIDDEN_BOSS.allyAtkR + best.r;
     if (bd > reach) {
       a.x += (best.x - a.x) / bd * HIDDEN_BOSS.allySpeed * dt;
       a.y += (best.y - a.y) / bd * HIDDEN_BOSS.allySpeed * dt;
     } else if (a.atkCd <= 0) {
       a.atkCd = HIDDEN_BOSS.allyAtkCd;
-      hitEnemy(best, HIDDEN_BOSS.allyDmg * enemyDmgScale(), 0, 0);
-      spawnParticles(best.x, best.y, '#8fe06a', 5);
+      a.slamT = 0.35;
+      let hits = 0;
+      for (const e of enemies) {
+        if (e.dead) continue;
+        if (Math.hypot(e.x - a.x, e.y - a.y) > HIDDEN_BOSS.allyAtkR + e.r) continue;
+        hitEnemy(e, HIDDEN_BOSS.allyDmg * enemyDmgScale(), 0, 0);
+        hits++;
+      }
+      spawnParticles(a.x, a.y, '#8fe06a', 12);
+      if (hits) shake = Math.min(8, shake + 1.2);
     }
   }
   forestAllies = forestAllies.filter(a => a.hp > 0);
@@ -4625,23 +4701,54 @@ function grantForestBless() {
 
 function finishHiddenBossVictory() {
   hiddenBossActive = false;
+  forestBlessing = false;          // 事件结束：「树林祝福」被胜利后的「树林庇护」取代
   showBanner('隐藏 BOSS 击败 · 获得「树林庇护」', 2.8);
   for (const o of enemies) if (!o.dead && o.fromBoss) enrageSownEnemy(o);
   grantForestBless();
-  openBossReward();
+  // V1.54：先暂停并展示获得了什么 buff / 效果，确认后再进入首领奖励
+  if (!netRole) openForestBlessAnnounce();
+  else openBossReward();
 }
 
 // 失智的毁灭树人被击败：只给一次 BOSS 奖励（没有「树林庇护」与友方树灵）
 function finishMindlessVictory() {
   hiddenBossState = null;
+  forestBlessing = false;
   showBanner('失智的毁灭树人 被击败！', 2.2);
   shake = Math.min(10, shake + 5);
   openBossReward();
 }
 
+// V1.54：隐藏 BOSS 事件消散（玩家靠「树林祝福」阵亡复活时）：
+//   · 隐藏 BOSS（含失智体）直接消失，不走 killEnemy → 不给经验、首领奖励与击杀升级；
+//   · 灰色树怪（bossMinion）继续留在场上；绿色树怪停下并逐渐变回树木（见 updateEnemies 的 revertT）；
+//   · 未落地的种子 / 投掷物一并清掉，播种怪不再享受 BOSS 死后的狂暴。
+function banishHiddenRuinEvent() {
+  hiddenBossState = null;
+  hiddenBossActive = false;
+  hiddenGrowT = 0;
+  ruinShots = [];
+  ruinSeeds = [];
+  let banished = null;
+  for (const e of enemies) {
+    if (!e.dead && e.type === 'boss' && e.kind === 'ruin') { e.dead = true; banished = e; }
+  }
+  if (banished) { spawnParticles(banished.x, banished.y, '#9aa59a', 26); shake = Math.min(12, shake + 5); }
+  for (const e of enemies) {
+    if (e.dead || e.type !== 'treant') continue;
+    if (e.bossMinion) { e.conv = false; e.greyT = 1; e.fromBoss = false; continue; }
+    e.conv = false; e.bossMinion = false; e.greyT = undefined; e.fromBoss = false;
+    e.revertT = HIDDEN_BOSS.revertTime;
+  }
+  for (const e of enemies) if (!e.dead && e.fromBoss) { e.fromBoss = false; e.enraged = false; }
+}
+
 function tryHiddenBossRevive() {
-  if (!hiddenBossActive || hiddenReviveUsed || forestBlessed) return false;
+  // V1.54：持有「树林祝福」时阵亡 → 原地复活（半血、1.2s 无敌），事件消散
+  if (!forestBlessing || hiddenReviveUsed || forestBlessed) return false;
   hiddenReviveUsed = true;
+  forestBlessing = false;
+  banishHiddenRuinEvent();
   let revived = false;
   for (const p of players) {
     if (soldiersOf(p).length) continue;
@@ -4656,11 +4763,122 @@ function tryHiddenBossRevive() {
     });
   }
   if (revived) {
-    showBanner('树林庇护 · 复活！', 2.2);
+    showBanner('树林祝福 · 复活！', 2.4);
     spawnParticles(squad.x, squad.y, '#8fe06a', 34);
     shake = Math.min(12, shake + 5);
   }
   return revived;
+}
+
+// ==================== V1.54 树林祝福 / 庇护：异变弹窗与 Buff 图标 ====================
+const FOREST_BUFFS = {
+  'forest-blessing': {
+    name: '树林祝福',
+    desc: '受到致死伤害时原地复活（半血、1.2 秒无敌，仅一次）；复活后隐藏 BOSS 消失（不给经验与奖励），灰色树怪留在场上，绿色树怪逐渐停下并重新变回树木。',
+  },
+  'forest-shelter': {
+    name: '树林庇护',
+    desc: '血量上限 ×2；每 3 秒回复 1% 最大生命；站在树木 / 树灵 / 藤蔓旁每 1 秒再回复 1%；可在树旁唤醒友方树灵（上限 5，高血量、范围攻击）。',
+  },
+};
+function forestBuffIconSvg(id) {
+  if (id === 'forest-blessing') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V9"/><path d="M12 12c0-4 3-7 7-7 0 4-3 7-7 7z"/><path d="M12 15c0-3-2.5-5.5-6-5.5 0 3.5 2.5 5.5 6 5.5z"/><path d="M8.5 21h7"/></svg>';
+  }
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6 3.8v5.2c0 4-2.5 6.6-6 8-3.5-1.4-6-4-6-8V6.8z"/><path d="M12 8v7M9.5 11.5h5"/></svg>';
+}
+function activeForestBuffs() {
+  const list = [];
+  if (forestBlessing) list.push('forest-blessing');
+  if (forestBlessed) list.push('forest-shelter');
+  return list;
+}
+let announceAction = null;
+function showAnnounce({ eyebrow, title, lines, buffId, action }) {
+  const ov = document.getElementById('announce');
+  if (!ov) { if (action) action(); return; }
+  const ey = document.getElementById('announce-eyebrow');
+  const tt = document.getElementById('announce-title');
+  const bd = document.getElementById('announce-body');
+  const bf = document.getElementById('announce-buff');
+  if (ey) ey.textContent = eyebrow || 'NOTICE';
+  if (tt) tt.textContent = title || '';
+  if (bd) bd.innerHTML = (lines || []).map(l => `<p>${l}</p>`).join('');
+  const buff = buffId ? FOREST_BUFFS[buffId] : null;
+  if (bf) {
+    bf.innerHTML = buff
+      ? `<div class="announce-buff-card"><span class="buff-ico">${forestBuffIconSvg(buffId)}</span><div><strong>获得「${buff.name}」</strong><p>${buff.desc}</p></div></div>`
+      : '';
+  }
+  announceAction = action || null;
+  setState('announce');
+  sfxLevelup();
+}
+function confirmAnnounce() {
+  if (state !== 'announce') return;
+  const act = announceAction;
+  announceAction = null;
+  setState('playing');
+  last = performance.now();
+  fpsAccum = 0;
+  resumeT = 0;              // 确认后直接继续，不设倒计时
+  if (act) act();
+  syncBuffBar();
+}
+function openHiddenBossAnnounce(mutationMsg) {
+  showAnnounce({
+    eyebrow: 'WORLD MUTATION',
+    title: '异变 · 隐藏 BOSS「毁灭树人」',
+    lines: [
+      mutationMsg || '异变：所有树木开始苏醒……',
+      '树怪会先向一处聚集，聚齐 5 只后开始一只一只融合，最终诞生「毁灭树人」。战斗期间不再刷出小怪，每 5 秒会长出一棵新树（长成 10 秒后自动苏醒）。',
+    ],
+    buffId: 'forest-blessing',
+  });
+}
+function openForestBlessAnnounce() {
+  showAnnounce({
+    eyebrow: 'VICTORY',
+    title: '隐藏 BOSS 已击败',
+    lines: ['毁灭树人倒下了，森林恢复了平静。你获得了新的力量：'],
+    buffId: 'forest-shelter',
+    action: () => openBossReward(),
+  });
+}
+// 屏幕上的 Buff 图标条（V1.54）：点击图标显示 / 收起具体效果
+let lastBuffSig = '';
+let buffDetailId = '';
+function syncBuffBar() {
+  const bar = document.getElementById('buff-bar');
+  if (!bar) return;
+  const active = isLive() ? activeForestBuffs() : [];
+  const sig = active.join(',');
+  if (sig !== lastBuffSig) {
+    lastBuffSig = sig;
+    const icons = document.getElementById('buff-icons');
+    if (icons) {
+      icons.innerHTML = active.map(id => {
+        const b = FOREST_BUFFS[id];
+        return `<button type="button" class="buff-btn${id === buffDetailId ? ' active' : ''}" data-buff="${id}" title="${b.name}" aria-label="${b.name}">${forestBuffIconSvg(id)}</button>`;
+      }).join('');
+    }
+    if (!active.includes(buffDetailId)) buffDetailId = '';
+    bar.classList.toggle('hidden', active.length === 0);
+  }
+  const detail = document.getElementById('buff-detail');
+  if (detail) {
+    const b = buffDetailId && active.includes(buffDetailId) ? FOREST_BUFFS[buffDetailId] : null;
+    if (b) {
+      detail.innerHTML = `<strong>${b.name}</strong><p>${b.desc}</p>`;
+      detail.classList.remove('hidden');
+    } else detail.classList.add('hidden');
+  }
+}
+function toggleBuffDetail(id) {
+  if (!FOREST_BUFFS[id]) return;
+  buffDetailId = buffDetailId === id ? '' : id;
+  lastBuffSig = '';       // 强制重建图标，刷新选中态
+  syncBuffBar();
 }
 
 // ==================== 上把进度（返回主菜单时保留） ====================
@@ -4673,7 +4891,7 @@ function snapshotRun() {
     bullets: bullets.map(b => Object.assign({}, b, { hit: null, target: null })),
     enemyBullets, enemyStrikes, drops, obstacles, vines,
     netEliteKills, hiddenBossState, hiddenBossActive, hiddenBossDone, hiddenReviveUsed,
-    hiddenGrowT, forestBlessed, forestAllies, ruinSeeds, seeds: ruinSeeds,
+    hiddenGrowT, forestBlessing, forestBlessed, forestAllies, ruinSeeds, seeds: ruinSeeds,
     ruinShots: ruinShots.map(s => ({ kind: s.kind, sx: s.sx, sy: s.sy, tx: s.tx, ty: s.ty, r: s.r, dmg: s.dmg, t: s.t, dur: s.dur })),
     stats, camera, skills, bossArena,
     dmgBonus, dmgBase, pickCount,
@@ -4748,6 +4966,7 @@ function restoreRun(s) {
     hiddenBossDone = !!s.hiddenBossDone;
     hiddenReviveUsed = !!s.hiddenReviveUsed;
     hiddenGrowT = s.hiddenGrowT || 0;
+    forestBlessing = !!s.forestBlessing;
     forestBlessed = !!s.forestBlessed;
     forestAllies = s.forestAllies || [];
     ruinShots = s.ruinShots || [];
@@ -4815,6 +5034,8 @@ function restoreRun(s) {
     // V1.38：旧快照没有狂暴计时 / 标记，读档时按已获得卡补齐（否则旧档的机枪狂暴失效）
     weapons.forEach(w => {
       if (w.berserkT === undefined) w.berserkT = 0;
+      if (w.twinT === undefined) w.twinT = 0;
+      if (w.twinPending === undefined) w.twinPending = false;
       if (w.type === 'laser' && appliedIds.has('laser-special')) w.berserk = true;
       // V1.45 武器专属被动：按已获得卡补齐标记
       if (w.type === 'rifle' && appliedIds.has('rifle-weakspot')) w.weakspot = true;
@@ -4873,6 +5094,11 @@ function restoreRun(s) {
       refreshSummonMul(s);          // 旧快照的 dmgMul 里带着旧下限，统一重算
     });
     if (pet && pet.baseMul) pet.dmgMul = pet.baseMul * (1 + (pet.dmgAdd || 0));   // 同上
+    // V1.54：旧快照没有「局外选定技能」字段 → 用已解锁的技能（旧版三选一的结果）或该宠物第一个技能补齐
+    if (pet && !pet.skillChosen) {
+      const psk = PET_SKILLS[pet.type] || [];
+      pet.skillChosen = psk.some(sk => sk.id === pet.skillPick) ? pet.skillPick : ((psk[0] || {}).id || null);
+    }
     obstacles.forEach(o => {
       if (o.type === 'pillar' || o.type === 'tree') { o.hp = Infinity; o.maxHp = Infinity; }
     });
@@ -5125,7 +5351,7 @@ function buildLoadout() {
   const d = petDev(petId);
   return {
     weapon: meta.equipped.weapon, gb: gearBuff(), wb: weaponBuff(),
-    pet: Object.assign({ type: petId, star: d.star, lv: d.lv }, petBonus(petId)),
+    pet: Object.assign({ type: petId, star: d.star, lv: d.lv, chosen: petChosenSkill(petId) }, petBonus(petId)),
   };
 }
 
@@ -5188,7 +5414,9 @@ function applyLoadout(lo) {
       baseMul: pb.dmgMul, baseRate: pb.rateMul, extraShots: pb.extraShots, rangeMul: pb.rangeMul,
       hitHeal: pb.hitHeal, killShield: pb.killShield, burnMul: pb.burnMul, burnTimeMul: pb.burnTimeMul,
       igniteSpread: pb.igniteSpread, skills: sk, skillMods: {}, energy: 0,
-      skillPick: null, skillName: '',        // V1.29：技能本体由局内三选一决定（见 buildUpgradePool）
+      // V1.54：局外先选定技能（skillChosen），局内抽到解锁卡后才写入 skillPick
+      skillChosen: pb.chosen || ((PET_SKILLS[pb.type] || [])[0] || {}).id || null,
+      skillPick: null, skillName: '',
       stunMul: pb.stunMul, slowTimeMul: pb.slowTimeMul, freezeTimeMul: pb.freezeTimeMul,
       star: pb.star, lv: pb.lv, flashT: 0,
     };
@@ -5222,6 +5450,8 @@ function sanitizeLoadout(raw) {
     (PET_SKILLS[petType] || []).forEach(sk => { tpl.skills[sk.id] = { lv: 0, cdMul: 1, power: 1 }; });
     pet = mergeShape(tpl, body);
     pet.type = petType;                    // `type` 是字符串、不进 mergeShape（它只核对数字 / 布尔 / 对象）
+    const petSkills = PET_SKILLS[petType] || [];
+    pet.chosen = petSkills.some(sk => sk.id === body.chosen) ? body.chosen : (petSkills[0] ? petSkills[0].id : null);
   }
   return {
     weapon: WEAPON_DEFS[raw.weapon] ? raw.weapon : null,
@@ -5294,6 +5524,7 @@ function reset(seed) {
   hiddenBossDone = false;
   hiddenReviveUsed = false;
   hiddenGrowT = 0;
+  forestBlessing = false;
   forestBlessed = false;
   forestAllies = [];
   ruinShots = [];
@@ -5522,6 +5753,7 @@ function formationOffset(i, n) {
 function nearestEnemy(x, y, maxDist) {
   let best = null, bd = maxDist * maxDist;
   for (const e of enemies) {
+    if (e.dead) continue;     // V1.54：被击杀的敌人（同帧还没被清掉）不再当作目标，否则分裂弹会瞄准尸体
     const d = (e.x - x) ** 2 + (e.y - y) ** 2;
     if (d < bd) { bd = d; best = e; }
   }
@@ -5636,20 +5868,32 @@ function updateWeapons(dt) {
   weapons.forEach(w => {
     const def = WEAPON_DEFS[w.type];
     if (w.berserkT > 0) w.berserkT = Math.max(0, w.berserkT - dt);
+    // V1.54：散弹「贴脸连喷」的追加一轮改为短暂延迟后的第二喷（不再是同一帧叠着打出）
+    if (w.twinT > 0) {
+      w.twinT = Math.max(0, w.twinT - dt);
+      if (w.twinT <= 0 && w.twinPending) {
+        w.twinPending = false;
+        const tt = pickTarget(squad.x, squad.y, def.range * (w.rangeMul || 1));
+        if (tt) {
+          const twinTag = { spent: false };
+          soldiers.forEach(s => fireWeapon(w, s.x, s.y, tt, twinTag));
+        }
+      }
+    }
     w.cd -= dt;
     if (w.cd <= 0) {
       // 自动攻击取目标统一走 pickTarget()：这样「最近 / 最强 / 首领优先 / 精英优先」对武器也生效
       const target = pickTarget(squad.x, squad.y, def.range * (w.rangeMul || 1));
       if (target) {
-        // 「一轮」= 武器的一次开火，而不是每个小兵各一轮：所有小兵共用同一个 volley 标记，
+        // 「一轮」= 武器的一次开火，而不是每个小兵各一轮：所有小兵共用一个 volley 标记，
         // 于是「增援」提高的是总弹量，而不是闪电的判定次数
         const volleyTag = { spent: false };
         soldiers.forEach(s => fireWeapon(w, s.x, s.y, target, volleyTag));
-        // V1.45 散弹「贴脸连喷」：只由正常开火判定，追加的一轮直接 fireWeapon（不再走这里，所以不会连锁）
+        // V1.54 散弹「贴脸连喷」：正常开火时判定一次，触发后 0.14s 再快速补喷一轮（不再连锁）
         if (w.closeBlast && Math.hypot(target.x - squad.x, target.y - squad.y) <= SHOTGUN_BLAST.near
           && rngCombat() < SHOTGUN_BLAST.chance) {
-          const twinTag = { spent: false };
-          soldiers.forEach(s => fireWeapon(w, s.x, s.y, target, twinTag));
+          w.twinT = SHOTGUN_BLAST.followUp;
+          w.twinPending = true;
           spawnFloatText(squad.x, squad.y - 38, '连喷！', '#9be060');
         }
         // V1.38 机枪狂暴：开火时概率进入狂暴 3s（狂暴期间不重复触发、不刷新）
@@ -7055,14 +7299,17 @@ function applyBulletKnockback(e, b) {
 function tryShotgunSplit(e, b) {
   if (!b.split || rngCombat() >= b.split) return;
   const def = WEAPON_DEFS.shotgun;
-  const t = nearestEnemy(e.x, e.y, 220);
-  if (!t) return;
+  // V1.54 修复：旧版 nearestEnemy 会把刚被击杀、还没清出数组的 e 自己当成目标（距离 0），分裂弹乱飞；
+  //   这里显式排除 e 与所有已死亡敌人；附近没有别的敌人时沿原弹道方向扇形散射出去
+  const t = nearestEnemyExcept(e.x, e.y, 220, new Set([e]));
+  const base = t ? Math.atan2(t.y - e.y, t.x - e.x) : Math.atan2(b.vy, b.vx);
   const n = b.splitCount || 2;
   for (let i = 0; i < n; i++) {
-    const ang = Math.atan2(t.y - e.y, t.x - e.x) + (rngCombat() - 0.5) * 0.5;
+    const ang = base + (t ? (rngCombat() - 0.5) * 0.5 : (i - (n - 1) / 2) * 0.2);
     // V1.37：同上（二次生成的子弹）—— 这发碎片也要自己盖归属戳，否则双人时会算到房主头上
-    bullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * def.speed, vy: Math.sin(ang) * def.speed, dmg: b.dmg, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: def.color, pierce: 0, split: 0, hit: null, owner: idOfActive() });
+    bullets.push({ x: e.x, y: e.y, vx: Math.cos(ang) * def.speed, vy: Math.sin(ang) * def.speed, dmg: b.dmg, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: def.color, pierce: 0, split: 0, hit: null, wtype: 'shotgun', owner: idOfActive() });
   }
+  spawnParticles(e.x, e.y, '#c6ff8a', 6);
 }
 
 // 火球爆炸：记录特效（膨胀火团 + 冲击环）并抛出火星
@@ -7400,6 +7647,7 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
   // V1.51 毁灭树人进食时被攻击：30% 概率打断 → 原地眩晕 0.5s
   if (e.type === 'boss' && e.kind === 'ruin' && e.ruinState === 'eat' && e.hp > 0 && rngCombat() < HIDDEN_BOSS.eatInterrupt) {
     e.ruinState = ''; e.ruinT = 0; e.stunT = HIDDEN_BOSS.eatStun; e.eatCd = HIDDEN_BOSS.eatCd;
+    e.eatHealAcc = 0; e.eatTick = 0;
     spawnFloatText(e.x, e.y - e.r - 18, '被打断！', '#ffe066');
     spawnParticles(e.x, e.y, '#ffe066', 10);
   }
@@ -7485,7 +7733,12 @@ function killExplosionAt(x, y) {
 }
 
 function dropXp(e) {
-  drops.push({ x: e.x, y: e.y, r: 6, value: ENEMY_TYPES[e.type].xp });
+  let value = ENEMY_TYPES[e.type].xp;
+  // V1.54：隐藏 BOSS 期间（触发 → 战斗结束）树怪 / 灌木（织网者）经验 ×3，仅限这段时间
+  if ((hiddenBossActive || hiddenBossState) && (e.type === 'treant' || (e.type === 'elite' && e.eliteKind === 'net'))) {
+    value *= HIDDEN_BOSS.xpMul;
+  }
+  drops.push({ x: e.x, y: e.y, r: 6, value });
 }
 
 // 自爆怪爆炸结算（V1.31）：对小兵与**其它怪物**都造成范围伤害（敌我不分）
@@ -7700,7 +7953,11 @@ function drawEnemyStrikes() {
 }
 
 // 增益精英（V1.38）的光环倍率：移速 / 伤害分别走 buffSpd / buffDmg（各取最高光环，不叠加）
-function enemySpeed(e) { return e.speed * (e.buffSpd || 1); }
+function enemySpeed(e) {
+  // V1.54：树林祝福复活后，绿色树怪进入 revertT 并逐渐减速（最后变回树木，见 updateEnemies）
+  const rev = e.revertT > 0 ? Math.max(0, Math.min(1, e.revertT / HIDDEN_BOSS.revertTime)) : 1;
+  return e.speed * (e.buffSpd || 1) * rev;
+}
 function enemyDmg(e, base) { return (base === undefined ? e.dmg : base) * (e.buffDmg || 1); }
 
 function moveEnemy(e, target, dt) {
@@ -8351,6 +8608,20 @@ function updateEnemies(dt) {
     // V1.51 隐藏 BOSS 汇聚 / 踢飞 / 灰化：树怪在这些状态下不跑常规 AI
     if (e.type === 'treant') {
       if (e.kicked || e.conv) continue;
+      // V1.54：树林祝福复活后，绿色树怪逐渐减速并变回树木（不再攻击；走完 revertTime 后扎根成树）
+      if (e.revertT > 0) {
+        e.revertT -= dt;
+        if (e.revertT <= 0) {
+          e.revertT = 0;
+          obstacles.push({ x: e.x, y: e.y, r: FLORA_CFG.tree.r, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
+          spawnParticles(e.x, e.y, '#6b8f4a', 12);
+          spawnFloatText(e.x, e.y - e.r * 2, '变回树木', '#9be060');
+          e.dead = true;      // 不走 killEnemy：不给经验 / 击杀数
+          continue;
+        }
+        moveEnemy(e, target, dt);
+        continue;
+      }
       if (e.bossMinion && (e.greyT || 0) < 1) {
         e.greyT = Math.min(1, (e.greyT || 0) + dt / 2.5);
         if (e.greyT >= 1) { spawnFloatText(e.x, e.y - e.r * 2, '灰化完成', '#c8d0cc'); spawnParticles(e.x, e.y, '#9aa59a', 12); }
@@ -9006,9 +9277,10 @@ function spawnEnemy(type, px, py, opts = {}) {
     netCd: 0, rockCd: 0,      // 织网者：补网 / 落石冷却（V1.50 新增 rockCd）
     castKind: '', castX: 0, castY: 0,  // 织网者当前落点技能的蓄力类型与落点（V1.50）
     // V1.51：隐藏 BOSS 相关标记（汇聚 / 灰化从属 / BOSS 播种的怪 / 毁灭树人自身状态机）
-    fromBoss: !!opts.fromBoss, enraged: false,
+    fromBoss: !!opts.fromBoss, enraged: false, revertT: 0,
     greyT: undefined, bossMinion: false, conv: false, convX: 0, convY: 0, mergeMass: 1,
     ruinState: '', ruinT: 0, seedCd: HIDDEN_BOSS.seedCd, eatCd: 0, throwCd: 0, stunT: 0,
+    eatHealAcc: 0, eatTick: 0,
     mindless: !!opts.mindless, castDir: 0,   // V1.51：失智的毁灭树人标记 / 普攻蓄力方向
     eatKind: '', eatFromBoss: false, eatRef: null,
     deathStarted: false, deathDone: false, dyingMode: '', dyingT: 0, dyingHit: false,
@@ -11178,6 +11450,14 @@ function drawBossTelegraph() {
 
 // 树怪：以树木的造型为基础，加上发光的眼睛、锯齿嘴与四肢
 // friendly = 友方树灵（树林庇护后站在树旁唤醒）：换成圆眼 + 微笑 + 头顶嫩芽，不再是树怪的恐怖表情
+// V1.54：颜色混合（用于灰化树怪直接换色，替代昂贵的 ctx.filter = grayscale）
+function mixHex(a, b, t) {
+  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+  const ar = pa >> 16 & 255, ag = pa >> 8 & 255, ab = pa & 255;
+  const br = pb >> 16 & 255, bg = pb >> 8 & 255, bb = pb & 255;
+  return `rgb(${Math.round(ar + (br - ar) * t)},${Math.round(ag + (bg - ag) * t)},${Math.round(ab + (bb - ab) * t)})`;
+}
+
 function drawTreant(e, friendly) {
   const r = e.r;
   const sway = Math.sin(gameTime * 2.2) * r * 0.08;
@@ -11186,6 +11466,9 @@ function drawTreant(e, friendly) {
   const t = nearestSoldier(e.x, e.y);
   const ang = t ? Math.atan2(t.y - e.y, t.x - e.x) : Math.PI / 2;
   const face = Math.cos(ang) >= 0 ? 1 : -1;       // 朝向（眼睛/瞳孔偏移）
+  // V1.54：灰化从属树怪按 greyT 0→1 平滑褪色（只换色，不用 canvas filter，避免多树时整帧掉帧）
+  const gk = !friendly && e.greyT ? Math.max(0, Math.min(1, e.greyT)) : 0;
+  const gc = (col, gray) => gk > 0 ? mixHex(col, gray, gk) : col;
 
   ctx.save();
   ctx.translate(e.x, e.y);
@@ -11214,11 +11497,11 @@ function drawTreant(e, friendly) {
   }
 
   // 双腿
-  drawTaper(-r * 0.24, r * 0.3, -r * 0.5, r * 0.68, -r * 0.46 + walk * r * 0.12, r * 0.98, r * 0.24, r * 0.13, '#4a3320');
-  drawTaper(r * 0.24, r * 0.3, r * 0.5, r * 0.68, r * 0.46 - walk * r * 0.12, r * 0.98, r * 0.24, r * 0.13, '#4a3320');
+  drawTaper(-r * 0.24, r * 0.3, -r * 0.5, r * 0.68, -r * 0.46 + walk * r * 0.12, r * 0.98, r * 0.24, r * 0.13, gc('#4a3320', '#4a4d4a'));
+  drawTaper(r * 0.24, r * 0.3, r * 0.5, r * 0.68, r * 0.46 - walk * r * 0.12, r * 0.98, r * 0.24, r * 0.13, gc('#4a3320', '#4a4d4a'));
 
   // 下摆根系
-  ctx.fillStyle = '#4a3320';
+  ctx.fillStyle = gc('#4a3320', '#4a4d4a');
   ctx.beginPath();
   ctx.moveTo(-r * 0.52, r * 0.4);
   ctx.quadraticCurveTo(-r * 0.36, -r * 0.05, -r * 0.16, -r * 0.12);
@@ -11230,16 +11513,16 @@ function drawTreant(e, friendly) {
   ctx.fill();
 
   // 双臂 + 手指
-  drawTaper(-r * 0.2, -r * 0.6, -r * 0.8, -r * 0.78 - swing * r * 0.3, -r * 1.12, -r * 0.34 + swing * r * 0.45, r * 0.22, r * 0.11, '#4a3320');
-  drawTaper(r * 0.2, -r * 0.6, r * 0.8, -r * 0.78 + swing * r * 0.3, r * 1.12, -r * 0.34 - swing * r * 0.45, r * 0.22, r * 0.11, '#4a3320');
+  drawTaper(-r * 0.2, -r * 0.6, -r * 0.8, -r * 0.78 - swing * r * 0.3, -r * 1.12, -r * 0.34 + swing * r * 0.45, r * 0.22, r * 0.11, gc('#4a3320', '#4a4d4a'));
+  drawTaper(r * 0.2, -r * 0.6, r * 0.8, -r * 0.78 + swing * r * 0.3, r * 1.12, -r * 0.34 - swing * r * 0.45, r * 0.22, r * 0.11, gc('#4a3320', '#4a4d4a'));
   for (let i = -1; i <= 1; i++) {
-    drawTaper(-r * 1.12, -r * 0.34 + swing * r * 0.45, -r * 1.3, -r * 0.46 + swing * r * 0.5, -r * 1.48, -r * 0.54 + swing * r * 0.5 + i * r * 0.18, r * 0.09, r * 0.05, '#3c2a18');
-    drawTaper(r * 1.12, -r * 0.34 - swing * r * 0.45, r * 1.3, -r * 0.46 - swing * r * 0.5, r * 1.48, -r * 0.54 - swing * r * 0.5 + i * r * 0.18, r * 0.09, r * 0.05, '#3c2a18');
+    drawTaper(-r * 1.12, -r * 0.34 + swing * r * 0.45, -r * 1.3, -r * 0.46 + swing * r * 0.5, -r * 1.48, -r * 0.54 + swing * r * 0.5 + i * r * 0.18, r * 0.09, r * 0.05, gc('#3c2a18', '#3a3d3a'));
+    drawTaper(r * 1.12, -r * 0.34 - swing * r * 0.45, r * 1.3, -r * 0.46 - swing * r * 0.5, r * 1.48, -r * 0.54 - swing * r * 0.5 + i * r * 0.18, r * 0.09, r * 0.05, gc('#3c2a18', '#3a3d3a'));
   }
 
   // 树干
-  drawTaper(0, r * 0.4, sway * 0.3, -r * 0.4, sway * 0.5, -r * 1.0, r * 0.42, r * 0.3, '#5d3f24');
-  drawTaper(-r * 0.09, r * 0.3, sway * 0.3 - r * 0.08, -r * 0.4, sway * 0.5 - r * 0.08, -r * 0.95, r * 0.09, r * 0.05, '#8a6338');
+  drawTaper(0, r * 0.4, sway * 0.3, -r * 0.4, sway * 0.5, -r * 1.0, r * 0.42, r * 0.3, gc('#5d3f24', '#585d59'));
+  drawTaper(-r * 0.09, r * 0.3, sway * 0.3 - r * 0.08, -r * 0.4, sway * 0.5 - r * 0.08, -r * 0.95, r * 0.09, r * 0.05, gc('#8a6338', '#7c837d'));
 
   // 眼睛 + 嘴：树怪是红光呼吸 + 锯齿嘴；友方树灵是亮绿圆眼 + 微笑
   const fx = sway * 0.5 + face * r * 0.04, fy = -r * 0.36;
@@ -11265,15 +11548,15 @@ function drawTreant(e, friendly) {
     ctx.beginPath(); ctx.ellipse(fx - r * 0.34, fy + r * 0.14, r * 0.09, r * 0.055, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(fx + r * 0.34, fy + r * 0.14, r * 0.09, r * 0.055, 0, 0, Math.PI * 2); ctx.fill();
   } else {
-    ctx.fillStyle = '#241408';
+    ctx.fillStyle = gc('#241408', '#262827');
     ctx.beginPath(); ctx.ellipse(fx - r * 0.18, fy, r * 0.14, r * 0.12, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(fx + r * 0.18, fy, r * 0.14, r * 0.12, 0, 0, Math.PI * 2); ctx.fill();
     const glow = 0.7 + 0.3 * Math.sin(gameTime * 6);
-    ctx.fillStyle = `rgba(255,86,60,${glow})`;
+    ctx.fillStyle = gk > 0 ? `rgba(${Math.round(255 - gk * 70)},${Math.round(86 + gk * 110)},${Math.round(60 + gk * 130)},${glow})` : `rgba(255,86,60,${glow})`;
     ctx.beginPath(); ctx.arc(fx - r * 0.18 + face * r * 0.04, fy - r * 0.01, r * 0.07, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(fx + r * 0.18 + face * r * 0.04, fy - r * 0.01, r * 0.07, 0, Math.PI * 2); ctx.fill();
 
-    ctx.strokeStyle = '#241408';
+    ctx.strokeStyle = gc('#241408', '#262827');
     ctx.lineWidth = Math.max(1.5, r * 0.1);
     ctx.beginPath();
     ctx.moveTo(fx - r * 0.2, fy + r * 0.3);
@@ -11294,9 +11577,9 @@ function drawTreant(e, friendly) {
     ctx.arc(sway * 0.55 + dx, cy + dy - r * 0.44 * k, r * 0.44 * k, 0, Math.PI * 2);
     ctx.fill();
   };
-  canopy('#2f4a22', 1.08, 0, r * 0.07);
-  canopy(friendly ? '#5f9e55' : '#5f8b4c', 1, 0, 0);
-  canopy(friendly ? '#a8e07c' : '#8fbf6a', 0.42, -r * 0.26, -r * 0.3);
+  canopy(gc('#2f4a22', '#2e3330'), 1.08, 0, r * 0.07);
+  canopy(gc(friendly ? '#5f9e55' : '#5f8b4c', '#5d6660'), 1, 0, 0);
+  canopy(gc(friendly ? '#a8e07c' : '#8fbf6a', '#8a9490'), 0.42, -r * 0.26, -r * 0.3);
   if (friendly) {
     // 头顶小嫩芽 + 小花（友方标识）
     const tx = sway * 0.55, ty = cy - r * 0.86;
@@ -11314,6 +11597,13 @@ function drawTreant(e, friendly) {
       ctx.fill();
     }
   }
+  // V1.54：树林祝福复活后，绿色树怪逐渐停下并变回树木 —— 脚下画一圈收缩的绿环提示进度
+  if (!friendly && e.revertT > 0) {
+    const k = 1 - Math.max(0, Math.min(1, e.revertT / HIDDEN_BOSS.revertTime));
+    ctx.strokeStyle = `rgba(160,255,140,${0.35 + k * 0.45})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, r * 0.15, r * (1.2 - k * 0.45), 0, Math.PI * 2); ctx.stroke();
+  }
 
   ctx.restore();
 }
@@ -11328,6 +11618,14 @@ function drawRuinBoss(e) {
   const hot = e.ruinState === 'throwWind' || e.ruinState === 'kickWind' || e.ruinState === 'seedWind' || e.ruinState === 'eat' || e.ruinState === 'atkWind' || e.ruinState === 'dying';
   ctx.save();
   ctx.translate(e.x, e.y);
+  // V1.54 进食动作：整个身体前倾 / 咀嚼摆动，朝被吞噬的目标点头
+  if (e.ruinState === 'eat') {
+    const chew = Math.sin(gameTime * 16);
+    const ex = (e.eatX !== undefined ? e.eatX - e.x : -r), ey = (e.eatY !== undefined ? e.eatY - e.y : 0);
+    const el = Math.hypot(ex, ey) || 1;
+    ctx.translate((ex / el) * r * 0.07 * (0.5 + 0.5 * chew), Math.abs(chew) * r * 0.04);
+    ctx.rotate((ex < 0 ? -1 : 1) * 0.05 * (0.5 + 0.5 * chew));
+  }
   // 阴影
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath(); ctx.ellipse(0, r * 0.95, r * 0.9, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
@@ -11458,8 +11756,8 @@ function drawRuinBoss(e) {
     ctx.beginPath(); ctx.arc(fx - r * 0.24, fy + r * 0.01, r * 0.09, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(fx + r * 0.24, fy + r * 0.01, r * 0.09, 0, Math.PI * 2); ctx.fill();
   }
-  // 嘴（进食时张大；失智时常微张并流口水）
-  const open = e.ruinState === 'eat' ? 1 + 0.3 * Math.sin(gameTime * 12) : (mindless ? 0.55 + 0.15 * Math.sin(gameTime * 3) : 0);
+  // 嘴（进食时张大并一口一口咀嚼；失智时常微张并流口水）
+  const open = e.ruinState === 'eat' ? 0.85 + 0.65 * Math.abs(Math.sin(gameTime * 16)) : (mindless ? 0.55 + 0.15 * Math.sin(gameTime * 3) : 0);
   ctx.fillStyle = '#1a1c1a';
   ctx.beginPath();
   ctx.ellipse(fx, fy + r * (0.42 + open * 0.08), r * (0.32 + open * 0.06), r * (0.14 + open * 0.14), 0, 0, Math.PI * 2);
@@ -11523,16 +11821,24 @@ function drawRuinBoss(e) {
     }
     ctx.restore();
   }
-  // 进食：被吸向嘴里的树影
+  // 进食：被吸向嘴里的树影 + 飞向嘴边的绿色生命碎屑（V1.54 强化进食动作）
   if (e.ruinState === 'eat' && e.eatX !== undefined) {
     const k = Math.min(1, (e.ruinT || 0) / HIDDEN_BOSS.eatTime);
-    const tx = e.x + (e.eatX - e.x) * (1 - k), ty = e.y + (e.eatY - e.y) * (1 - k);
+    const tx = (e.eatX - e.x) * (1 - k), ty = (e.eatY - e.y) * (1 - k);
     ctx.globalAlpha = 0.85 * (1 - k * 0.6);
     ctx.fillStyle = '#4a3320';
     ctx.fillRect(tx - 5, ty - 10 + k * 20, 10, 36 - k * 16);
     ctx.fillStyle = '#4f8a3e';
     ctx.beginPath(); ctx.arc(tx, ty - 18 + k * 22, 16 * (1 - k * 0.5), 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
+    const mx = fx, my = fy + r * (0.42 + open * 0.08);
+    for (let i = 0; i < 5; i++) {
+      const ph = (gameTime * 1.6 + i / 5) % 1;
+      const px = (e.eatX - e.x) * (1 - ph) + mx * ph + Math.sin(gameTime * 8 + i * 2) * r * 0.12;
+      const py = (e.eatY - e.y) * (1 - ph) + my * ph - Math.sin(ph * Math.PI) * r * 0.3;
+      ctx.fillStyle = `rgba(160,240,140,${0.85 * (1 - ph)})`;
+      ctx.beginPath(); ctx.arc(px, py, Math.max(1.5, r * 0.055 * (1 - ph * 0.4)), 0, Math.PI * 2); ctx.fill();
+    }
   }
   // 失智：头顶一直冒着晕乎乎的圈
   if (mindless && !((e.stunT || 0) > 0)) {
@@ -11564,8 +11870,8 @@ function drawRuinBoss(e) {
 
 // V1.51 毁灭树人相关地面表现：种子 / 投掷落点红圈 / 蓄力预警
 function drawRuinGround() {
-  // V1.53 美术：汇聚阶段在汇聚点画一个向心漩涡（让「树怪正往这里融合」一眼可见）
-  if (hiddenBossState && hiddenBossState.phase === 'gather' && hiddenBossState.x !== undefined) {
+  // V1.53 美术：汇聚阶段在汇聚点画一个向心漩涡（让「树怪正往这里融合」一眼可见）；V1.54 融合阶段同样保留
+  if (hiddenBossState && (hiddenBossState.phase === 'gather' || hiddenBossState.phase === 'fuse') && hiddenBossState.x !== undefined) {
     const gx = hiddenBossState.x, gy = hiddenBossState.y;
     const pulse = 0.5 + 0.5 * Math.sin(gameTime * 5);
     ctx.save();
@@ -11821,6 +12127,15 @@ function drawForestAllies() {
       const tw = 0.5 + 0.5 * Math.sin(gameTime * 5 + i * 2);
       ctx.fillStyle = `rgba(210,255,180,${0.35 + tw * 0.55})`;
       ctx.beginPath(); ctx.arc(px, py, 2 + tw * 1.2, 0, Math.PI * 2); ctx.fill();
+    }
+    // V1.54：树灵范围攻击（震击）的扩散光环
+    if (a.slamT > 0) {
+      const k = 1 - Math.max(0, Math.min(1, a.slamT / 0.35));
+      ctx.strokeStyle = `rgba(170,255,150,${0.75 * (1 - k)})`;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(a.x, a.y, HIDDEN_BOSS.allyAtkR * (0.35 + k * 0.65), 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = `rgba(150,240,130,${0.10 * (1 - k)})`;
+      ctx.beginPath(); ctx.arc(a.x, a.y, HIDDEN_BOSS.allyAtkR, 0, Math.PI * 2); ctx.fill();
     }
     // 血条（圆角）
     const w = 30, pct = Math.max(0, Math.min(1, a.hp / (a.maxHp || 1)));
@@ -12261,11 +12576,9 @@ function drawEnemies() {
     drawEnemyWarnings(e);   // 出招预警（V1.35）：蓄能光点 / 瞄准线 / 蓄能环 / 近战扇环
 
     if (e.type === 'treant') {
-      // V1.51：从属树怪按 greyT 逐渐灰化；狂暴（BOSS 播种）带红环
-      ctx.save();
-      if ((e.greyT || 0) > 0) ctx.filter = `grayscale(${Math.min(1, e.greyT)})`;
+      // V1.51：从属树怪按 greyT 逐渐灰化；V1.54：改用调色板混色（drawTreant 内部），不再用 ctx.filter = grayscale ——
+      //   多棵灰化树怪同时存在时，canvas filter 会逐条绘制指令走软件合成，是隐藏 BOSS 触发瞬间「很卡」的主因。
       drawTreant(e);                                       // 树怪：用树的造型 + 眼睛手脚
-      ctx.restore();
     } else if (e.type === 'boss' && e.kind === 'ruin') {
       drawRuinBoss(e);                                     // V1.51 隐藏 BOSS：灰色鬼怪大树
     } else {
@@ -13035,6 +13348,7 @@ function loop(now) {
   // 自动攻击目标按钮（V1.31）：显隐已由状态机（setState）负责，这里只同步档位文案
   screenAimLabel();
   renderSkillButtons();
+  syncBuffBar();                      // V1.54：树林祝福 / 庇护的 Buff 图标条（仅在需要时写 DOM）
 }
 
 // 只在文案变了才写 DOM，避免每帧触发重排
@@ -13750,6 +14064,15 @@ function petAnvilInner(showId) {
     <div style="margin-top:4px;height:6px;background:#222;border-radius:3px;overflow:hidden"><div style="height:100%;width:${pct}%;background:#ffd54f"></div></div>
     <div class="item-desc" style="margin-top:6px">词条：${affixText}</div>
     <div class="item-desc">天赋点：剩余 ${free} / 共 ${petTalentTotal(d)}（每 2 级 1 点）</div>`;
+    // V1.54：出战技能改为局外选择（局内抽到解锁卡后生效）
+    const skills = PET_SKILLS[showId] || [];
+    const chosen = petChosenSkill(showId);
+    const chosenDef = skills.find(sk => sk.id === chosen) || skills[0];
+    html += `<div class="pet-skill-pick">
+      <div class="item-desc">出战技能（局外选定 · 局内抽卡解锁 · 点击切换）</div>
+      <div class="pet-skill-opts">${skills.map(sk => `<button class="item-btn${sk.id === chosen ? ' on' : ''}" data-act="petskill" data-id="${showId}" data-skill="${sk.id}" type="button">${sk.name}</button>`).join('')}</div>
+      ${chosenDef ? `<div class="item-desc">当前：${chosenDef.name} —— ${chosenDef.desc}（${petSkillLine(chosenDef)}）</div>` : ''}
+    </div>`;
   } else {
     html += `<div class="item-desc" style="margin-top:6px">攒满 ${PET_ENERGY_NEED} ${en} 就能合成它；也可以开蛋直接孵出。</div>`;
   }
@@ -15593,6 +15916,8 @@ document.addEventListener('click', e => {
     toggleGearLock(btn.dataset.id, Number(btn.dataset.i));
   } else if (btn.dataset.act === 'talent') {
     addPetTalent(btn.dataset.id, btn.dataset.branch);
+  } else if (btn.dataset.act === 'petskill') {
+    choosePetSkill(btn.dataset.id, btn.dataset.skill);
   }
 });
 
@@ -15614,7 +15939,7 @@ if (guideSkipBtn) guideSkipBtn.onclick = skipGuide;      // 首局引导：一�
 // 这里做一个全局手势守卫（捕获阶段，早于元素自己的 onclick）：本次手势位移超过 TAP_SLOP 的一律不算点击。
 // 只对「点错代价大」的元素生效：升级三选一卡牌、各页返回键、局内暂停 / 目标优先级 / 结算按钮。
 const TAP_SLOP = 12;
-const TAP_GUARD_SEL = '.card, .nav-back, #btn-pause, #btn-aim, #btn-restart, #btn-change, #btn-resume, #btn-quit';
+const TAP_GUARD_SEL = '.card, .nav-back, #btn-pause, #btn-aim, #btn-restart, #btn-change, #btn-resume, #btn-quit, .buff-btn, #btn-announce-ok';
 let tapStartX = 0, tapStartY = 0, tapDown = false, tapMoved = 0;
 document.addEventListener('pointerdown', e => { tapDown = true; tapMoved = 0; tapStartX = e.clientX; tapStartY = e.clientY; }, true);
 document.addEventListener('pointerup', e => {
@@ -15629,6 +15954,13 @@ document.addEventListener('click', e => {
   e.preventDefault();
 }, true);
 document.getElementById('btn-aim').onclick = cycleAimMode;      // 自动攻击目标优先级（V1.31）
+// V1.54：异变 / Buff 说明弹窗的确认（直接继续，无倒计时）；Buff 图标点击展开效果
+document.getElementById('btn-announce-ok').onclick = confirmAnnounce;
+const buffBarEl = document.getElementById('buff-bar');
+if (buffBarEl) buffBarEl.addEventListener('click', e => {
+  const btn = e.target.closest && e.target.closest('.buff-btn');
+  if (btn) { e.preventDefault(); toggleBuffDetail(btn.dataset.buff); }
+});
 document.getElementById('btn-resume').onclick = resumeGame;
 document.getElementById('btn-newgame').onclick = () => {
   if (netRole) { netLeaveMatch(); return; }    // 联机局：回大厅，不在这儿新开一局单人

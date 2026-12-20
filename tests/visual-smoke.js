@@ -8,7 +8,8 @@ function visualSetup() {
   meta = normalizeMeta(defaultMeta()); meta.settings.sound = false; meta.settings.orient = orient; meta.settings.theme = theme;
   currentUser = '视觉测试'; introPlayed = true;
   meta.coins = 680; meta.bestWave = 24;
-  ['login','menu','upgrade','pause','gameover','intro'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  ['login','menu','upgrade','pause','gameover','intro','announce'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  document.getElementById('buff-bar').classList.add('hidden');
   applyOrientation();
 }
 function visualCombat() {
@@ -822,33 +823,44 @@ async function visualChecks() {
     assert(/新宠物|龙魂/.test(document.getElementById('egg-name').textContent), '揭晓文案显示宠物名或能量碎片');
     closeEggHud();
     assert(document.getElementById('egg-overlay').classList.contains('hidden'), '孵蛋界面可关闭');
-    // 宠物技能（V1.29）：技能本体改为**局内三选一** —— 选一张才能放；充能制 + 专精加成
+    // 宠物技能（V1.54）：**局外先选定**，局内抽到对应解锁卡后才生效；充能制 + 专精加成
     visualSetup(); state = 'playing';
     meta.unlocked.pets = ['none', 'dragon', 'thunder', 'frost'];
     meta.equipped.pet = 'dragon';
-    meta.petDev.dragon = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { atk: 1, breath: 1, cyclone: 1, awe: 1 } };
+    meta.petDev.dragon = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { atk: 1, breath: 1, cyclone: 1, awe: 1 }, skillPick: 'awe' };
     assert(Object.keys(petBonus('dragon').skills).length === 3, '天赋树的三个技能专精节点都在');
     assert(petBonus('fairy').skills.meteor && petBonus('fairy').skills.meteor.power === 1, '没投点的技能没有专精加成');
+    assert(petChosenSkill('dragon') === 'awe' && buildLoadout().pet.chosen === 'awe', 'V1.54 宠物技能可在局外选定并带进局外配置（loadout）');
     startGame(); state = 'playing';
-    assert(pet && !pet.skillPick, '局内开局还没有选定宠物技能');
+    assert(pet && !pet.skillPick && pet.skillChosen === 'awe', 'V1.54 局外选定的技能带入对局，但局内尚未解锁（skillPick 为空）');
     enemies = []; enemyBullets = [];
     spawnEnemy('elite', squad.x + 200, squad.y, { affixes: [] });
     const markTarget = enemies[enemies.length - 1];
     const petSkillCards = buildUpgradePool().filter(u => /^pet-skill-/.test(u.id));
-    assert(petSkillCards.length === 3, '升级池里出现携带宠物的三个技能卡（三选一）');
-    assert(!buildUpgradePool().some(u => u.id === 'pet-dmg'), 'V1.53 未选定宠物技能时，「宠物伤害 +30%」不进入卡池');
-    // 没选技能 → 攒不起能量也放不出技能
+    assert(petSkillCards.length === 1 && petSkillCards[0].id === 'pet-skill-awe' && petSkillCards[0].desc.includes('局外已选定'),
+      'V1.54 升级池只出现局外选定技能的解锁卡（不再三选一）');
+    assert(!buildUpgradePool().some(u => u.id === 'pet-dmg'), 'V1.53 未解锁宠物技能时，「宠物伤害 +30%」不进入卡池');
+    // 没解锁技能 → 攒不起能量也放不出技能
     pet.energy = 0;
     petOnHit({ elem: null }, markTarget, 1);
     const fxBefore = petFx.length;
     updatePetSkills(1 / 60);
-    assert(pet.energy === 0 && petFx.length === fxBefore, '没选技能时不攒能量也不释放');
-    // 选「龙威」→ 其余两张不再出现
-    petSkillCards.find(u => u.id === 'pet-skill-awe').apply();
-    assert(pet.skillPick === 'awe', '选中一张宠物技能卡后记录所选项');
-    assert(buildUpgradePool().filter(u => /^pet-skill-[a-z]+$/.test(u.id)).length === 0, '选定后其余技能卡不再出现');
+    assert(pet.energy === 0 && petFx.length === fxBefore, '没解锁技能时不攒能量也不释放');
+    // 抽到解锁卡 → 记录所选项，之后只出这一个技能的强化卡
+    petSkillCards[0].apply();
+    assert(pet.skillPick === 'awe', '抽到解锁卡后记录所选项（解锁本局技能）');
+    assert(buildUpgradePool().filter(u => /^pet-skill-[a-z]+$/.test(u.id)).length === 0, '解锁后不再出解锁卡');
     const petDmgCard = buildUpgradePool().find(u => u.id === 'pet-dmg');
-    assert(petDmgCard && petDmgCard.desc.indexOf('选定宠物技能') >= 0, 'V1.53 选定宠物技能后，「宠物伤害 +30%」才出现在卡池');
+    assert(petDmgCard && petDmgCard.desc.indexOf('解锁宠物技能') >= 0, 'V1.53 解锁宠物技能后，「宠物伤害 +30%」才出现在卡池');
+    // 局外切换技能：choosePetSkill 改存档并影响下一局的 loadout
+    choosePetSkill('dragon', 'breath');
+    assert(petDev('dragon').skillPick === 'breath' && buildLoadout().pet.chosen === 'breath', 'V1.54 choosePetSkill 切换局外选定技能并影响 loadout');
+    petPreviewSel = 'dragon'; petLv = 'anvil'; renderMenu(true);
+    const petSkillBtns = [...document.querySelectorAll('#pet-body [data-act="petskill"]')];
+    assert(petSkillBtns.length === 3 && petSkillBtns.some(b => b.dataset.skill === 'breath' && b.classList.contains('on')),
+      'V1.54 宠物养成页提供 3 个局外技能选择按钮，当前选定高亮');
+    petSkillBtns.find(b => b.dataset.skill === 'awe').click();
+    assert(petDev('dragon').skillPick === 'awe', 'V1.54 点击宠物页技能按钮可切换局外选定技能');
     pet.energy = 0;
     petOnHit({ elem: null }, markTarget, 1);
     assert(pet.energy === PET_DEV_CFG.chargePerHit, '宠物普攻命中积攒技能能量');
@@ -1437,7 +1449,8 @@ async function visualChecks() {
     assert(document.getElementById('dev-card-apply').disabled, '取消后「应用选中」再次不可用');
     devSelectedCardId = ''; meta.devMode = false;
     // V1.32：显式状态机 —— 全部状态写在一张表里，遮罩与局内按钮的显隐统一由 setState() 负责
-    assert(STATES.join(',') === 'menu,playing,paused,upgrade,bossreward,merchant,gameover', '状态机声明了全部 7 个状态');
+    assert(STATES.join(',') === 'menu,playing,paused,upgrade,bossreward,announce,merchant,gameover',
+      '状态机声明了全部状态（V1.54 新增 announce 异变提示，共 8 个）');
     assert(STATES.filter(s => STATE_DEFS[s].live).join(',') === 'playing', '只有「对局中」让世界推进');
     assert(typeof stateLabel() === 'string' && stateLabel().length > 0, '每个状态都有可读标签');
     visualSetup(); meta.equipped.pet = 'none';
@@ -1661,7 +1674,7 @@ async function visualChecks() {
     // 实测：开局自动走位吃球（朝最近的球走）+ 自动开火，量出第一次升级真正发生在第几秒
     // V1.41：固定本局种子，避免刷怪类型 / 落点的随机波动让「首升秒数」偶发越过 30s 阈值
     visualSetup(); meta.mode = 'standard'; meta.equipped.pet = 'none';
-    startGame(); state = 'playing'; seedRun(20261218);
+    reset(20261218); state = 'playing';   // 用种子直接开局：地图 / 障碍物也一起固定，避免每次布局随机导致首升秒数偶发超标
     enemies = []; drops = []; wave = 1; bossKills = 0; waveT = 0; spawnTimer = 1;
     let firstLvT = 0;
     let spawned = 0;
@@ -1874,9 +1887,9 @@ async function visualChecks() {
       'V1.47 步枪「弱点洞察」：只写 weapon.weakspot，35% 概率 ×2（原 25%），不加任何面板数值');
     pk = perkV145('shotgun', 'shotgun-closeblast');
     assert(pk.w.closeBlast === true && pk.w.falloffSoft === true && pk.w.rateMul === pk.before.rate && pk.w.dmgMul === pk.before.dmgMul
-      && pk.c.desc.includes('110px') && pk.c.desc.includes('×1.4') && pk.c.desc.includes('20%')
+      && pk.c.desc.includes('110px') && pk.c.desc.includes('×1.4') && pk.c.desc.includes('20%') && pk.c.desc.includes('0.14s')
       && pk.c.desc.includes('170px') && pk.c.desc.includes('0.35') && pk.c.desc.includes('0.55'),
-      'V1.48 散弹「贴脸连喷」：贴脸 110px 内 ×1.4（原 1.25）+ 20% 连喷 + 距离衰减降低（170px 外 0.35 → 0.55），只写 closeBlast / falloffSoft');
+      'V1.54 散弹「贴脸连喷」：贴脸 110px 内 ×1.4 + 20% 概率 0.14s 后补喷 + 距离衰减降低（170px 外 0.35 → 0.55），只写 closeBlast / falloffSoft');
     visualSetup(); reset(); state = 'playing'; weapons = []; addWeapon('shotgun');
     devForcePool = true;
     let hasSepCard = false;
@@ -1919,7 +1932,7 @@ async function visualChecks() {
     const bFar = { x: sgFar.x, y: sgFar.y, vx: 0, vy: 0, dmg: 10, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, fo: WEAPON_DEFS.shotgun.falloff, sx: squad.x, sy: squad.y, closeBlast: true };
     stepBullet(bFar, 1 / 60);
     assert(Math.abs((1e6 - sgFar.hp) - 10 * 0.35) < 1e-6, 'V1.45 散弹贴脸：300px 外不触发（只有远距 0.35×）');
-    // 散弹连喷：正常开火时强制触发 → 一次开火打出两轮弹丸（6 → 12），且不会连锁
+    // 散弹连喷（V1.54）：正常开火触发后先打 6 发，0.14s 后再快速补喷一轮（共 12 发），且不会连锁
     visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; bullets = []; weapons = [];
     addWeapon('shotgun');
     const sgW = getWeapon('shotgun'); sgW.closeBlast = true; sgW.cd = 0;
@@ -1928,8 +1941,27 @@ async function visualChecks() {
     window.rngCombat = () => 0;
     updateWeapons(1 / 60);
     window.rngCombat = rngC0;
-    assert(bullets.length === 12 && bullets.every(b => b.closeBlast),
-      'V1.45 散弹连喷：正常开火触发一轮追加（6 弹丸 → 12，且不再连锁）');
+    assert(bullets.length === 6 && sgW.twinPending === true && sgW.twinT > 0,
+      'V1.54 散弹连喷：触发后先打出第一轮 6 发，并挂起 0.14s 后的补喷');
+    for (let i = 0; i < 20 && bullets.length < 12; i++) updateWeapons(1 / 60);
+    assert(bullets.length === 12 && sgW.twinPending === false && bullets.every(b => b.closeBlast),
+      'V1.54 散弹连喷：0.14s 后快速补喷一轮（6 → 12 发，且不再连锁）');
+    // V1.54 修复：击杀分裂弹不再瞄准刚死去的敌人自己，而是飞向附近的另一个活敌人
+    visualSetup(); reset(); state = 'playing'; enemies = []; bullets = []; drops = []; weapons = [];
+    addWeapon('shotgun');
+    spawnEnemy('grunt', squad.x + 60, squad.y, { affixes: [] });
+    const spDead = enemies[0]; spDead.devPeaceful = true;
+    spawnEnemy('grunt', squad.x + 60, squad.y + 120, { affixes: [] });
+    const spLive = enemies[1]; spLive.hp = spLive.maxHp = 1e6; spLive.devStatic = true; spLive.devPeaceful = true;
+    spDead.dead = true;
+    assert(nearestEnemy(spDead.x, spDead.y, 220) === spLive, 'V1.54 nearestEnemy 跳过已死亡敌人，选中附近的活敌人');
+    const rngS = window.rngCombat; window.rngCombat = () => 0.5;
+    try {
+      tryShotgunSplit(spDead, { x: spDead.x, y: spDead.y, vx: 0, vy: 1, dmg: 7, split: 1, splitCount: 2 });
+    } finally { window.rngCombat = rngS; }
+    const spBullets = bullets.filter(b => b.wtype === 'shotgun');
+    assert(spBullets.length === 2 && spBullets.every(b => b.vy > 20 && Math.abs(b.vx) < 60),
+      'V1.54 散弹击杀分裂：生成 2 枚碎片并朝向附近的活敌人（不再朝尸体乱飞）');
     // V1.48 散弹「贴脸连喷」扩展：附带距离衰减降低（falloffSoft）；远距倍率 0.35 → 0.55、中段同步抬高、贴脸不变
     visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; damageNumbers = []; weapons = [];
     addWeapon('shotgun');
@@ -2083,7 +2115,7 @@ async function visualChecks() {
       && enemies.every(e => e.type !== 'treant'),
       'V1.51 隐蔽触发：绿色精英击杀达到阈值且场上无树 → 先触发长树（0 → 1 生长动画），尚未苏醒');
     let sawWakePhase = false, sawConv = false, convBoss = null, convFail = false;
-    for (let i = 0; i < 60 * 20 && !convBoss; i++) {
+    for (let i = 0; i < 60 * 40 && !convBoss; i++) {   // V1.54：长树 4s + 苏醒 4s + 汇聚 + 逐个融合，留足 40s
       squadHp = squadMaxHp; state = 'playing';
       update(1 / 60);
       if (hiddenBossState && hiddenBossState.phase === 'wake') sawWakePhase = true;
@@ -2120,7 +2152,7 @@ async function visualChecks() {
     for (let i = 0; i < 5; i++) obstacles.push({ x: squad.x + (i === 0 ? 20 : 200 + i * 30), y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: i === 0 ? 3.2 : 0, grow: 0 });
     maybeTriggerHiddenBoss();
     let wakeFixEarly = false, wakeFixWaiting = false, wakeFixFrames = 0;
-    for (let i = 0; i < 60 * 6 && hiddenBossState && hiddenBossState.phase !== 'gather'; i++) {
+    for (let i = 0; i < 60 * 12 && hiddenBossState && hiddenBossState.phase !== 'gather'; i++) {
       updateObstacles(1 / 60);
       if (hiddenBossState && hiddenBossState.phase === 'wake') {
         wakeFixFrames++;
@@ -2150,20 +2182,30 @@ async function visualChecks() {
     const manyMindless = enemies.find(e => e.type === 'boss' && e.kind === 'ruin' && e.mindless) || null;
     assert(hiddenBossState === null && manyMindless,
       'V1.53 修复：多树场景下只按参与汇聚的树怪质量判定失败（6 只灰化从属存在时也能正确触发失智体）');
-    // V1.53 复核：隐藏 BOSS 击杀同样触发「首领奖励 → Boss 额外升级多选」
+    // V1.54：隐藏 BOSS 击杀同样触发「首领奖励 → Boss 额外升级多选」，但先弹出胜利 Buff 说明（不设倒计时）
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
     vines = []; forestAllies = []; ruinShots = []; ruinSeeds = [];
-    hiddenBossActive = true; hiddenBossDone = true; hiddenReviveUsed = false; forestBlessed = false;
+    hiddenBossActive = true; hiddenBossDone = true; hiddenReviveUsed = false; forestBlessed = false; forestBlessing = true;
     level = 5; xp = 120; xpToNext = 500; bossLevelUpPending = false; bossRewardOptions = []; choiceCount = 3;
     spawnHiddenBossAt(squad.x + 120, squad.y);
     const hbReward = enemies.find(e => e.type === 'boss' && e.kind === 'ruin' && !e.mindless);
     hbReward.devStatic = true; hbReward.seedCd = 999; hbReward.throwCd = 999; hbReward.eatCd = 999;
     hitEnemy(hbReward, 99999, 0, 0);
-    for (let i = 0; i < 60 * 6 && state !== 'bossreward'; i++) { squadHp = squadMaxHp; state = 'playing'; update(1 / 60); }
-    assert(state === 'bossreward' && hbReward.dead && forestBlessed && !hiddenBossActive
-      && bossLevelUpPending && xp === 500 && level === 5,
-      'V1.53 隐藏 BOSS 击杀：垂死挣扎后获得树林庇护 + 一次首领奖励，并标记击杀升级');
+    let hbAnnounced = false;
+    for (let i = 0; i < 60 * 6 && state !== 'bossreward'; i++) {
+      if (state === 'announce') { hbAnnounced = true; break; }
+      if (state !== 'playing') state = 'playing';
+      squadHp = squadMaxHp; update(1 / 60);
+    }
+    assert(hbAnnounced && state === 'announce' && hbReward.dead && forestBlessed && !hiddenBossActive && !forestBlessing
+      && bossLevelUpPending && xp === 500 && level === 5
+      && document.getElementById('announce-title').textContent.includes('隐藏 BOSS 已击败')
+      && document.getElementById('announce-buff').textContent.includes('树林庇护'),
+      'V1.54 隐藏 BOSS 击杀：垂死挣扎后获得树林庇护并暂停展示 Buff 说明，标记击杀升级');
+    confirmAnnounce();
+    assert(state === 'bossreward' && resumeT === 0 && forestBlessed,
+      'V1.54 胜利说明点确认后直接进入首领奖励（不设 3 秒倒计时）');
     if (state === 'bossreward' && bossRewardOptions.length) pickBossReward(bossRewardOptions[0]);
     assert(state === 'upgrade' && level === 6 && P1.pickLeft === 2 && P1.pendingPick && P1.pendingPick.length === 3,
       'V1.53 隐藏 BOSS 击杀升级：首领奖励选完后进入 Boss 额外升级多选（3 选 2）');
@@ -2284,13 +2326,16 @@ async function visualChecks() {
       'V1.51 机制五：BOSS 致命伤锁血为 1，进入垂死挣扎');
     let victory = false;
     for (let i = 0; i < 60 * 6 && !victory; i++) {
-      squadHp = squadMaxHp; state = 'playing';
+      if (state === 'announce') { victory = true; break; }
+      if (state !== 'playing') state = 'playing';
+      squadHp = squadMaxHp;
       update(1 / 60);
-      if (rb5.dead && forestBlessed) victory = true;
-      if (state === 'bossreward') victory = true;
+      if (rb5.dead && state === 'announce') victory = true;
     }
-    assert(victory && rb5.dead && forestBlessed && Math.abs(stats.maxHp - maxHpBefore * 2) < 1e-9 && state === 'bossreward',
-      'V1.51 机制五/胜利：垂死挣扎后死亡 → 额外获得「树林庇护」（血量上限翻倍）+ 一次 BOSS 奖励');
+    assert(victory && rb5.dead && forestBlessed && Math.abs(stats.maxHp - maxHpBefore * 2) < 1e-9 && state === 'announce',
+      'V1.54 机制五/胜利：垂死挣扎后死亡 → 额外获得「树林庇护」（血量上限翻倍）并暂停展示 Buff 说明');
+    confirmAnnounce();
+    assert(state === 'bossreward' && resumeT === 0, 'V1.54 胜利说明确认后直接进入首领奖励（无倒计时）');
     // 树林庇护：常驻回血（3s 回 1%）；树下 1s 回 1%；站在树旁按原读条方式唤醒友方树灵，小怪会主动打树灵
     state = 'playing';
     squadHp = squadMaxHp - 50;
@@ -2298,7 +2343,7 @@ async function visualChecks() {
     for (let i = 0; i < 200; i++) updatePlayerCombat(P1, 1 / 60);   // ~3.33s
     assert(squadHp > hpReg0 + squadMaxHp * 0.008, 'V1.51 树林庇护：常驻每 3s 回 1% 最大生命');
     obstacles = [{ x: squad.x + 30, y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 }];
-    for (let i = 0; i < 60 * 5 && forestAllies.length < 1; i++) updateObstacles(1 / 60);
+    for (let i = 0; i < 60 * 7 && forestAllies.length < 1; i++) updateObstacles(1 / 60);   // V1.54：靠近苏醒 3.5 → 5.0s
     assert(forestAllies.length === 1 && forestAllies[0].maxHp === HIDDEN_BOSS.allyHp
       && obstacles.filter(o => o.type === 'tree').length === 0,
       'V1.51 树林庇护：站在树旁（沿用唤醒树怪的读条方式）唤醒友方树灵（上限 5，不再是定时自动苏醒）');
@@ -2310,18 +2355,49 @@ async function visualChecks() {
     enemies = enemies.filter(e => e === gr);
     updateEnemies(1 / 60);
     assert(forestAllies[0].hp < allyHp0, 'V1.51 小怪会主动攻击友方树灵');
-    // 机制六：毁灭树人战中首次团灭 → 一次性复活（半血、保留状态，不获得胜利后的树林庇护）
+    // V1.54：树灵大幅加血 + 范围攻击（震击自身周围 allyAtkR 内所有敌人）
+    assert(HIDDEN_BOSS.allyHp === 1000 && forestAllies[0].maxHp === 1000, 'V1.54 树灵血量大幅提高（240 → 1000）');
+    const v154Ally = forestAllies[0];
+    v154Ally.x = squad.x + 300; v154Ally.y = squad.y; v154Ally.atkCd = 0; v154Ally.hp = v154Ally.maxHp;
+    enemies = [];
+    spawnEnemy('grunt', v154Ally.x + 40, v154Ally.y, {}); const aoeA = enemies[enemies.length - 1]; aoeA.devStatic = true; aoeA.devPeaceful = true; aoeA.hp = aoeA.maxHp = 1e6;
+    spawnEnemy('grunt', v154Ally.x - 50, v154Ally.y + 30, {}); const aoeB = enemies[enemies.length - 1]; aoeB.devStatic = true; aoeB.devPeaceful = true; aoeB.hp = aoeB.maxHp = 1e6;
+    spawnEnemy('grunt', v154Ally.x + 300, v154Ally.y, {}); const aoeOut = enemies[enemies.length - 1]; aoeOut.devStatic = true; aoeOut.devPeaceful = true; aoeOut.hp = aoeOut.maxHp = 1e6;
+    updateForestAllies(1 / 60);
+    assert(aoeA.hp < 1e6 && aoeB.hp < 1e6 && aoeOut.hp === 1e6 && v154Ally.slamT > 0,
+      'V1.54 树灵范围攻击：震击自身附近 allyAtkR 内所有敌人，范围外不受伤');
+    // V1.54 树林祝福：触发隐藏 BOSS 即获得；阵亡后原地复活（半血），隐藏 BOSS 消失（不给经验 / 奖励），
+    //   灰色树怪留在场上，绿色树怪逐渐停下并重新变回树木；仅一次。
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
     vines = []; forestAllies = []; ruinShots = []; ruinSeeds = [];
-    hiddenBossActive = true; hiddenReviveUsed = false; forestBlessed = false;
+    hiddenBossActive = true; hiddenBossDone = true; hiddenReviveUsed = false; forestBlessed = false; forestBlessing = true;
     spawnEnemy('boss', squad.x + 120, squad.y, { bossKind: 'ruin', noDrop: true });
     const rb6 = enemies[0]; rb6.devStatic = true; rb6.devPeaceful = true;
+    spawnEnemy('treant', squad.x + 200, squad.y, {});
+    const greenTr = enemies[enemies.length - 1]; greenTr.devStatic = true;
+    spawnEnemy('treant', squad.x + 260, squad.y, {});
+    const greyTr = enemies[enemies.length - 1]; greyTr.devStatic = true; greyTr.bossMinion = true; greyTr.greyT = 1;
+    const dropsBeforeRv = drops.length, killsBeforeRv = kills, xpDropBoss = ruinsDropsAccounted();
+    function ruinsDropsAccounted() { return bossLevelUpPending; }
     soldiers = [];
     const rv = tryHiddenBossRevive();
-    assert(rv && hiddenReviveUsed && soldiers.length >= 1 && squadHp > 0 && Math.abs(squadHp - squadMaxHp * HIDDEN_BOSS.reviveFrac) < 1e-6 && !forestBlessed,
-      'V1.51 机制六：毁灭树人战中首次阵亡立即复活（一半血量、保留技能与数值，且不获得胜利后的树林庇护）');
-    assert(!tryHiddenBossRevive(), 'V1.51 机制六：复活仅一次');
+    assert(rv && hiddenReviveUsed && !forestBlessing && !hiddenBossActive && rb6.dead && docsNothing(),
+      'V1.54 树林祝福：阵亡后原地复活（半血），隐藏 BOSS 消失且不结算击杀 / 经验 / 奖励');
+    function docsNothing() {
+      return soldiers.length >= 1 && squadHp > 0 && Math.abs(squadHp - squadMaxHp * HIDDEN_BOSS.reviveFrac) < 1e-6
+        && !forestBlessed && drops.length === dropsBeforeRv && kills === killsBeforeRv && !bossLevelUpPending && state !== 'bossreward';
+    }
+    assert(greenTr.revertT > 0 && !greenTr.dead && !greyTr.dead && greyTr.bossMinion && greyTr.greyT === 1,
+      'V1.54 树林祝福：灰色树怪留在场上，绿色树怪进入「逐渐停下 → 变回树木」倒计时');
+    assert(!tryHiddenBossRevive(), 'V1.54 树林祝福：复活仅一次（祝福消耗后不再触发）');
+    // 绿色树怪走完 revertTime 后变回树木（不给经验 / 击杀数）；灰色树怪依旧存在
+    const treesBeforeRev = obstacles.length;
+    for (let i = 0; i < 60 * 5 && !greenTr.dead; i++) { state = 'playing'; updateEnemies(1 / 60); }
+    assert(greenTr.dead && obstacles.length === treesBeforeRev + 1 && obstacles[obstacles.length - 1].type === 'tree'
+      && obstacles[obstacles.length - 1].grow === 1 && drops.length === dropsBeforeRv && kills === killsBeforeRv
+      && enemies.includes(greyTr) && !greyTr.dead,
+      'V1.54 树林祝福：绿色树怪逐渐减速并重新变回树木（不给经验），灰色树怪依旧存在');
     // V1.51 联动：藤蔓可被吞噬（回复较少）、藤蔓算「树林」触发树下回血、播种怪同屏上限 10
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
@@ -2625,22 +2701,31 @@ async function visualChecks() {
       && Math.abs((getSummon('sword').dmgMore || 1) / swMoreMul0 - 0.93) < 1e-9
       && swMore.desc.indexOf('0.93') >= 0,
       'V1.53 飞剑加强：基础伤害 10、专精 +3/+7/+12 与 -10%/-18%/-28%、多剑惩罚 ×0.93');
-    // V1.53：协同「我摊牌了不装了」追加免伤 +66%，子弹伤害 +100% → +200%
+    // V1.54：协同「我摊牌了不装了」免伤回调为 +40%，并追加拾取范围 +200%
     visualSetup(); reset(); state = 'playing';
     addSummon('lightning');
     const allInCard = BOSS_BUFFS.find(b => b.id === 'syn-all-in');
-    const allInDt0 = stats.damageTaken, allInBd0 = dmgBonus.bullet, allInEd0 = dmgBonus.ele;
+    const allInDt0 = stats.damageTaken, allInBd0 = dmgBonus.bullet, allInEd0 = dmgBonus.ele, allInPk0 = stats.pickupRange;
     allInCard.apply();
-    assert(allInCard.desc.indexOf('免伤 +66%') >= 0 && allInCard.desc.indexOf('子弹伤害 +200%') >= 0
+    assert(allInCard.desc.indexOf('免伤 +40%') >= 0 && allInCard.desc.indexOf('拾取范围 +200%') >= 0 && allInCard.desc.indexOf('子弹伤害 +200%') >= 0
       && stats.moveSpeed === 0 && stats.regen === 0
-      && Math.abs(stats.damageTaken - allInDt0 * 0.34) < 1e-9
+      && Math.abs(stats.damageTaken - allInDt0 * 0.6) < 1e-9
+      && Math.abs(stats.pickupRange - allInPk0 * 3) < 1e-9
       && Math.abs(dmgBonus.bullet - allInBd0 - 2.0) < 1e-9
       && Math.abs(dmgBonus.ele - allInEd0 - 0.5) < 1e-9,
-      'V1.53 我摊牌了不装了：移速 / 回复清零、免伤 +66%（受伤 ×0.34）、子弹 +200%、元素 +50%');
+      'V1.54 我摊牌了不装了：移速 / 回复清零、免伤 +40%（受伤 ×0.6）、拾取 +200%、子弹 +200%、元素 +50%');
     const allInHp0 = squadMaxHp;
     squadHp = allInHp0;
     damageSoldier(soldiers[0], 100, 'aoe');
-    assert(Math.abs(squadHp - (allInHp0 - 34)) < 1e-6, 'V1.53 我摊牌了不装了：实际受伤 100 → 34（免伤 +66% 进入伤害结算）');
+    assert(Math.abs(squadHp - (allInHp0 - 60)) < 1e-6, 'V1.54 我摊牌了不装了：实际受伤 100 → 60（免伤 +40% 进入伤害结算）');
+    // V1.54：镰刀初始体积与「镰刀变大」卡数值提升
+    visualSetup(); reset(); state = 'playing'; addSummon('scythe');
+    const scSizeCard = buildUpgradePool().find(u => u.id === 'scythe-size');
+    const scSize0 = getSummon('scythe').sizeMul || 1;
+    scSizeCard.apply();
+    assert(SUMMON_DEFS.scythe.size === 15 && SUMMON_DEFS.scythe.hitR === 30
+      && Math.abs((getSummon('scythe').sizeMul || 1) / scSize0 - 1.4) < 1e-9 && scSizeCard.desc.includes('+40%'),
+      'V1.54 镰刀加强：初始体积 15 / 判定半径 30、「镰刀变大」+30% → +40%');
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; obstacles = [];
@@ -2677,6 +2762,130 @@ async function visualChecks() {
     let variantRenderThrew = false;
     try { render(); render(); } catch (err) { variantRenderThrew = true; }
     assert(!variantRenderThrew, '织网者 / 增益者与新光环渲染不抛错');
+    // ==================== V1.54：散弹 / 摊牌 / 镰刀 / 植树节奏 / 融合 / 吞噬 / 树林祝福 / Buff UI ====================
+    assert(FLORA_CFG.tree.growTime === 4.0 && FLORA_CFG.tree.aggroTime === 5.0
+      && HIDDEN_BOSS.triggerWake === 4.0 && HIDDEN_BOSS.growWake === 10.0
+      && HIDDEN_BOSS.eatCd === 8.0 && HIDDEN_BOSS.xpMul === 3 && HIDDEN_BOSS.revertTime === 3.5,
+      'V1.54 时间调整：树生长 2.6 → 4.0s、靠近苏醒 3.5 → 5.0s、隐藏 BOSS 苏醒倒计时 2.4 → 4.0s、长树自动苏醒 7 → 10s');
+    // 树生长与靠近苏醒确实按新时间走（4s 长成、再 5s 才变树怪）
+    visualSetup(); reset(); state = 'playing'; enemies = []; obstacles = [{ x: squad.x + 40, y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 0 }];
+    for (let i = 0; i < 60 * 3.8; i++) updateObstacles(1 / 60);
+    const v154growMid = obstacles[0].grow < 1;
+    for (let i = 0; i < 60 * 0.5; i++) updateObstacles(1 / 60);
+    const v154growDone = obstacles[0].grow === 1;
+    for (let i = 0; i < 60 * 4.7; i++) updateObstacles(1 / 60);
+    const v154aggroEarly = obstacles.some(o => o.type === 'tree') && enemies.every(e => e.type !== 'treant');
+    for (let i = 0; i < 60 * 0.6; i++) updateObstacles(1 / 60);
+    const v154aggroDone = enemies.some(e => e.type === 'treant');
+    assert(v154growMid && v154growDone && v154aggroEarly && v154aggroDone,
+      'V1.54 树木时间：4s 长成；长成后需靠近 5s 才苏醒（旧 3.5s 会在 4.7s 时已苏醒）');
+    // 触发隐藏 BOSS：暂停并弹出异变 + 树林祝福说明；确认后直接继续（无倒计时）；Buff 图标可点击查看效果
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false; hiddenReviveUsed = false;
+    forestBlessing = false; forestBlessed = false; bossArena = null; lastBuffSig = ''; buffDetailId = '';
+    maybeTriggerHiddenBoss();
+    assert(state === 'announce' && forestBlessing && hiddenBossState && hiddenBossState.phase === 'grow'
+      && !document.getElementById('announce').classList.contains('hidden')
+      && document.getElementById('announce-title').textContent.includes('隐藏 BOSS')
+      && document.getElementById('announce-buff').textContent.includes('树林祝福')
+      && document.getElementById('announce-buff').textContent.includes('复活（半血'),
+      'V1.54 触发隐藏 BOSS：暂停并弹出异变说明 + 树林祝福效果（提示窗口）');
+    confirmAnnounce();
+    assert(state === 'playing' && resumeT === 0 && forestBlessing && hiddenBossState && hiddenBossState.phase === 'grow'
+      && document.getElementById('announce').classList.contains('hidden'),
+      'V1.54 异变提示点确认后直接开始游戏（不设 3 秒倒计时）');
+    syncBuffBar();
+    const v154BuffBar = document.getElementById('buff-bar');
+    const v154BuffBtn = v154BuffBar.querySelector('.buff-btn');
+    assert(!v154BuffBar.classList.contains('hidden') && v154BuffBtn && v154BuffBtn.dataset.buff === 'forest-blessing',
+      'V1.54 Buff 图标：持有树林祝福时屏幕上显示对应图标');
+    v154BuffBtn.click();
+    const v154BuffDetail = document.getElementById('buff-detail');
+    assert(!v154BuffDetail.classList.contains('hidden') && v154BuffDetail.textContent.includes('树林祝福')
+      && v154BuffDetail.textContent.includes('变回树木'),
+      'V1.54 Buff 图标：点击后显示该 Buff 的具体效果');
+    v154BuffBar.querySelector('.buff-btn').click();
+    assert(v154BuffDetail.classList.contains('hidden'), 'V1.54 Buff 图标：再次点击收起效果说明');
+    forestBlessing = false; forestBlessed = true; syncBuffBar();
+    assert(!v154BuffBar.classList.contains('hidden') && v154BuffBar.querySelector('.buff-btn').dataset.buff === 'forest-shelter',
+      'V1.54 Buff 图标：获得树林庇护后切换为对应图标');
+    forestBlessed = false; syncBuffBar();
+    assert(v154BuffBar.classList.contains('hidden'), 'V1.54 Buff 图标：没有对应 Buff 时隐藏图标条');
+    forestBlessing = true;
+    const v154Snap = snapshotRun();
+    forestBlessing = false; reset(); restoreRun(v154Snap);
+    assert(forestBlessing === true && hiddenBossState && hiddenBossState.phase === 'grow',
+      'V1.54 树林祝福与隐藏 BOSS 流程进入对局快照并在读档后恢复');
+    // 树怪先聚集、聚齐 5 只后一只一只融合（质量 1 → 2 → 3 → 4），最后诞生毁灭树人
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false; forestBlessing = false;
+    for (let i = 0; i < 5; i++) obstacles.push({ x: squad.x + 120 + i * 30, y: squad.y + 80, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
+    maybeTriggerHiddenBoss();
+    confirmAnnounce();
+    for (let i = 0; i < 60 * 5 && hiddenBossState && hiddenBossState.phase === 'wake'; i++) updateHiddenConverge(1 / 60);
+    const v154GatherPhase = hiddenBossState && hiddenBossState.phase === 'gather';
+    const v154SeenMass = new Set();
+    let v154SawFuse = false, v154BossBorn = false;
+    for (let i = 0; i < 60 * 12 && hiddenBossState; i++) {
+      updateHiddenConverge(1 / 60);
+      if (hiddenBossState && hiddenBossState.phase === 'fuse') {
+        v154SawFuse = true;
+        const ms = Math.max(0, ...enemies.filter(e => !e.dead && e.type === 'treant' && e.conv).map(e => e.mergeMass || 1));
+        if (ms > 0) v154SeenMass.add(ms);
+      }
+      if (enemies.some(e => !e.dead && e.type === 'boss' && e.kind === 'ruin')) v154BossBorn = true;
+    }
+    assert(v154GatherPhase && v154SawFuse && v154SeenMass.has(2) && v154SeenMass.has(3) && v154SeenMass.has(4)
+      && v154BossBorn && hiddenBossActive && !hiddenBossState,
+      'V1.54 隐藏 BOSS 汇聚：先在 gather 聚齐 5 只，再进入 fuse 逐个吸收（质量 1→2→3→4→5），最后诞生毁灭树人');
+    // 隐藏 BOSS 期间树怪 / 灌木经验 ×3（仅限事件期间；普通怪与事件外不变）
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; drops = []; hiddenBossActive = true; hiddenBossDone = true;
+    spawnEnemy('treant', squad.x + 80, squad.y, {}); killEnemy(enemies[enemies.length - 1]);
+    const v154XpTreant = drops.pop().value;
+    spawnEnemy('elite', squad.x + 80, squad.y, { eliteKind: 'net', affixes: [] }); killEnemy(enemies[enemies.length - 1]);
+    const v154XpNet = drops.pop().value;
+    spawnEnemy('grunt', squad.x + 80, squad.y, {}); killEnemy(enemies[enemies.length - 1]);
+    const v154XpGrunt = drops.pop().value;
+    hiddenBossActive = false;
+    spawnEnemy('treant', squad.x + 80, squad.y, {}); killEnemy(enemies[enemies.length - 1]);
+    const v154XpTreantAfter = drops.pop().value;
+    assert(v154XpTreant === ENEMY_TYPES.treant.xp * 3 && v154XpNet === ENEMY_TYPES.elite.xp * 3
+      && v154XpGrunt === ENEMY_TYPES.grunt.xp && v154XpTreantAfter === ENEMY_TYPES.treant.xp,
+      'V1.54 隐藏 BOSS 期间树怪 / 灌木经验 ×3（普通怪与事件结束后恢复原值）');
+    // 吞噬：CD 8s、进食期间持续回血（不是吃完瞬间回满）
+    visualSetup(); reset(); state = 'playing';
+    enemies = []; obstacles = []; vines = []; weapons = []; bullets = []; drops = [];
+    spawnEnemy('boss', squad.x + 150, squad.y, { bossKind: 'ruin', noDrop: true });
+    const v154Eat = enemies[0]; v154Eat.devStatic = true; v154Eat.seedCd = 999; v154Eat.throwCd = 999; v154Eat.eatCd = 0;
+    v154Eat.hp = v154Eat.maxHp * 0.4; v154Eat.eatKind = 'tree'; v154Eat.eatFromBoss = false;
+    v154Eat.ruinState = 'eat'; v154Eat.ruinT = 0; v154Eat.eatX = v154Eat.x; v154Eat.eatY = v154Eat.y;
+    const v154EatHp0 = v154Eat.hp, v154EatTotal = v154Eat.maxHp * HIDDEN_BOSS.eatWorldTree;
+    updateRuinBoss(v154Eat, squad, 0.25);
+    assert(v154Eat.ruinState === 'eat' && v154Eat.hp > v154EatHp0 + 1e-6 && v154Eat.hp < v154EatHp0 + v154EatTotal - 1e-6,
+      'V1.54 吞噬：进食期间持续回血（中途只回一小段，不是瞬间回满）');
+    for (let i = 0; i < 20 && v154Eat.ruinState === 'eat'; i++) updateRuinBoss(v154Eat, squad, 0.2);
+    assert(v154Eat.ruinState === '' && Math.abs((v154Eat.hp - v154EatHp0) - v154EatTotal) < 1e-6
+      && v154Eat.eatCd === HIDDEN_BOSS.eatCd && HIDDEN_BOSS.eatCd === 8.0,
+      'V1.54 吞噬：吃完累计回复最大生命 12%，并进入 8s 冷却（原 4s）');
+    // 渲染：灰化 / 变回树木的树怪、进食中的毁灭树人、融合漩涡都不抛错
+    visualSetup(); reset(); state = 'playing'; enemies = []; obstacles = []; weapons = []; bullets = [];
+    spawnEnemy('treant', squad.x + 120, squad.y, {});
+    const v154RTr = enemies[enemies.length - 1]; v154RTr.revertT = 2; v154RTr.greyT = 0.5;
+    spawnEnemy('boss', squad.x - 120, squad.y, { bossKind: 'ruin', noDrop: true });
+    const v154RB = enemies[enemies.length - 1]; v154RB.ruinState = 'eat'; v154RB.ruinT = 0.5; v154RB.eatX = squad.x; v154RB.eatY = squad.y; v154RB.eatKind = 'tree';
+    hiddenBossState = { x: squad.x, y: squad.y, phase: 'fuse' };
+    let v154RenderThrew = false;
+    try { render(); render(); } catch (err) { v154RenderThrew = true; } finally { hiddenBossState = null; }
+    assert(!v154RenderThrew, 'V1.54 渲染：灰化 / 变回树木的树怪、进食中的毁灭树人、融合漩涡都不抛错');
+    // 攻击目标按钮移到底部（不再挡住 HUD 血条）
+    const v154AimStyle = getComputedStyle(document.getElementById('btn-aim'));
+    assert(v154AimStyle.bottom === '96px' && v154AimStyle.left === '12px',
+      'V1.54 界面：选择攻击目标的按钮移到底部（不再挡住血条显示）');
 
     // ==================== V1.39：武器初始数值微调 + 怪物成长线性化 ====================
     assert(WEAPON_DEFS.rifle.dmg === 16 && WEAPON_DEFS.rifle.speed === 610 && WEAPON_DEFS.rifle.reload === 1.0

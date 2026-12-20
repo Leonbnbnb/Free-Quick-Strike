@@ -2011,10 +2011,12 @@ input[type='checkbox'] {
   stroke-linecap: round;
 }
 
-/* 自动攻击目标优先级（V1.31）：贴在右上角，文字按钮 */
+/* 自动攻击目标优先级（V1.31）：文字按钮；V1.54 移到左下角（原右上角会挡住 HUD 的血条） */
 .ingame-btn.aim-btn {
-  left: auto;
-  right: 14px;
+  left: 12px;
+  right: auto;
+  top: auto;
+  bottom: 96px;
   transform: none;
   width: auto;
   min-width: 52px;
@@ -2051,6 +2053,97 @@ input[type='checkbox'] {
   background: radial-gradient(circle, #102c33 0 61%, transparent 62%), conic-gradient(#a3e0d3 calc((1 - var(--p)) * 360deg), #29494c 0);
   box-shadow: 0 4px 20px #0004;
 }
+
+/* V1.54：局内 Buff 图标条（树林祝福 / 树林庇护），点击图标展开具体效果 */
+.buff-bar {
+  position: absolute;
+  left: 12px;
+  top: 174px;
+  z-index: 7;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.buff-icons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.buff-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid #9be06088;
+  background: radial-gradient(circle at 35% 30%, #3d6b43ee, #163023ee);
+  color: #c9ffb0;
+  box-shadow: 0 3px 12px #0006;
+  touch-action: manipulation;
+}
+.buff-btn.active {
+  border-color: #d8ffb0;
+  box-shadow: 0 0 0 2px #9be06055, 0 3px 12px #0006;
+}
+.buff-btn svg, .buff-ico svg {
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.buff-detail {
+  max-width: min(260px, 62vw);
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid #9be06055;
+  background: #10241ef2;
+  color: #e7efdb;
+  font-size: 11px;
+  line-height: 1.6;
+  box-shadow: 0 6px 22px #0008;
+}
+.buff-detail strong { display: block; color: #c9ffb0; font-size: 12px; margin-bottom: 2px; }
+.buff-detail p { margin: 0; color: #cfe0cd; }
+
+/* V1.54：隐藏 BOSS 异变 / Buff 说明弹窗 */
+.announce-panel { max-width: 420px; }
+.announce-body p { margin: 0 0 8px; color: #d8e6d7; font-size: 13px; line-height: 1.75; }
+.announce-buff { margin: 10px 0 18px; }
+.announce-buff-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #9be06066;
+  background: linear-gradient(135deg, #1b3a2aee, #12261cf2);
+}
+.announce-buff-card .buff-ico {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid #9be06088;
+  background: #0e241bcc;
+  color: #c9ffb0;
+}
+.announce-buff-card .buff-ico svg { width: 26px; height: 26px; }
+.announce-buff-card strong { display: block; color: #c9ffb0; font-size: 13px; margin-bottom: 3px; }
+.announce-buff-card p { margin: 0; color: #cfe0cd; font-size: 12px; line-height: 1.65; }
+
+/* V1.54：宠物局外技能选择 */
+.pet-skill-pick { margin-top: 8px; }
+.pet-skill-opts { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.item-btn.on { border-color: #7ef07e; color: #d9ffd0; box-shadow: inset 0 0 0 1px #7ef07e55; }
 
 #intro {
   z-index: 60;
