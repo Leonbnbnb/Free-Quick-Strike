@@ -1829,11 +1829,16 @@ async function visualChecks() {
     assert(rateCard && rateCard.name.includes('+12%'), '武器射速卡文案：+25% → +12%');
     rateCard.apply(); assert(Math.abs(weapons[0].rateMul - 1.12) < 1e-9, '武器射速卡实际倍率 1.12');
     addSummon('sword'); addSummon('scythe');
-    const swCard = buildUpgradePool().find(c => c.id === 'sword-cd');
-    const scCard = buildUpgradePool().find(c => c.id === 'scythe-speed');
+    const swPoolNow = buildUpgradePool();
+    const swCard = swPoolNow.find(c => c.id === 'sword-tempo');
+    const scCard = swPoolNow.find(c => c.id === 'scythe-speed');
+    assert(swCard && !swPoolNow.some(c => c.id === 'sword-cd' || c.id === 'sword-range')
+      && swCard.desc.includes('攻速 +10%') && swCard.desc.includes('索敌范围 +20%'),
+      'V1.56 飞剑攻速与索敌范围合并为一张「飞剑：攻速与索敌」（旧 sword-cd / sword-range 移除）');
     swCard.apply(); scCard.apply();
-    assert(Math.abs(getSummon('sword').rateMul - 1.1) < 1e-9 && Math.abs(getSummon('scythe').rateMul - 1.1) < 1e-9,
-      '飞剑攻速 / 镰刀转速卡：+20% → +10%');
+    assert(Math.abs(getSummon('sword').rateMul - 1.1) < 1e-9 && Math.abs((getSummon('sword').rangeMul || 1) - 1.2) < 1e-9
+      && Math.abs(getSummon('scythe').rateMul - 1.1) < 1e-9,
+      '飞剑攻速 +10% 与索敌范围 +20% 同时生效；镰刀转速卡仍为 +10%');
     // ==================== V1.44：子弹路线净收益修正 + 软化跨路线惩罚 ====================
     const pickV144 = (id, setup) => {
       visualSetup(); reset(); state = 'playing'; enemies = []; weapons = [];
@@ -2890,6 +2895,166 @@ async function visualChecks() {
     const v154AimStyle = getComputedStyle(document.getElementById('btn-aim'));
     assert(v154AimStyle.bottom === '96px' && v154AimStyle.left === '12px',
       'V1.54 界面：选择攻击目标的按钮移到底部（不再挡住血条显示）');
+
+    // ==================== V1.56：飞剑攻速/范围合并 + 剑冢改版 ====================
+    assert(SWORD_TOMB.life === 6 && SWORD_TOMB.max === 6 && SWORD_TOMB.cageDur === 3 && SWORD_TOMB.minCount === 3
+      && SWORD_TOMB.linkDist === 130 && TOMB_RADIUS === 60 && TOMB_HP === 0.05,
+      'V1.56 剑冢参数：寿命 6s / 上限 6 / 成笼 ≥3 个且相邻 ≤130px / 组合持续 3s / 阵亡爆发 60px · 5%');
+    // 阵亡爆发：60px / 5% 最大生命 + 重挂剑印
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 1; obstacles = []; weapons = [];
+    spawnEnemy('grunt', squad.x + 20, squad.y, { affixes: [] });
+    const v156Hit = enemies[enemies.length - 1]; v156Hit.devStatic = true; v156Hit.devPeaceful = true; v156Hit.hp = v156Hit.maxHp = 1000; v156Hit.markT = 0;
+    spawnEnemy('grunt', squad.x + 120, squad.y, { affixes: [] });
+    const v156Far = enemies[enemies.length - 1]; v156Far.devStatic = true; v156Far.devPeaceful = true; v156Far.hp = v156Far.maxHp = 1000;
+    tombBurst({ x: squad.x, y: squad.y, dead: true });
+    assert(v156Hit.hp === 950 && v156Hit.markT > 0 && v156Far.hp === 1000,
+      'V1.56 剑冢阵亡爆发降为 60px / 5% 最大生命并重挂剑印（60px 外不受影响）');
+    // 留冢概率 / 上限
+    inTombDmg = 0; enemies = [];
+    let v156Spawns = 0;
+    for (let i = 0; i < 60; i++) {
+      tombs = [];
+      tombBurst({ x: squad.x + i * 3, y: squad.y, dead: true });
+      if (tombs.length === 1) v156Spawns++;
+    }
+    assert(v156Spawns > 0 && v156Spawns < 60, 'V1.56 带印敌人阵亡按 35% 概率原地留下剑冢（60 次里留下 ' + v156Spawns + ' 个）');
+    tombs = []; tombSeq = 0;
+    for (let i = 0; i < 8; i++) spawnTomb(squad.x + i * 5, squad.y, 0);
+    assert(tombs.length === SWORD_TOMB.max && tombs.every(t => t.tid > 1), 'V1.56 剑冢同屏上限 6 个（新的顶掉最旧的）');
+    // 组合成笼：距离限制 / 无协同=持续斩击 / 囚笼关人 / Boss 不受限
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 220, squad.y, 0);
+    updateTombs(1 / 60);
+    assert(cages.length === 0 && tombs.every(t => !t.used), 'V1.56 剑冢组合有距离限制：相邻超过 130px 不成笼');
+    tombs = []; cages = []; tombSeq = 0;
+    spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+    const v156Caged = enemies[enemies.length - 1]; v156Caged.devStatic = true; v156Caged.devPeaceful = true; v156Caged.hp = v156Caged.maxHp = 1e6;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+    updateTombs(1 / 60);
+    assert(cages.length === 1 && cages[0].kind === 'slash' && Math.abs(cages[0].t - SWORD_TOMB.cageDur) < 0.05
+      && tombs.every(t => t.used),
+      'V1.56 相邻 ≤130px 的 3 个剑冢成笼（无协同=持续斩击），并标记为已组合');
+    const v156Hp0 = v156Caged.hp;
+    updateTombs(0.6);
+    assert(v156Caged.hp < v156Hp0, 'V1.56 没有协同：囚笼持续斩击笼内敌人');
+    // 囚笼边界：笼内出不去、笼外进不来、Boss 不受限制
+    v156Caged.px = v156Caged.x; v156Caged.py = v156Caged.y;
+    v156Caged.x = squad.x + 400;
+    updateTombs(1 / 60);
+    assert(Math.abs(v156Caged.x - squad.x) < 1e-6 && Math.abs(v156Caged.y - (squad.y - 30)) < 1e-6,
+      'V1.56 剑冢囚笼会把敌人关在里面（笼内敌人无法越界逃出）');
+    spawnEnemy('grunt', squad.x + 250, squad.y - 30, { affixes: [] });
+    const v156Out = enemies[enemies.length - 1]; v156Out.devStatic = true; v156Out.devPeaceful = true; v156Out.hp = v156Out.maxHp = 1e6;
+    v156Out.px = v156Out.x; v156Out.py = v156Out.y;
+    v156Out.x = squad.x; v156Out.y = squad.y - 30;
+    updateTombs(1 / 60);
+    assert(Math.abs(v156Out.x - (squad.x + 250)) < 1e-6, 'V1.56 剑冢囚笼：笼外敌人无法进入边界');
+    spawnEnemy('boss', squad.x, squad.y - 30, { noDrop: true });
+    const v156CageBoss = enemies[enemies.length - 1]; v156CageBoss.devStatic = true; v156CageBoss.devPeaceful = true;
+    v156CageBoss.px = v156CageBoss.x; v156CageBoss.py = v156CageBoss.y; v156CageBoss.x = squad.x + 320;
+    updateTombs(1 / 60);
+    assert(Math.abs(v156CageBoss.x - (squad.x + 320)) < 1e-6, 'V1.56 Boss 不会被关在剑冢囚笼里');
+    // 组合持续 3s 后结束，剑冢保留到 6s 寿命结束
+    for (let i = 0; i < 5; i++) updateTombs(0.6);
+    assert(cages.length === 0 && tombs.length >= 3 && tombs.every(t => t.used && t.life > 0),
+      'V1.56 组合囚笼持续 3s 后结束，剑冢继续留到 6s 寿命结束（只保留震荡）');
+    updateTombs(3);
+    assert(tombs.length === 0, 'V1.56 剑冢 6s 后消失');
+    // 每冢低伤震荡 & 剑冢击杀不留新冢
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+    markPick('sword-tomb');
+    spawnEnemy('grunt', squad.x + 20, squad.y, { affixes: [] });
+    const v156Shock = enemies[enemies.length - 1]; v156Shock.devStatic = true; v156Shock.devPeaceful = true; v156Shock.hp = v156Shock.maxHp = 1000;
+    spawnTomb(squad.x, squad.y, 0);
+    updateTombs(1.0);
+    const v156ShockDmg = 1000 - v156Shock.hp;
+    assert(v156ShockDmg > 0 && v156ShockDmg <= 2 && cages.length === 0,
+      'V1.56 剑冢存在期间每 1s 震荡周围造成低伤（飞剑单次伤害的 10%）');
+    v156Shock.hp = 0.5; v156Shock.maxHp = 1e6; v156Shock.markT = SWORD_MARK_TIME;
+    const v156TombN0 = tombs.length;
+    updateTombs(1.0);
+    assert(v156Shock.dead && tombs.length === v156TombN0,
+      'V1.56 剑冢震荡/囚笼击杀带印敌人不再产生新剑冢（防止无限续笼）');
+    // 剑冢会被击碎：笼内敌人围殴 / Boss 主动击碎
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+    spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+    const v156Siege = enemies[enemies.length - 1]; v156Siege.devStatic = true; v156Siege.devPeaceful = true; v156Siege.hp = v156Siege.maxHp = 1e6;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+    updateTombs(1 / 60);
+    tombs.forEach(t => { t.hp = 5; });
+    updateTombs(0.6);
+    assert(tombs.length === 2 && cages.length === 0, 'V1.56 剑冢会被笼内敌人击碎（成员不足 3 个时囚笼提前结束）');
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword');
+    spawnEnemy('boss', squad.x + 30, squad.y, { noDrop: true });
+    const v156SmashBoss = enemies[enemies.length - 1]; v156SmashBoss.devStatic = true; v156SmashBoss.devPeaceful = true;
+    v156SmashBoss.x = squad.x + 30; v156SmashBoss.y = squad.y;   // openBossArena 会把首领拉到 220px 外，这里拉回剑冢旁
+    spawnTomb(squad.x, squad.y, 0);
+    updateTombs(1.3);
+    assert(tombs.length === 0, 'V1.56 剑冢会被 Boss 主动击碎');
+    // 联动分支：金雷竹剑 = 持续电击；火焰刀 = 持续灼烧（吃火焰加成）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); addSummon('lightning'); stats.swordLightning = true; stats.swordFire = false;
+    spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+    const v156LEnemy = enemies[enemies.length - 1]; v156LEnemy.devStatic = true; v156LEnemy.devPeaceful = true; v156LEnemy.hp = v156LEnemy.maxHp = 1e6;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+    updateTombs(1 / 60);
+    const v156Lhp0 = v156LEnemy.hp;
+    updateTombs(0.6);
+    assert(cages.length === 1 && cages[0].kind === 'lightning' && v156LEnemy.hp < v156Lhp0,
+      'V1.56 金雷竹剑：剑冢囚笼为持续电击（吃电击 / 元素伤害加成）');
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = true; stats.fireFlat = 12;
+    spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+    const v156FEnemy = enemies[enemies.length - 1]; v156FEnemy.devStatic = true; v156FEnemy.devPeaceful = true; v156FEnemy.hp = v156FEnemy.maxHp = 1e6;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+    updateTombs(1 / 60);
+    const v156Fhp0 = v156FEnemy.hp;
+    updateTombs(0.6);
+    assert(cages.length === 1 && cages[0].kind === 'fire'
+      && Math.abs((v156Fhp0 - v156FEnemy.hp) - (SWORD_TOMB.fireTickDps + 12) * 0.5) < 0.01,
+      'V1.56 火焰刀：剑冢囚笼为持续灼烧，并按火焰伤害加成（+12 火焰专精）放大每跳伤害');
+    // 快照 / 读档 / 渲染
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+    spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+    const v156RtE = enemies[enemies.length - 1]; v156RtE.devStatic = true; v156RtE.devPeaceful = true; v156RtE.hp = v156RtE.maxHp = 1e6;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+    updateTombs(1 / 60);
+    const v156Snap = snapshotRun();
+    assert(v156Snap.tombs.length === 3 && v156Snap.cages.length === 1 && v156Snap.cages[0].poly.length >= 3,
+      'V1.56 剑冢与组合囚笼进入对局快照');
+    reset(); restoreRun(v156Snap);
+    assert(tombs.length === 3 && cages.length === 1 && cages[0].kind === 'slash',
+      'V1.56 剑冢与组合囚笼读档后恢复');
+    cages = [
+      { t: 2, dur: 3, kind: 'slash', poly: [{ x: squad.x - 60, y: squad.y }, { x: squad.x, y: squad.y - 60 }, { x: squad.x + 60, y: squad.y }] },
+      { t: 2, dur: 3, kind: 'lightning', poly: [{ x: squad.x - 160, y: squad.y }, { x: squad.x - 100, y: squad.y - 60 }, { x: squad.x - 40, y: squad.y }] },
+      { t: 2, dur: 3, kind: 'fire', poly: [{ x: squad.x + 40, y: squad.y }, { x: squad.x + 100, y: squad.y - 60 }, { x: squad.x + 160, y: squad.y }] },
+    ];
+    tombs.push({ tid: 9001, x: squad.x + 110, y: squad.y + 20, r: 13, hp: 40, maxHp: 120, life: 3, shockT: 1, shockFx: 0.2, used: false, owner: 0 });
+    let v156RenderThrew = false;
+    try { render(); render(); } catch (err) { v156RenderThrew = true; }
+    assert(!v156RenderThrew, 'V1.56 渲染：剑冢（血条 / 震荡波）与斩击 / 电击 / 灼烧囚笼不抛错');
 
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）

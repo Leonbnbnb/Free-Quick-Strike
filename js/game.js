@@ -2133,6 +2133,10 @@ let ruinShots = [];          // 毁灭树人投掷物（拔起的树 / 踢出的
 let ruinSeeds = [];          // 毁灭树人播撒的种子：{ x, y, t, maxT, kind:'treant'|'shrub' }
 let drops = [];      // 经验光球
 let chests = [];     // V1.55：障碍物爆出的宝箱（走近自动开启）
+let tombs = [];      // V1.56：剑冢 { tid, x, y, r, hp, maxHp, life, shockT, shockFx, used, owner }
+let cages = [];      // V1.56：剑冢组合囚笼 { owner, members:[tid], poly, t, dur, tickT, kind }
+let tombSeq = 0;
+let inTombDmg = 0;   // 剑冢伤害期间击杀不产生新剑冢（防无限续笼）
 let particles = [];
 let decorations = [];
 let lightningBolts = [];
@@ -3602,11 +3606,16 @@ function buildUpgradePool() {
     if (poolGate(cardLv('sword-mastery') >= 3)) {
       pool.push({ id: 'sword-dmg', name: '飞剑伤害 +30%', desc: '飞剑伤害提升（同类相加；需先选满「飞剑专精」）', weight: W_NORM, route: 'sword', apply() { summonMul('sword', 1.3); } });
     }
-    pool.push({ id: 'sword-cd', name: '飞剑攻速 +10%', desc: '穿梭斩击更频繁', weight: W_NORM, route: 'sword', apply() { summonRate('sword', 1.1); } });
     if (canPick('sword-more', 4)) {
       pool.push({ id: 'sword-more', name: '飞剑 +1', desc: '多一柄飞剑同时穿梭，飞剑伤害 ×0.93（独立乘算，最多 4 次）', weight: W_NORM, route: 'sword', apply() { markPick('sword-more'); getSummon('sword').extraCount += 1; summonMore('sword', 0.93); } });
     }
-    pool.push({ id: 'sword-range', name: '飞剑：索敌范围 +20%', desc: '视野更远，敌人一进视野就出剑', weight: W_NORM, route: 'sword', apply() { const s = getSummon('sword'); s.rangeMul = (s.rangeMul || 1) * 1.2; } });
+    // V1.56：攻速 / 索敌范围合并为一张（原 sword-cd + sword-range）
+    pool.push({
+      id: 'sword-tempo', name: '飞剑：攻速与索敌',
+      desc: '飞剑攻速 +10%、索敌范围 +20%（同时提升，可叠加）',
+      weight: W_NORM, route: 'sword',
+      apply() { summonRate('sword', 1.1); const s = getSummon('sword'); if (s) s.rangeMul = (s.rangeMul || 1) * 1.2; },
+    });
     pool.push({ id: 'sword-speed', name: '飞剑：飞行速度 +20%', desc: '飞剑穿梭得更快', weight: W_NORM, route: 'sword', apply() { const s = getSummon('sword'); s.speedMul = (s.speedMul || 1) * 1.2; } });
     if (poolGate((sw.pierce || 0) < 2)) {
       pool.push({ id: 'sword-pierce', name: '飞剑：连斩 +1', desc: '斩击时额外波及命中点附近的敌人（最多 2）', weight: W_NORM, route: 'sword', apply() { const s = getSummon('sword'); s.pierce = Math.min(2, (s.pierce || 0) + 1); } });
@@ -3650,7 +3659,7 @@ function buildUpgradePool() {
     if (poolGate(qi > 0) && poolGate(cardLv('sword-tomb') < 1)) {
       pool.push({
         id: 'sword-tomb', name: '飞剑：剑冢',
-        desc: `带剑印的敌人阵亡时原地落下幻影剑，对 ${TOMB_RADIUS}px 内敌人造成其生命上限 ${Math.round(TOMB_HP * 100)}% 的伤害并重新挂上剑印（仅一次，需先选「剑气」）`,
+        desc: `带剑印的敌人阵亡时原地落下幻影剑，对 ${TOMB_RADIUS}px 内敌人造成其生命上限 ${Math.round(TOMB_HP * 100)}% 的伤害并重新挂上剑印；有 ${Math.round(SWORD_TOMB.spawnChance * 100)}% 概率在原地留下剑冢（${SWORD_TOMB.life}s，每 ${SWORD_TOMB.shockSec}s 震荡周围 ${SWORD_TOMB.shockR}px 造成飞剑单次伤害 ${Math.round(SWORD_TOMB.shockPct * 100)}%）；相邻 ≤${SWORD_TOMB.linkDist}px 的 ${SWORD_TOMB.minCount} 个剑冢会组成囚笼把敌人关在里面并持续 ${SWORD_TOMB.cageDur}s（无协同持续斩击 / 金雷竹剑持续电击 / 火焰刀持续灼烧）；剑冢可被笼内敌人与首领击碎（仅一次，需先选「剑气」）`,
         weight: 0.8, route: 'sword', apply() { markPick('sword-tomb'); },
       });
     }
@@ -4904,7 +4913,7 @@ function snapshotRun() {
     squad, soldiers, weapons, summons, pet,
     enemies: enemies.map(e => Object.assign({}, e, { skillHit: null })),
     bullets: bullets.map(b => Object.assign({}, b, { hit: null, target: null })),
-    enemyBullets, enemyStrikes, drops, chests, obstacles, vines,
+    enemyBullets, enemyStrikes, drops, chests, tombs, cages, tombSeq, obstacles, vines,
     netEliteKills, hiddenBossState, hiddenBossActive, hiddenBossDone, hiddenReviveUsed,
     hiddenGrowT, forestBlessing, forestBlessed, forestAllies, ruinSeeds, seeds: ruinSeeds,
     ruinShots: ruinShots.map(s => ({ kind: s.kind, sx: s.sx, sy: s.sy, tx: s.tx, ty: s.ty, r: s.r, dmg: s.dmg, t: s.t, dur: s.dur })),
@@ -4988,6 +4997,10 @@ function restoreRun(s) {
     ruinSeeds = s.ruinSeeds || s.seeds || [];
     drops = s.drops || [];
     chests = s.chests || [];
+    tombs = s.tombs || [];
+    cages = s.cages || [];
+    tombSeq = s.tombSeq || 0;
+    inTombDmg = 0;
     obstacles = s.obstacles || [];
     vines = s.vines || [];
     stats = s.stats;
@@ -5494,6 +5507,10 @@ function reset(seed) {
   bombs = [];
   drops = [];
   chests = [];
+  tombs = [];
+  cages = [];
+  tombSeq = 0;
+  inTombDmg = 0;
   particles = [];
   lightningBolts = [];
   iceSpikes = [];
@@ -7408,7 +7425,19 @@ const SWORD_MARK_CHANCE = [0.20, 0.35, 0.50, 0.70];     // 剑印 1~4 层：命�
 const SWORD_MARK_VULN = [0.08, 0.14, 0.20, 0.28];       // 被剑印标记的敌人受到的伤害 +N%（与嗜血同类加算）
 const SWORD_QI_RADIUS = 70;                             // 剑气溅射半径
 const SWORD_QI_PCT = [0.25, 0.40, 0.55, 0.75];          // 剑气：溅射伤害 = 本次斩击伤害 × 该比例（最多波及 4 名）
-const TOMB_RADIUS = 80, TOMB_HP = 0.08;                 // 剑冢：带剑印的敌人阵亡时的范围伤害（按生命上限）
+// V1.56 剑冢改版：阵亡爆发降低（80px / 8% → 60px / 5%），并改为「留冢 + 自身震荡 + 组合囚笼」
+const TOMB_RADIUS = 60, TOMB_HP = 0.05;
+const SWORD_TOMB = {
+  life: 6, max: 6, hp: 120,                  // 剑冢寿命 6s / 同屏上限 6 / 血量 120（笼内敌人与 Boss 可击碎）
+  spawnChance: 0.35,                         // 带印敌人阵亡时留下剑冢的概率
+  linkDist: 130, minCount: 3, minArea: 300,  // 相邻 ≤130px 链式成簇；≥3 个且凸包面积达标才成笼
+  cageDur: 3, tickSec: 0.5,                  // 组合囚笼持续 3s，每 0.5s 结算一次
+  slashPct: 0.25,                            // 无协同持续斩击 = 飞剑单次伤害 × 25%
+  lightningPct: 0.25,                        // 金雷竹剑持续电击 = lightningBoltDamage(25%)
+  fireTickDps: BURN_DPS * 2,                 // 火焰刀持续灼烧 = 2 × 基础点燃 dps（吃火焰专精 / 严重灼伤 / 元素乘区）
+  shockR: 50, shockSec: 1, shockPct: 0.10,   // 每冢低伤震荡：每 1s 对 50px 内造成飞剑单次伤害的 10%
+  siegeDps: 10, bossSmashCd: 1.2,            // 笼内每只敌人每秒对剑冢 10 伤害；Boss 每 1.2s 击碎一个剑冢
+};
 let burstDepth = 0;                                   // 死亡爆炸递归深度（>0 时不再触发，防连锁）
 let thornsDepth = 0;                                  // 装备「荆棘」反伤的递归深度（反伤再引发受伤时不再触发）
 const THORNS_RADIUS = 90;                             // 「荆棘」反伤半径
@@ -7546,7 +7575,8 @@ function swordQi(src, dmg) {
   if (n > 0) spawnParticles(src.x, src.y, '#dff3ff', 6);
 }
 
-// 剑冢：带剑印的敌人阵亡时原地落下一柄幻影剑，对范围内敌人造成其生命上限的伤害并重新挂印
+// 剑冢：带剑印的敌人阵亡时原地落下一柄幻影剑，对范围内敌人造成其生命上限的伤害并重新挂印；
+//   V1.56：爆发降低（60px / 5%），并有概率在原地留下剑冢（留冢→同簇 ≥3 个成笼）。
 function tombBurst(src) {
   spawnBlast(src.x, src.y, TOMB_RADIUS);
   spawnParticles(src.x, src.y, '#dff3ff', 14);
@@ -7557,6 +7587,227 @@ function tombBurst(src) {
     hitEnemy(o, o.maxHp * TOMB_HP, 0, 0);
     if (!o.dead) o.markT = SWORD_MARK_TIME;
   }
+  // 剑冢伤害（震荡 / 囚笼 / 爆发连锁）导致的击杀不再留冢，避免无限续笼
+  if (inTombDmg <= 0 && rngCombat() < SWORD_TOMB.spawnChance) spawnTomb(src.x, src.y, idOfActive());
+}
+
+// ===== 剑冢 · 震荡 / 囚笼（V1.56 改版） =====
+function convexHull(pts) {
+  const p = pts.slice().sort((a, b) => (a.x - b.x) || (a.y - b.y));
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo = [];
+  for (const q of p) {
+    while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop();
+    lo.push(q);
+  }
+  const up = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i];
+    while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop();
+    up.push(q);
+  }
+  lo.pop(); up.pop();
+  return lo.concat(up);
+}
+function polyArea(poly) {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(a) / 2;
+}
+function pointInPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+    if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function tombByTid(tid) {
+  for (const t of tombs) if (t.tid === tid && !t.dead) return t;
+  return null;
+}
+function swordSingleHitDmg() {
+  const s = getSummon('sword');
+  if (!s) return 0;
+  return (SUMMON_DEFS.sword.dmg + (stats.swordFlat || 0)) * s.dmgMul * powerBaseDamage(s);
+}
+function tombCageKind(owner) {
+  const p = players[owner] || activePlayer;
+  return withCtx(p, () => (stats.swordLightning ? 'lightning' : (stats.swordFire ? 'fire' : 'slash')));
+}
+function spawnTomb(x, y, owner) {
+  const t = {
+    tid: ++tombSeq, x, y, r: 13, hp: SWORD_TOMB.hp, maxHp: SWORD_TOMB.hp,
+    life: SWORD_TOMB.life, shockT: SWORD_TOMB.shockSec, shockFx: 0,
+    used: false, owner: owner === undefined ? idOfActive() : owner,
+  };
+  tombs.push(t);
+  while (tombs.length > SWORD_TOMB.max) { const old = tombs.shift(); old.dead = true; }
+  spawnParticles(x, y, '#bfe8ff', 12);
+  spawnFloatText(x, y - 18, '剑冢', '#bfe8ff');
+  return t;
+}
+function damageTomb(t, dmg) {
+  if (!t || t.dead) return;
+  t.hp -= dmg;
+  if (t.hp <= 0) {
+    t.dead = true;
+    spawnParticles(t.x, t.y, '#bfe8ff', 14);
+    spawnFloatText(t.x, t.y - 18, '剑冢破碎', '#bfe8ff');
+  }
+}
+function nearestTombTo(x, y, maxD, owner, members) {
+  let best = null, bd = maxD === undefined ? Infinity : maxD;
+  for (const t of tombs) {
+    if (t.dead) continue;
+    if (owner !== undefined && t.owner !== owner) continue;
+    if (members && members.indexOf(t.tid) < 0) continue;
+    const d = Math.hypot(t.x - x, t.y - y);
+    if (d <= bd) { bd = d; best = t; }
+  }
+  return best;
+}
+function pruneTombsAndCages() {
+  tombs = tombs.filter(t => !t.dead);
+  for (const c of cages) {
+    if (c.dead) continue;
+    const kept = c.members.filter(tid => !!tombByTid(tid));
+    if (kept.length < SWORD_TOMB.minCount) { c.dead = true; continue; }
+    if (kept.length !== c.members.length) {
+      c.members = kept;
+      const poly = convexHull(kept.map(tid => { const t = tombByTid(tid); return { x: t.x, y: t.y }; }));
+      if (poly.length < 3 || polyArea(poly) < SWORD_TOMB.minArea) { c.dead = true; continue; }
+      c.poly = poly;
+    }
+  }
+  cages = cages.filter(c => !c.dead);
+}
+function cageTick(c) {
+  const owner = players[c.owner] || activePlayer;
+  withCtx(owner, () => {
+    let baseDmg = swordSingleHitDmg() * SWORD_TOMB.slashPct;
+    if (c.kind === 'lightning') {
+      const ld = lightningBoltDamage(SWORD_TOMB.lightningPct);
+      if (ld > 0) baseDmg = ld;
+    }
+    const firePerSec = (SWORD_TOMB.fireTickDps + (stats.fireFlat || 0)) * (1 + (stats.burnDamage || 0)) * stats.elementalDamage;
+    inTombDmg++;
+    try {
+      for (const e of enemies.slice()) {
+        if (e.dead || e.hp <= 0) continue;
+        if (!pointInPoly(e.x, e.y, c.poly)) continue;
+        const dmg = c.kind === 'fire'
+          ? firePerSec * SWORD_TOMB.tickSec * (e.type === 'boss' ? 0.5 : 1)
+          : baseDmg;
+        if (dmg > 0) hitEnemy(e, dmg, 0, 0);
+      }
+    } finally { inTombDmg--; }
+  });
+}
+function updateTombs(dt) {
+  if (!tombs.length && !cages.length) return;
+  // 寿命衰减
+  for (const t of tombs) {
+    t.life -= dt;
+    if (t.life <= 0) { t.dead = true; spawnParticles(t.x, t.y, '#8fb8cc', 8); }
+    if (t.shockFx > 0) t.shockFx = Math.max(0, t.shockFx - dt);
+  }
+  pruneTombsAndCages();
+  if (!tombs.length && !cages.length) return;
+
+  // 1) 每冢低伤震荡（不挂印、击杀不留冢）
+  for (const t of tombs) {
+    t.shockT -= dt;
+    if (t.shockT > 0) continue;
+    t.shockT += SWORD_TOMB.shockSec;
+    t.shockFx = 0.35;
+    const owner = players[t.owner] || activePlayer;
+    withCtx(owner, () => {
+      const dmg = swordSingleHitDmg() * SWORD_TOMB.shockPct;
+      if (!(dmg > 0)) return;
+      inTombDmg++;
+      try {
+        for (const e of enemies.slice()) {
+          if (e.dead || e.hp <= 0) continue;
+          if (Math.hypot(e.x - t.x, e.y - t.y) > SWORD_TOMB.shockR + e.r) continue;
+          hitEnemy(e, dmg, 0, 0);
+        }
+      } finally { inTombDmg--; }
+    });
+  }
+
+  // 2) 活动囚笼：边界限制 / 笼内敌人攻击剑冢 / 持续伤害
+  for (const c of cages) {
+    c.t -= dt;
+    if (c.t <= 0) { c.dead = true; continue; }
+    for (const e of enemies) {
+      if (e.dead || e.type === 'boss') continue;
+      const px = Number.isFinite(e.px) ? e.px : e.x;
+      const py = Number.isFinite(e.py) ? e.py : e.y;
+      const wasIn = pointInPoly(px, py, c.poly);
+      let nowIn = pointInPoly(e.x, e.y, c.poly);
+      if (wasIn !== nowIn) { e.x = px; e.y = py; nowIn = wasIn; }   // 笼内出不去、笼外进不来
+      if (!nowIn) continue;
+      e.tombSiegeT = (e.tombSiegeT === undefined ? 0.5 : e.tombSiegeT) - dt;
+      if (e.tombSiegeT <= 0) {
+        e.tombSiegeT += 1;
+        const t = nearestTombTo(e.x, e.y, Infinity, c.owner, c.members);
+        if (t) damageTomb(t, SWORD_TOMB.siegeDps + (e.type === 'elite' ? 8 : 0));
+      }
+    }
+    c.tickT -= dt;
+    if (c.tickT <= 0) {
+      c.tickT += SWORD_TOMB.tickSec;
+      cageTick(c);
+    }
+  }
+  // Boss 不参与囚笼，但会主动击碎附近剑冢
+  for (const b of enemies) {
+    if (b.dead || b.type !== 'boss') continue;
+    const near = nearestTombTo(b.x, b.y, b.r + 80);
+    if (!near) { b.tombSmashT = 0; continue; }
+    b.tombSmashT = (b.tombSmashT || 0) + dt;
+    if (b.tombSmashT >= SWORD_TOMB.bossSmashCd) {
+      b.tombSmashT = 0;
+      damageTomb(near, near.hp + 1);
+    }
+  }
+  pruneTombsAndCages();
+
+  // 3) 未参与组合的剑冢成簇 → 成笼（同属主、链式相邻 ≤ linkDist、≥3 且凸包面积达标）
+  const unused = tombs.filter(t => !t.used && !t.dead);
+  const seen = new Set();
+  for (const start of unused) {
+    if (seen.has(start.tid)) continue;
+    const comp = [];
+    const stack = [start];
+    seen.add(start.tid);
+    while (stack.length) {
+      const cur = stack.pop();
+      comp.push(cur);
+      for (const o of unused) {
+        if (seen.has(o.tid) || o.owner !== cur.owner) continue;
+        if (Math.hypot(o.x - cur.x, o.y - cur.y) <= SWORD_TOMB.linkDist) { seen.add(o.tid); stack.push(o); }
+      }
+    }
+    if (comp.length < SWORD_TOMB.minCount) continue;
+    const poly = convexHull(comp.map(t => ({ x: t.x, y: t.y })));
+    if (poly.length < 3 || polyArea(poly) < SWORD_TOMB.minArea) continue;
+    comp.forEach(t => { t.used = true; });
+    const owner = comp[0].owner;
+    const kind = tombCageKind(owner);
+    cages.push({ owner, members: comp.map(t => t.tid), poly, t: SWORD_TOMB.cageDur, dur: SWORD_TOMB.cageDur, tickT: 0, kind });
+    spawnParticles(comp[0].x, comp[0].y, kind === 'fire' ? '#ff9d3b' : '#9de0ff', 18);
+    if (kind === 'lightning') sfxThunder();
+    else if (kind === 'fire') sfxExplode();
+    else sfxHit();
+  }
+  tombs = tombs.filter(t => !t.dead);
+  cages = cages.filter(c => !c.dead);
 }
 
 // 冰冻（硬控）：与点燃 / 减速各自独立抗性
@@ -10543,6 +10794,100 @@ function drawChests() {
   ctx.restore();
 }
 
+// V1.56：剑冢与组合囚笼（纯读取；地面笼阵 + 插地幻影剑 + 震荡波 + 蓄势连线）
+function drawTombs() {
+  if (!tombs.length && !cages.length) return;
+  ctx.save();
+  // 地面囚笼
+  for (const c of cages) {
+    if (!(c.t > 0) || !c.poly || c.poly.length < 3) continue;
+    const col = c.kind === 'lightning' ? '157,224,255' : (c.kind === 'fire' ? '255,157,59' : '223,243,255');
+    const pulse = 0.5 + 0.5 * Math.abs(Math.sin(gameTime * 6));
+    ctx.globalAlpha = 0.12 + 0.08 * pulse;
+    ctx.fillStyle = `rgb(${col})`;
+    ctx.beginPath();
+    c.poly.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+    ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 0.55 + 0.35 * pulse;
+    ctx.strokeStyle = `rgb(${col})`;
+    ctx.lineWidth = c.kind === 'lightning' ? 2.6 : 2;
+    ctx.shadowColor = `rgba(${col},0.9)`;
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    c.poly.forEach((p, i) => { if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); });
+    ctx.closePath(); ctx.stroke();
+    ctx.shadowBlur = 0;
+    if (c.kind === 'lightning') {
+      for (let i = 0; i < c.poly.length; i++) {
+        const a = c.poly[i], b = c.poly[(i + 1) % c.poly.length];
+        const mid = 0.5 + 0.5 * Math.sin(gameTime * 13 + i * 2.3);
+        ctx.globalAlpha = 0.35 + 0.4 * mid;
+        ctx.strokeStyle = '#e8f8ff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo((a.x + b.x) / 2 + Math.sin(gameTime * 17 + i) * 7, (a.y + b.y) / 2 + Math.cos(gameTime * 15 + i * 1.7) * 7);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    } else if (c.kind === 'fire') {
+      for (const p of c.poly) {
+        const k = (gameTime * 1.6 + p.x * 0.03) % 1;
+        ctx.globalAlpha = (1 - k) * 0.55;
+        ctx.fillStyle = '#ff9d3b';
+        ctx.beginPath(); ctx.arc(p.x, p.y - 6 - k * 12, 2.5 + (1 - k) * 2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      const cx = c.poly.reduce((s, p) => s + p.x, 0) / c.poly.length;
+      const cy = c.poly.reduce((s, p) => s + p.y, 0) / c.poly.length;
+      ctx.globalAlpha = 0.28;
+      ctx.strokeStyle = '#eaf8ff';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(cx, cy, 18 + 6 * Math.sin(gameTime * 4), gameTime * 2.5, gameTime * 2.5 + 1.4); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 26, gameTime * 2 + 2, gameTime * 2 + 3.2); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 剑冢本体
+  for (const t of tombs) {
+    if (t.dead) continue;
+    if (t.x < camera.x - 30 || t.x > camera.x + viewW() + 30 || t.y < camera.y - 30 || t.y > camera.y + viewH() + 30) continue;
+    const dim = t.used ? 0.55 : 1;
+    if ((t.shockFx || 0) > 0) {
+      const k = 1 - t.shockFx / 0.35;
+      ctx.globalAlpha = Math.max(0, 1 - k) * 0.45 * dim;
+      ctx.strokeStyle = '#bfe8ff';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(t.x, t.y, SWORD_TOMB.shockR * (0.35 + 0.65 * k), 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.globalAlpha = dim;
+    ctx.fillStyle = 'rgba(6,25,28,0.35)';
+    ctx.beginPath(); ctx.ellipse(t.x, t.y + 7, 11, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#3e5560';
+    ctx.beginPath(); ctx.ellipse(t.x, t.y + 4, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = 'rgba(157,224,255,0.9)';
+    ctx.shadowBlur = t.used ? 4 : 10;
+    ctx.fillStyle = t.used ? '#8fa7b4' : '#dff3ff';
+    ctx.beginPath();
+    ctx.moveTo(t.x, t.y + 3);
+    ctx.lineTo(t.x + 4, t.y - 10);
+    ctx.lineTo(t.x + 1.6, t.y - 12);
+    ctx.lineTo(t.x + 1.6, t.y - 20);
+    ctx.lineTo(t.x - 1.6, t.y - 20);
+    ctx.lineTo(t.x - 1.6, t.y - 12);
+    ctx.lineTo(t.x - 4, t.y - 10);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = dim * (0.55 + 0.35 * Math.abs(Math.sin(gameTime * 4 + t.x * 0.05)));
+    ctx.fillStyle = t.used ? '#7a8c96' : '#9de0ff';
+    ctx.fillRect(t.x - 6, t.y - 14, 12, 1.8);
+    ctx.globalAlpha = dim;
+    if (t.maxHp > 1 && t.hp < t.maxHp) drawBar(t.x, t.y - 27, 20, 3, t.hp / t.maxHp, '#bfe8ff');
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
 // 木桶 / 箱子 / 石柱
 
 function drawBarrel(r) {
@@ -13350,6 +13695,7 @@ function render() {
   drawBossArena();
   drawDrops();
   drawChests();
+  drawTombs();
   drawObstacles();
   drawPetFx('ground');            // 宠物技能的地面层：熔岩池 / 领域 / 漩涡 / 新星…（压在单位下方）
   drawBombs();                    // 自爆怪的引信预警圈（V1.31）
@@ -13479,6 +13825,7 @@ function update(dt) {
   for (const p of players) updatePlayerCompanions(p, dt);
   updatePetFx(dt);
   updateBullets(dt);
+  for (const e of enemies) { e.px = e.x; e.py = e.y; }   // V1.56：囚笼边界判定用「本帧移动前」的位置
   updateEnemies(dt);
   maybeTriggerHiddenBoss();     // V1.51：绿色精英击杀够数 → 树怪汇聚隐藏 BOSS
   updateHiddenConverge(dt);
@@ -13492,6 +13839,7 @@ function update(dt) {
   updateDps();                  // 实时 DPS 窗口滚动（V1.31 调试）
   crushObstaclesByBosses(dt);   // 首领碾碎挡路的建筑 / 撞醒树木（要赶在下面的推出之前）
   resolveEnemyCollisions();   // 敌人也被障碍物挡住
+  updateTombs(dt);            // V1.56：剑冢寿命 / 震荡 / 囚笼边界与持续伤害
   updateEnemyBullets(dt);
   updateLightningBolts(dt);
   updateIceSpikes(dt);
@@ -15827,6 +16175,8 @@ function netSnapshot() {
     bullets: bullets.map(b => [r1(b.x), r1(b.y), b.r, b.color]),
     drops: drops.map(d => [r1(d.x), r1(d.y), d.value, d.r]),
     chests: chests.map(c => [0, r1(c.x), r1(c.y)]),
+    tombs: tombs.map(t => [0, r1(t.x), r1(t.y), r1(t.hp / (t.maxHp || 1)), r1(t.life), t.used ? 1 : 0]),
+    cages: cages.map(c => [r1(c.t), r1(c.dur), c.kind, c.poly.map(p => [r1(p.x), r1(p.y)])]),
     enemyBullets: enemyBullets.map(b => [r1(b.x), r1(b.y), b.r, b.color, b.net ? 1 : 0]),
     // V1.50：织网者落点技能（补网 / 落石）—— [kind(1=网), x, y, r, t, maxT, active?1:0]
     strikes: enemyStrikes.map(s => [s.kind === 'net' ? 1 : 0, r1(s.x), r1(s.y), s.r, r1(s.t), r1(s.maxT || 1), s.phase === 'active' ? 1 : 0]),
@@ -15931,6 +16281,9 @@ function netApplySnap(dt) {
   });
   applySnapList(drops, s.drops || [], k, true, (e, a) => { e.value = a[2]; e.r = a[3]; });
   applySnapList(chests, s.chests || [], k, false, (e, a) => { e.r = 13; });   // V1.55：宝箱同步
+  // V1.56：剑冢与组合囚笼同步
+  applySnapList(tombs, s.tombs || [], k, false, (e, a) => { e.r = 13; e.hp = a[3] || 0; e.maxHp = 1; e.life = a[4] || 0; e.used = !!a[5]; e.dead = false; });
+  cages = (s.cages || []).map(a => ({ t: a[0], dur: a[1], kind: a[2], poly: (a[3] || []).map(p => ({ x: p[0], y: p[1] })) }));
   // 子弹：数量多、寿命短、下标错位频繁 → 只复用对象、位置仍吸附（平滑反而会「滑向旁边的子弹」）
   applySnapList(bullets, s.bullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.vx = 0; e.vy = 0; });
   applySnapList(enemyBullets, s.enemyBullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.net = !!a[4]; });
