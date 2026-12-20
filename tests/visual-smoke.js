@@ -2620,12 +2620,12 @@ async function visualChecks() {
     let blkPool = buildUpgradePool().filter(u => /^scythe-block/.test(u.id));
     assert(blkPool.length === 1 && blkPool[0].id === 'scythe-block', 'V1.53 镰刀阻挡子弹合并为单张卡（不再分 block1 / block2）');
     blkPool[0].apply();
-    assert(Math.abs(getSummon('scythe').blockChance - 0.25) < 1e-9, 'V1.53 镰刀阻挡子弹第 1 次 +15%（10% → 25%）');
+    assert(Math.abs(getSummon('scythe').blockChance - 0.20) < 1e-9, 'V1.60 镰刀阻挡子弹第 1 次 +10%（10% → 20%）');
     blkPool = buildUpgradePool().filter(u => u.id === 'scythe-block');
     blkPool[0].apply();
-    assert(Math.abs(getSummon('scythe').blockChance - 0.45) < 1e-9
+    assert(Math.abs(getSummon('scythe').blockChance - 0.35) < 1e-9
       && buildUpgradePool().every(u => u.id !== 'scythe-block'),
-      'V1.53 镰刀阻挡子弹第 2 次 +20%（25% → 45%），叠满 2 次后不再进池');
+      'V1.60 镰刀阻挡子弹第 2 次 +15%（20% → 35%），叠满 2 次后不再进池');
     enemies = []; bossArena = null; state = 'playing';
     // V1.53：步枪 / 狙击进化的弹速加成去除（都是必中，弹速只作固定武器数值）
     visualSetup(); reset(); state = 'playing';
@@ -3656,6 +3656,56 @@ async function visualChecks() {
     hitEnemy(v159ShE, 10, 0, 0);
     assert(v159ShE.shieldRegenT === CFG.shieldRegenDelay, 'V1.59 敌方护盾恢复计时：破盾后继续掉血也会刷新延迟');
 
+    // ==================== V1.60：镰刀挡弹削弱 + 中后期怪物成长加速 ====================
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; obstacles = []; weapons = [];
+    addSummon('scythe');
+    const v160Sc = getSummon('scythe');
+    v160Sc.orbitAngle = 0;
+    assert(Math.abs(scytheBlockChance(v160Sc) - 0.10) < 1e-9, 'V1.60 镰刀挡弹：未加固时基础 10%');
+    const v160Blk1 = buildUpgradePool().find(u => u.id === 'scythe-block');
+    v160Blk1.apply();
+    assert(Math.abs(v160Sc.blockChance - 0.20) < 1e-9 && Math.abs(scytheBlockChance(v160Sc) - 0.20) < 1e-9,
+      'V1.60 镰刀挡弹卡片：第 1 次 10% → 20%');
+    buildUpgradePool().find(u => u.id === 'scythe-block').apply();
+    assert(Math.abs(v160Sc.blockChance - 0.35) < 1e-9, 'V1.60 镰刀挡弹卡片：第 2 次 20% → 35%');
+    v160Sc.lifesteal = 0.10;
+    EVOLUTIONS.find(e => e.id === 'evo-scythe').apply();
+    assert(v160Sc.evolved && Math.abs(scytheBlockChance(v160Sc) - 0.60) < 1e-9,
+      'V1.60 死神镰刀进化：不再 100% 必挡，改为在卡片值上 +25%（最高 60%）');
+    const v160An = scytheAnchor();
+    const v160Bullet = { x: v160An.x + 70, y: v160An.y, vx: 0, vy: 0, r: 5, dmg: 5 };
+    const v160Rng = rng.combat;
+    rng.combat = () => 0.7;
+    const v160BlockMiss = tryBlockEnemyBullet(v160Bullet);
+    rng.combat = () => 0.5;
+    const v160BlockHit = tryBlockEnemyBullet(v160Bullet);
+    rng.combat = v160Rng;
+    assert(v160BlockMiss === false && v160BlockHit === true,
+      'V1.60 镰刀挡弹判定：进化满级 60% 概率生效（掷 70% 不挡 / 50% 挡下）');
+    visualSetup(); reset(20261220); state = 'playing';
+    wave = 10; bossKills = 0;
+    const v160H10 = enemyHpScale(), v160D10 = enemyDmgScale();
+    wave = 11;
+    const v160H11 = enemyHpScale(), v160D11 = enemyDmgScale();
+    wave = 20;
+    assert(Math.abs(v160H10 - 1.9) < 1e-9 && Math.abs(v160D10 - 1.36) < 1e-9
+      && Math.abs(v160H11 - 2.1) < 1e-9 && Math.abs(v160D11 - 1.43) < 1e-9
+      && Math.abs(enemyHpScale() - 3.9) < 1e-9 && Math.abs(enemyDmgScale() - 2.06) < 1e-9,
+      'V1.60 中后期成长：第 10 波 1.9/1.36（不变）→ 第 11 波 2.1/1.43 → 第 20 波 3.9/2.06');
+    wave = 30;
+    assert(Math.abs(enemyHpScale() - 5.9) < 1e-9 && Math.abs(enemyDmgScale() - 2.76) < 1e-9,
+      'V1.60 第 30 波：血量 ×5.9 / 伤害 ×2.76（旧 3.9 / 2.16）');
+    wave = 50;
+    assert(Math.abs(enemyHpScale() - 9.9) < 1e-9 && Math.abs(enemyDmgScale() - 4.16) < 1e-9
+      && Math.abs(xpScale() - 1.98) < 1e-9,
+      'V1.60 第 50 波：血量 ×9.9 / 伤害 ×4.16（旧 5.9 / 2.96），经验仍按每波 +2%');
+    wave = 20; enemies = [];
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    const v160G = enemies[enemies.length - 1];
+    assert(Math.abs(v160G.maxHp - 52 * 3.9 * 1.25) < 1e-6 && Math.abs(v160G.dmg - 11 * 2.06) < 1e-9,
+      'V1.60 第 20 波 grunt 实测：血量 189 → 253.5、接触伤害 19.36 → 22.66');
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';
@@ -3772,27 +3822,27 @@ async function visualChecks() {
       'V1.39 第 1 波血量 / 伤害 / 经验倍率均为 1');
     wave = 11; bossKills = 0;
     const h0 = scaledEnemyHp('grunt'), d0 = enemyDmgScale(), x0 = xpScale();
-    assert(Math.abs(enemyHpScale() - 2.0) < 1e-9 && Math.abs(enemyDmgScale() - 1.4) < 1e-9 && Math.abs(xpScale() - 1.2) < 1e-9,
-      'V1.39 线性成长：第 11 波血量 ×2.0 / 伤害 ×1.4 / 经验 ×1.2（每波 +10% / +4% / +2%）');
+    assert(Math.abs(enemyHpScale() - 2.1) < 1e-9 && Math.abs(enemyDmgScale() - 1.43) < 1e-9 && Math.abs(xpScale() - 1.2) < 1e-9,
+      'V1.39 / V1.60 线性成长：第 11 波血量 ×2.1 / 伤害 ×1.43 / 经验 ×1.2（前 10 波 +10% / +4%，第 11 波起 +20% / +7%，经验仍 +2%）');
     bossKills = 2;
     assert(scaledEnemyHp('grunt') === h0 && enemyDmgScale() === d0 && xpScale() === x0,
       'V1.39 击杀首领不再让血量 / 伤害 / 经验发生阶跃（不再读取 bossKills）');
     wave = 20; bossKills = 0;
-    assert(Math.abs(enemyHpScale() - 2.9) < 1e-9 && Math.abs(enemyDmgScale() - 1.76) < 1e-9 && Math.abs(xpScale() - 1.38) < 1e-9,
-      'V1.39 第 20 波：血量 ×2.9 / 伤害 ×1.76 / 经验 ×1.38');
+    assert(Math.abs(enemyHpScale() - 3.9) < 1e-9 && Math.abs(enemyDmgScale() - 2.06) < 1e-9 && Math.abs(xpScale() - 1.38) < 1e-9,
+      'V1.39 / V1.60 第 20 波：血量 ×3.9 / 伤害 ×2.06 / 经验 ×1.38');
     wave = 50; bossKills = 0;
-    assert(Math.abs(enemyHpScale() - 5.9) < 1e-9 && Math.abs(enemyDmgScale() - 2.96) < 1e-9 && Math.abs(xpScale() - 1.98) < 1e-9,
-      'V1.39 第 50 波：血量 ×5.9 / 伤害 ×2.96 / 经验 ×1.98（后期不再二次爆炸）');
+    assert(Math.abs(enemyHpScale() - 9.9) < 1e-9 && Math.abs(enemyDmgScale() - 4.16) < 1e-9 && Math.abs(xpScale() - 1.98) < 1e-9,
+      'V1.39 / V1.60 第 50 波：血量 ×9.9 / 伤害 ×4.16 / 经验 ×1.98');
     assert(Math.abs(enemySpeedScale() - 1.49) < 1e-9, 'V1.39 移速也改为线性：第 50 波 ×1.49（封顶 ×1.6）');
     // 实测接触伤害 / 首领血量与线性公式一致
     wave = 11; bossKills = 0; enemies = [];
     spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
     const g11 = enemies[enemies.length - 1];
-    assert(Math.abs(g11.dmg - 11 * 1.4 * 1.0) < 1e-9,
-      'V1.39 第 11 波普通怪接触伤害 = 基础 11 × 1.4 = 15.4（前期减负已过）');
+    assert(Math.abs(g11.dmg - 11 * 1.43 * 1.0) < 1e-9,
+      'V1.39 / V1.60 第 11 波普通怪接触伤害 = 基础 11 × 1.43 = 15.73（前期减负已过）');
     spawnEnemy('boss', squad.x + 80, squad.y, { noDrop: true });
     const b11 = enemies[enemies.length - 1];
-    assert(Math.abs(b11.dmg - 30 * 1.4) < 1e-9, 'V1.39 首领接触伤害也走同一条线性伤害曲线');
+    assert(Math.abs(b11.dmg - 30 * 1.43) < 1e-9, 'V1.39 / V1.60 首领接触伤害也走同一条伤害成长曲线');
 
     // ==================== V1.40：退出 / 切后台自动保存对局 ====================
     visualSetup(); reset(); state = 'playing'; meta.run = null; lastRunAutosaveAt = -1e9;

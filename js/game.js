@@ -1369,11 +1369,24 @@ const ELEMENT_DEFS = {
   },
 };
 
+// 镰刀阻挡子弹（V1.60 削弱）：基础 10%，两张卡 +10% / +15% → 最高 35%；
+//   进化 · 死神镰刀不再 100% 必挡：在卡片值之上再 +25%（合计最高 60%），避免弹幕被全部吃掉。
+const SCYTHE_BLOCK_BASE = 0.10;
+const SCYTHE_BLOCK_CARD_ADD = [0.10, 0.15];
+const SCYTHE_BLOCK_CARD_MAX = 0.35;
+const SCYTHE_BLOCK_EVO_ADD = 0.25;
+const SCYTHE_BLOCK_CAP = 0.60;
+function scytheBlockChance(s) {
+  if (!s) return 0;
+  const card = Math.min(SCYTHE_BLOCK_CARD_MAX, Math.max(0, s.blockChance || 0));
+  return Math.min(SCYTHE_BLOCK_CAP, card + (s.evolved ? SCYTHE_BLOCK_EVO_ADD : 0));
+}
+
 // 召唤物（局内获得，走「召唤物伤害」乘区）
 const SUMMON_DEFS = {
   scythe: {
     cls: 'summon', name: '镰刀', dmg: 10, orbitSpeed: 3.5, orbitRadius: 70, size: 15, hitR: 30, hitCd: 0.16, color: '#e8e8e8', baseCount: 1,   // V1.54：初始体积 12 → 15、判定半径 24 → 30；V1.56：环绕半径 52 → 70（初始距离角色更远）
-    init: { orbitAngle: 0, sizeMul: 1, blockChance: 0.10, knockback: false, lifesteal: 0 },
+    init: { orbitAngle: 0, sizeMul: 1, blockChance: SCYTHE_BLOCK_BASE, knockback: false, lifesteal: 0 },
   },
   sword: {
     cls: 'summon', name: '飞剑', dmg: 10, hitCd: 0.6, speed: 380, range: 300, color: '#dff3ff', baseCount: 1,
@@ -1942,10 +1955,10 @@ const EVOLUTIONS = [
     apply() { const s = getSummon('lightning'); s.chainLv = Math.min(4, (s.chainLv || 0) + 2); summonMul('lightning', 1.3); },
   },
   {
-    id: 'evo-scythe', name: '进化 · 死神镰刀', desc: `镰刀：数量 +2、伤害 +40%、吸血 30%、子弹碰到刀刃即被斩落；每次攻击 ${Math.round(EVO_SCYTHE_KILL_CHANCE * 100)}% 概率直接秒杀敌人（精英也会被秒杀；Boss 改为受到最大生命 ${Math.round(EVO_SCYTHE_BOSS_HP * 100)}% 的伤害）；灵魂收割：镰刀每击杀一名敌人，镰刀伤害 +${(SOUL_HARVEST_PCT * 100).toFixed(1)}%（可无限累加）`,
+    id: 'evo-scythe', name: '进化 · 死神镰刀', desc: `镰刀：数量 +2、伤害 +40%、吸血 30%、子弹碰到刀刃有 45%~60% 概率被斩落（在「阻挡子弹」等级上加 25%）；每次攻击 ${Math.round(EVO_SCYTHE_KILL_CHANCE * 100)}% 概率直接秒杀敌人（精英也会被秒杀；Boss 改为受到最大生命 ${Math.round(EVO_SCYTHE_BOSS_HP * 100)}% 的伤害）；灵魂收割：镰刀每击杀一名敌人，镰刀伤害 +${(SOUL_HARVEST_PCT * 100).toFixed(1)}%（可无限累加）`,
     route: 'scythe', need: 3,
     req: () => { const s = getSummon('scythe'); return !!s && (s.lifesteal || 0) >= 0.10 && (s.blockChance || 0.10) > 0.10; },
-    apply() { const s = getSummon('scythe'); s.extraCount += 2; summonMore('scythe', 1.4); s.blockChance = 1; s.lifesteal = 0.30; s.evolved = true; },
+    apply() { const s = getSummon('scythe'); s.extraCount += 2; summonMore('scythe', 1.4); s.lifesteal = 0.30; s.evolved = true; },
   },
   {
     id: 'evo-sword', name: '进化 · 万剑归宗', desc: `飞剑：数量 +2、连斩 +2、伤害 +40%；无敌人时改为像镰刀一样环绕（外环 ${EVO_SWORD_ORBIT_RADIUS}px、转速与镰刀相同，剑尖沿轨道切向）；万剑：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 ${TOMB_SWORD.life}s（伤害 ×${TOMB_SWORD.dmgMul}，不触发剑印 / 剑气 / 协同等技能效果，击杀也不会产生剑冢，最多同时 ${TOMB_SWORD.max} 柄）`,
@@ -3586,12 +3599,14 @@ function buildUpgradePool() {
     if (poolGate(bkLv < 2)) {
       pool.push({
         id: 'scythe-block', name: '镰刀阻挡子弹',
-        desc: `概率挡掉敌方子弹（第 1 次 +15%、第 2 次 +20%，最高 45%；共 2 次）`,
+        desc: `概率挡掉敌方子弹（第 1 次 +10%、第 2 次 +15%，最高 35%；共 2 次）`,
         weight: W_NORM, route: 'scythe',
         apply() {
           markPick('scythe-block');
           const s = getSummon('scythe');
-          s.blockChance = Math.min(0.45, (s.blockChance || 0.10) + (cardLv('scythe-block') === 1 ? 0.15 : 0.20));
+          const lv = cardLv('scythe-block');
+          const cur = Math.min(s.blockChance || SCYTHE_BLOCK_BASE, SCYTHE_BLOCK_CARD_MAX);
+          s.blockChance = Math.min(SCYTHE_BLOCK_CARD_MAX, cur + SCYTHE_BLOCK_CARD_ADD[lv - 1]);
         },
       });
     }
@@ -9578,7 +9593,7 @@ function hitObstacle(b) {
 function tryBlockEnemyBullet(b) {
   for (const s of summons) {
     if (s.type !== 'scythe') continue;
-    const chance = s.blockChance || 0;
+    const chance = scytheBlockChance(s);
     if (chance <= 0) continue;
     const def = SUMMON_DEFS.scythe;
     const cnt = def.baseCount + s.extraCount;
@@ -9823,15 +9838,20 @@ function updateDrops(dt) {
 //   血量 +10% / 波、伤害 +4% / 波、经验 +2% / 波、移速 +1% / 波（移速上限 +60%）。
 // 不再读取 bossKills（仅首领血量仍按已击败首领数 1+bossKills 递增）；前 3 波新手减负仍保留。
 const ENEMY_GROWTH = {
-  hp: 0.10,      // 每波基础血量倍率 +10%（第 n 波 = 1 + 0.10 × (n - 1)）
-  dmg: 0.04,     // 每波伤害倍率 +4%
+  hp: 0.10,      // 前 10 波：每波基础血量倍率 +10%（第 n 波 = 1 + 0.10 × (n - 1)）
+  dmg: 0.04,     // 前 10 波：每波伤害倍率 +4%
   xp: 0.02,      // 每波经验获取倍率 +2%
   speed: 0.01,   // 每波移速倍率 +1%（封顶 1.6）
+  // V1.60：第 11 波起（首个 Boss 之后）进入中后期，血量 / 伤害成长斜率上调
+  midWave: 10,   // 前 10 波按基础斜率；wave > 10 的每波改按中后期斜率
+  midHp: 0.20,   // 中后期每波血量 +20%（原 +10%）
+  midDmg: 0.07,  // 中后期每波伤害 +7%（原 +4%）
 };
 function enemyWave() { return Math.max(0, wave - 1); }
+function lateWave() { return Math.max(0, wave - ENEMY_GROWTH.midWave); }
 function xpScale() { return 1 + ENEMY_GROWTH.xp * enemyWave(); }
-function enemyHpScale() { return 1 + ENEMY_GROWTH.hp * enemyWave(); }
-function enemyDmgScale() { return 1 + ENEMY_GROWTH.dmg * enemyWave(); }
+function enemyHpScale() { return 1 + ENEMY_GROWTH.hp * enemyWave() + (ENEMY_GROWTH.midHp - ENEMY_GROWTH.hp) * lateWave(); }
+function enemyDmgScale() { return 1 + ENEMY_GROWTH.dmg * enemyWave() + (ENEMY_GROWTH.midDmg - ENEMY_GROWTH.dmg) * lateWave(); }
 function enemySpeedScale() { return Math.min(1.6, 1 + ENEMY_GROWTH.speed * enemyWave()); }
 
 // 新手阶段（V1.35 第二阶段需求 2）：**前 3 波**小怪接触伤害更低。
