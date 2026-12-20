@@ -1,22 +1,186 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 1000" fill="none">
   <defs>
-    <linearGradient id="sky" x2="0" y2="1000" gradientUnits="userSpaceOnUse"><stop stop-color="#183a3c"/><stop offset=".5" stop-color="#102d2e"/><stop offset="1" stop-color="#0a191d"/></linearGradient>
-    <radialGradient id="halo"><stop stop-color="#b9e4c1" stop-opacity=".2"/><stop offset="1" stop-color="#9ae0b1" stop-opacity="0"/></radialGradient>
-    <linearGradient id="mist" x2="0" y2="1"><stop stop-color="#70b8a0" stop-opacity=".15"/><stop offset="1" stop-color="#70b8a0" stop-opacity="0"/></linearGradient>
-    <g id="pine"><path d="M0 0 42 70 24 66 66 119 40 111 86 176 50 165 95 226 10 207 10 273H-10v-66l-85 19 45-61-36 11 46-65-26 8 42-53-18 4Z"/></g>
+    <linearGradient id="sky" x2="0" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#17393d"/>
+      <stop offset=".48" stop-color="#102d30"/>
+      <stop offset="1" stop-color="#09191e"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(402 186) rotate(90) scale(315)">
+      <stop stop-color="#c2e7c4" stop-opacity=".28"/>
+      <stop offset=".55" stop-color="#8ac9aa" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#7dbfa4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="moon" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(392 156) rotate(52) scale(72)">
+      <stop stop-color="#eef6d8"/>
+      <stop offset=".62" stop-color="#c5daa9"/>
+      <stop offset="1" stop-color="#9ebf95"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="400" y1="180" x2="260" y2="760" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d4f0c8" stop-opacity=".16"/>
+      <stop offset=".55" stop-color="#9fd3b4" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#9fd3b4" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beam2" x1="420" y1="180" x2="540" y2="760" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d4f0c8" stop-opacity=".12"/>
+      <stop offset=".6" stop-color="#9fd3b4" stop-opacity=".04"/>
+      <stop offset="1" stop-color="#9fd3b4" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#82c6ac" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#82c6ac" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="farRidge" x1="0" y1="320" x2="0" y2="560" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2b5652"/>
+      <stop offset="1" stop-color="#173b3b"/>
+    </linearGradient>
+    <linearGradient id="midRidge" x1="0" y1="430" x2="0" y2="720" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1b4140"/>
+      <stop offset="1" stop-color="#0e292c"/>
+    </linearGradient>
+    <linearGradient id="pathG" x1="300" y1="720" x2="300" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#315b50" stop-opacity=".64"/>
+      <stop offset=".55" stop-color="#274c46" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#1d3e3c" stop-opacity=".16"/>
+    </linearGradient>
+    <radialGradient id="runeGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(300 660) rotate(90) scale(84 60)">
+      <stop stop-color="#b9f2d4" stop-opacity=".42"/>
+      <stop offset=".5" stop-color="#7bd3b6" stop-opacity=".16"/>
+      <stop offset="1" stop-color="#7bd3b6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="vignette" cx="300" cy="430" r="720" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#000" stop-opacity="0"/>
+      <stop offset=".7" stop-color="#041012" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#041012" stop-opacity=".62"/>
+    </radialGradient>
+    <g id="pine">
+      <path d="M0 0 42 70 24 66 66 119 40 111 86 176 50 165 95 226 10 207 10 273H-10v-66l-85 19 45-61-36 11 46-65-26 8 42-53-18 4Z"/>
+    </g>
+    <g id="fern">
+      <path d="M0 0q-2-16 0-30M0-8q-10-8-16-20M0-12q10-9 16-22M0-18q-8-8-11-19M0-20q8-8 12-20" fill="none" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
   </defs>
+
+  <!-- 夜空与星点 -->
   <path fill="url(#sky)" d="M0 0h600v1000H0z"/>
-  <ellipse cx="365" cy="210" rx="260" ry="260" fill="url(#halo)"/>
-  <circle cx="394" cy="172" r="57" fill="#c1d6ab" opacity=".65"/>
-  <circle cx="372" cy="158" r="57" fill="#214244"/>
-  <path d="m0 348 73-82 79 58 76-130 122 150 86-77 164 126v212H0Z" fill="#28504c" opacity=".55"/>
-  <path d="m0 410 105-110 87 95 136-83 88 102 89-81 95 91v196H0Z" fill="#1c4140"/>
-  <g fill="#153536"><use href="#pine" transform="translate(27 240) scale(1.2)"/><use href="#pine" transform="translate(112 300) scale(.8)"/><use href="#pine" transform="translate(528 207) scale(1.35)"/><use href="#pine" transform="translate(435 330) scale(.7)"/></g>
-  <path d="M0 550Q160 487 303 563T600 535v185H0Z" fill="url(#mist)"/>
-  <path d="M0 641Q210 533 395 610T600 600v400H0Z" fill="#10282c"/>
-  <path d="M251 620q124 40 50 99T405 1000H138q-42-100 87-175t26-205Z" fill="#1b3b39" opacity=".6"/>
-  <g fill="#0b2328"><use href="#pine" transform="translate(-2 351) scale(1.8)"/><use href="#pine" transform="translate(595 370) scale(1.7)"/></g>
-  <g stroke="#7ba38c" stroke-opacity=".12"><path d="m0 773 144-38 83 32M370 843l140-30 90 25M64 901l120-20M314 692l84-15"/></g>
-  <g fill="#b7e9a8"><circle cx="138" cy="546" r="2" opacity=".6"/><circle cx="460" cy="635" r="2" opacity=".6"/><circle cx="191" cy="710" r="1.5" opacity=".5"/><circle cx="386" cy="499" r="1.5" opacity=".6"/><circle cx="89" cy="637" r="1" opacity=".4"/><circle cx="503" cy="439" r="1" opacity=".6"/></g>
-  <path d="m0 930 82-36 88 36 120-11 99 30 107-43 104 25v69H0Z" fill="#0a1c21"/>
+  <g fill="#cfe8cf">
+    <circle cx="78" cy="92" r="1.4" opacity=".55"/><circle cx="148" cy="48" r="1.1" opacity=".42"/>
+    <circle cx="205" cy="136" r="1.6" opacity=".5"/><circle cx="268" cy="72" r="1.1" opacity=".4"/>
+    <circle cx="318" cy="118" r="1.2" opacity=".45"/><circle cx="468" cy="64" r="1.5" opacity=".55"/>
+    <circle cx="520" cy="122" r="1.2" opacity=".42"/><circle cx="556" cy="206" r="1.3" opacity=".4"/>
+    <circle cx="90" cy="236" r="1.2" opacity=".35"/><circle cx="172" cy="286" r="1" opacity=".33"/>
+    <circle cx="44" cy="330" r="1.1" opacity=".3"/><circle cx="462" cy="286" r="1.1" opacity=".35"/>
+    <circle cx="244" cy="214" r="1" opacity=".4"/><circle cx="330" cy="46" r="1.3" opacity=".48"/>
+    <circle cx="14" cy="160" r="1.1" opacity=".38"/><circle cx="584" cy="322" r="1" opacity=".3"/>
+  </g>
+  <g fill="#f3e6b4">
+    <circle cx="116" cy="170" r="1.18" opacity=".55"/><circle cx="352" cy="188" r="1.1" opacity=".5"/>
+    <circle cx="506" cy="158" r="1.24" opacity=".52"/><circle cx="226" cy="330" r="1" opacity=".42"/>
+  </g>
+
+  <!-- 月晕 / 弯月 / 薄云 -->
+  <ellipse cx="402" cy="186" rx="315" ry="302" fill="url(#halo)"/>
+  <circle cx="406" cy="172" r="62" fill="url(#moon)"/>
+  <g fill="#7f9f84" opacity=".3">
+    <circle cx="424" cy="150" r="7"/><circle cx="440" cy="192" r="5"/><circle cx="408" cy="210" r="3.2"/>
+  </g>
+  <circle cx="383" cy="157" r="60" fill="#1a3a3d" opacity=".9"/>
+  <g fill="none" stroke="#d9eddb" stroke-linecap="round">
+    <path d="M236 256q78-20 154-4t166-10" stroke-opacity=".14" stroke-width="12"/>
+    <path d="M282 318q82-18 150-4t132-8" stroke-opacity=".09" stroke-width="9"/>
+  </g>
+
+  <!-- 林间光柱 -->
+  <path d="M368 222 456 222 330 760 176 760Z" fill="url(#beam)"/>
+  <path d="M430 228 492 232 598 760 458 760Z" fill="url(#beam2)"/>
+  <path d="M356 238 398 236 244 760 150 760Z" fill="url(#beam)" opacity=".55"/>
+
+  <!-- 远山与远林 -->
+  <path d="m0 390 62-86 68 52 70-114 72 92 62-72 78 82 72-60 70 70 46-34v350H0Z" fill="url(#farRidge)" opacity=".72"/>
+  <g fill="#173b3c" opacity=".9">
+    <use href="#pine" transform="translate(40 300) scale(.62)"/>
+    <use href="#pine" transform="translate(104 338) scale(.48)"/>
+    <use href="#pine" transform="translate(292 276) scale(.55)"/>
+    <use href="#pine" transform="translate(486 300) scale(.62)"/>
+    <use href="#pine" transform="translate(540 326) scale(.5)"/>
+    <use href="#pine" transform="translate(206 330) scale(.44)"/>
+  </g>
+  <path d="M0 528Q170 452 306 518T600 496v210H0Z" fill="url(#mist)"/>
+
+  <!-- 中景山脊与林地 -->
+  <path d="m0 548 84-98 78 76 74-112 88 96 76-86 88 96 112-76v370H0Z" fill="url(#midRidge)"/>
+  <g fill="#123234">
+    <use href="#pine" transform="translate(24 416) scale(.92)"/>
+    <use href="#pine" transform="translate(96 466) scale(.68)"/>
+    <use href="#pine" transform="translate(520 430) scale(.9)"/>
+    <use href="#pine" transform="translate(558 468) scale(.66)"/>
+    <use href="#pine" transform="translate(176 470) scale(.54)"/>
+  </g>
+
+  <!-- 遗迹拱门与符文微光 -->
+  <ellipse cx="300" cy="742" rx="210" ry="66" fill="#0d2428" opacity=".8"/>
+  <path d="M206 756q40-64 96-62t96 62Z" fill="#234442" opacity=".66"/>
+  <g>
+    <ellipse cx="300" cy="660" rx="84" ry="60" fill="url(#runeGlow)"/>
+    <path d="M232 742V632q0-58 68-72v182Z" fill="#2b4d49"/>
+    <path d="M368 742V632q0-58-68-72v182Z" fill="#24433f"/>
+    <path d="M300 560q40 0 68 22l-16 20q-22-16-52-16-30 0-52 16l-16-20q28-22 68-22Z" fill="#315652"/>
+    <path d="M232 632q0-56 68-72v16q-54 14-54 56v4Zm136 0q0-56-68-72v16q54 14 54 56v4Z" fill="#4a7066" opacity=".55"/>
+    <path d="M368 700l42 0 0 42-42 0Z" fill="#284845" opacity=".9"/>
+    <path d="M214 718l48 0 0 24-48 0Z" fill="#284845" opacity=".82"/>
+    <path d="M300 608l10 16-10 16-10-16Z" fill="#b8f0d0" opacity=".72"/>
+    <circle cx="300" cy="624" r="23" stroke="#9be2c0" stroke-opacity=".5" stroke-width="2"/>
+    <circle cx="300" cy="624" r="31" stroke="#9be2c0" stroke-opacity=".22" stroke-width="1.5" stroke-dasharray="4 7"/>
+    <g fill="#7dae88" opacity=".6">
+      <ellipse cx="238" cy="692" rx="14" ry="5"/><ellipse cx="252" cy="640" rx="11" ry="4"/>
+      <ellipse cx="366" cy="654" rx="12" ry="4"/><ellipse cx="354" cy="712" rx="16" ry="5"/>
+    </g>
+  </g>
+
+  <!-- 山径与石阶 -->
+  <path d="M292 742c-34 64-74 98-58 258h150c12-136-38-198-62-258Z" fill="url(#pathG)"/>
+  <g fill="#3a6157" opacity=".42">
+    <ellipse cx="292" cy="800" rx="26" ry="6"/><ellipse cx="282" cy="846" rx="34" ry="7"/>
+    <ellipse cx="294" cy="900" rx="44" ry="8"/><ellipse cx="300" cy="956" rx="56" ry="9"/>
+  </g>
+  <path d="M0 662Q188 594 326 646T600 626v130H0Z" fill="url(#mist)" opacity=".8"/>
+
+  <!-- 前景坡地与蕨草 -->
+  <path d="M0 806Q132 742 276 794T600 772v228H0Z" fill="#0c2529"/>
+  <g stroke="#173b3a" fill="none">
+    <use href="#fern" transform="translate(92 906) scale(1.35)"/>
+    <use href="#fern" transform="translate(164 942) scale(1.05)"/>
+    <use href="#fern" transform="translate(486 902) scale(1.3)"/>
+    <use href="#fern" transform="translate(552 944) scale(1.06)"/>
+    <use href="#fern" transform="translate(382 972) scale(1.1)"/>
+    <use href="#fern" transform="translate(232 982) scale(1)"/>
+  </g>
+  <g fill="#0a1e23">
+    <use href="#pine" transform="translate(-12 522) scale(1.92)"/>
+    <use href="#pine" transform="translate(606 512) scale(1.84)"/>
+    <use href="#pine" transform="translate(64 628) scale(1.04)"/>
+  </g>
+
+  <!-- 飘落叶片 -->
+  <g fill="#b6d59b">
+    <ellipse cx="126" cy="392" rx="4.2" ry="1.8" opacity=".32" transform="rotate(-24 126 392)"/>
+    <ellipse cx="204" cy="566" rx="3.8" ry="1.6" opacity=".28" transform="rotate(18 204 566)"/>
+    <ellipse cx="472" cy="470" rx="4.4" ry="1.8" opacity=".3" transform="rotate(32 472 470)"/>
+    <ellipse cx="394" cy="790" rx="4" ry="1.7" opacity=".26" transform="rotate(-14 394 790)"/>
+    <ellipse cx="530" cy="698" rx="3.6" ry="1.5" opacity=".28" transform="rotate(24 530 698)"/>
+  </g>
+
+  <!-- 萤火 -->
+  <g>
+    <circle cx="138" cy="548" r="7" fill="#c6f2a4" opacity=".1"/><circle cx="138" cy="548" r="2.2" fill="#d8f7b2" opacity=".7"/>
+    <circle cx="462" cy="628" r="8" fill="#c6f2a4" opacity=".09"/><circle cx="462" cy="628" r="2.1" fill="#d8f7b2" opacity=".62"/>
+    <circle cx="192" cy="706" r="6" fill="#c6f2a4" opacity=".1"/><circle cx="192" cy="706" r="1.7" fill="#d8f7b2" opacity=".58"/>
+    <circle cx="388" cy="498" r="6" fill="#c6f2a4" opacity=".1"/><circle cx="388" cy="498" r="1.7" fill="#d8f7b2" opacity=".56"/>
+    <circle cx="86" cy="646" r="5" fill="#c6f2a4" opacity=".08"/><circle cx="86" cy="646" r="1.2" fill="#d8f7b2" opacity=".5"/>
+    <circle cx="506" cy="442" r="7" fill="#c6f2a4" opacity=".1"/><circle cx="506" cy="442" r="2" fill="#d8f7b2" opacity=".62"/>
+    <circle cx="344" cy="732" r="5" fill="#c6f2a4" opacity=".09"/><circle cx="344" cy="732" r="1.4" fill="#d8f7b2" opacity=".54"/>
+    <circle cx="264" cy="856" r="5" fill="#c6f2a4" opacity=".08"/><circle cx="264" cy="856" r="1.3" fill="#d8f7b2" opacity=".48"/>
+  </g>
+
+  <!-- 前景暗角 -->
+  <path fill="url(#vignette)" d="M0 0h600v1000H0z"/>
 </svg>

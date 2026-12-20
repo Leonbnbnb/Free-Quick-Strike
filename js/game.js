@@ -2235,6 +2235,7 @@ let squadRootedT = 0; // 被藤蔓缠住的剩余时间
 // 主动技能状态
 let skills = { slow: { owned: false, cd: 0, cdMax: 16, duration: 3 } };
 let enemySlowT = 0;  // 时缓剩余时间
+let slowFxT = 0;     // V1.65 美术：时缓施放瞬间的扩散波纹（纯表现计时）
 
 // 本局已获得的升级 id（用于进化/前置判断）与重掷次数
 let appliedIds = new Set();
@@ -6017,6 +6018,7 @@ function reset(seed) {
     slow: { owned: false, cd: 0, cdMax: SKILL_DEFS.slow.cd, duration: SKILL_DEFS.slow.duration },
   };
   enemySlowT = 0;
+  slowFxT = 0;
   appliedIds = new Set();
   routePicks = {};
   affinity = {};
@@ -6246,9 +6248,17 @@ function cycleAimMode() {
   aimMode = AIM_MODES[(i + 1) % AIM_MODES.length].id;
   syncAimButton();
 }
+// V1.65 UI：统一线性图标（瞄准按钮 = 准星 + 档位名；技能按钮 = 沙漏 + 名称 / 冷却秒数）
+function aimBtnHtml(label) {
+  return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>' + label + '</span>';
+}
+function setAimButtonText(btn, label) {
+  if (!btn) return;
+  if (btn.dataset.txt !== label) { btn.dataset.txt = label; btn.innerHTML = aimBtnHtml(label); }
+}
 function syncAimButton() {
   const btn = document.getElementById('btn-aim');
-  if (btn) btn.textContent = aimModeName();
+  if (btn) setAimButtonText(btn, aimModeName());
 }
 
 // V1.55「最强」档：按怪物类型分档（首领 > 精英 > 高级怪 > 小怪），同档再比强度（血量上限）与距离。
@@ -6303,6 +6313,7 @@ function updateSoldiers(dt) {
 function updateSkills(dt) {
   if (skills.slow.cd > 0) skills.slow.cd = Math.max(0, skills.slow.cd - dt);
   if (enemySlowT > 0) enemySlowT = Math.max(0, enemySlowT - dt);
+  if (slowFxT > 0) slowFxT = Math.max(0, slowFxT - dt);
 }
 
 function useSkill(name) {
@@ -6311,6 +6322,7 @@ function useSkill(name) {
   if (!s || !s.owned || s.cd > 0) return;
 
   enemySlowT = s.duration;
+  slowFxT = 0.6;
   s.cd = s.cdMax;
   spawnParticles(squad.x, squad.y, '#9de0ff', 18);
   shake = Math.min(10, shake + 2);
@@ -6323,7 +6335,10 @@ function useSkill(name) {
 function setSkillBtn(btn, key) {
   const s = skills[key];
   const label = s.cd > 0 ? String(Math.ceil(s.cd)) : SKILL_DEFS[key].name;
-  if (btn.dataset.txt !== label) { btn.dataset.txt = label; btn.textContent = label; }
+  if (btn.dataset.txt !== label) {
+    btn.dataset.txt = label;
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10M7 20h10M8 4c0 4 4 5 4 8 0-3 4-4 4-8M8 20c0-4 4-5 4-8 0 3 4 4 4 8"/></svg><span class="skill-label">' + label + '</span>';
+  }
   const p = s.cdMax > 0 ? Math.max(0, Math.min(1, s.cd / s.cdMax)).toFixed(2) : '0';
   if (btn.dataset.p !== p) { btn.dataset.p = p; btn.style.setProperty('--p', p); }
 }
@@ -10975,7 +10990,14 @@ function drawDamageNumbers() {
     // V1.45：弱点 / 斩首用加粗放大的「暴击样式」（数字后带「!」）
     if (crit !== lastCrit) { ctx.font = crit ? 'bold 22px sans-serif' : 'bold 14px sans-serif'; lastCrit = crit; }
     const txt = d.text !== undefined ? d.text : (crit ? d.value + '!' : d.value);
-    ctx.fillText(txt, d.x, d.y);
+    if (crit) {
+      // V1.65 美术：暴击 / 处决数字出现瞬间的轻微放大回弹（只对少量暴击字生效，不逐字建路径）
+      const age = Math.max(0, 1.0 - d.life);
+      const pop = age < 0.12 ? 1 + (0.12 - age) * 2.2 : 1;
+      if (pop > 1.001) {
+        ctx.save(); ctx.translate(d.x, d.y); ctx.scale(pop, pop); ctx.fillText(txt, 0, 0); ctx.restore();
+      } else ctx.fillText(txt, d.x, d.y);
+    } else ctx.fillText(txt, d.x, d.y);
   }
   ctx.globalAlpha = 1;
 }
@@ -11461,6 +11483,8 @@ function buildTerrain() {
     c.fillStyle = g;
     c.beginPath(); c.ellipse(x, y, rr, rr * 0.72, (i % 7) * 0.3, 0, Math.PI * 2); c.fill();
   }
+  // V1.65：可平铺地面细纹（苔点 / 草纤维 / 碎石）叠在底纹与大色块之上
+  fillArtTexture(c, 'ground', 0.9);
   // 遗迹石板和远离中央活动区的苔藓。
   for (let y = 60; y < WORLD.h; y += 120) {
     for (let x = 55; x < WORLD.w; x += 112) {
@@ -11533,6 +11557,15 @@ function buildTerrain() {
       water.addColorStop(0.55, 'rgba(38,78,70,0.72)');
       water.addColorStop(1, 'rgba(16,42,42,0.78)');
       c.fillStyle = water; c.beginPath(); c.arc(0, 0, r * 0.94, 0, Math.PI * 2); c.fill();
+      // V1.65：水面 / 泥斑可平铺纹理（裁剪在泥沼圆内）
+      if (ART_TEX.swamp) {
+        c.save();
+        c.beginPath(); c.arc(0, 0, r * 0.92, 0, Math.PI * 2); c.clip();
+        c.translate(-t.x, -t.y);                 // 让纹理坐标与世界对齐（避免每块泥沼纹理起点错位）
+        c.globalAlpha = 0.82;
+        fillArtTexture(c, 'swamp', 1);
+        c.restore();
+      }
       for (let i = 0; i < 6; i++) {
         const a = terrainRand(s, i + 5) * Math.PI * 2, d = r * (0.2 + terrainRand(s, i + 15) * 0.58);
         c.fillStyle = i % 2 ? 'rgba(22,48,44,0.5)' : 'rgba(96,134,104,0.16)';
@@ -11568,6 +11601,15 @@ function buildTerrain() {
       core.addColorStop(0.8, 'rgba(36,20,48,0.78)');
       core.addColorStop(1, 'rgba(18,10,24,0.2)');
       c.fillStyle = core; c.beginPath(); c.arc(0, 0, r * 0.94, 0, Math.PI * 2); c.fill();
+      // V1.65：紫烟 / 毒光可平铺纹理（裁剪在毒雾圆内）
+      if (ART_TEX.miasma) {
+        c.save();
+        c.beginPath(); c.arc(0, 0, r * 0.92, 0, Math.PI * 2); c.clip();
+        c.translate(-t.x, -t.y);
+        c.globalAlpha = 0.72;
+        fillArtTexture(c, 'miasma', 1);
+        c.restore();
+      }
       for (let i = 0; i < 9; i++) {
         const a = terrainRand(s, i + 3) * Math.PI * 2;
         const len = r * (0.55 + terrainRand(s, i + 30) * 0.5);
@@ -15172,6 +15214,30 @@ function hudPanel(x, y, w, h) {
   ctx.fillStyle = theme.panel; ctx.strokeStyle = theme.line; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.roundRect(x,y,w,h,12); ctx.fill(); ctx.stroke();
 }
+// V1.65 美术：本地程序化纹理（Python Pillow/numpy 生成的可平铺叠加层；不依赖网络，加载失败自动退回纯程序化绘制）
+const ART_TEX = { ground: null, swamp: null, miasma: null };
+function loadArtTextures() {
+  const files = { ground: 'assets/tex-ground.png', swamp: 'assets/tex-swamp.png', miasma: 'assets/tex-miasma.png' };
+  Object.keys(files).forEach(key => {
+    const img = new Image();
+    img.onload = () => { ART_TEX[key] = img; terrainCache = null; };   // 贴图到位后重建静态地形缓存（首帧未加载完时退回纯程序化底图）
+    img.onerror = () => { ART_TEX[key] = null; };
+    img.src = files[key];
+  });
+}
+// V1.65 美术：给静态地形画布叠一层可平铺纹理（调用方负责 clip / 变换）
+function fillArtTexture(c, key, alpha) {
+  const img = ART_TEX[key];
+  if (!img) return;
+  const pat = c.createPattern(img, 'repeat');
+  if (!pat) return;
+  const prev = c.globalAlpha;
+  c.globalAlpha = prev * alpha;
+  c.fillStyle = pat;
+  c.fillRect(0 - WORLD.w, 0 - WORLD.h, WORLD.w * 3, WORLD.h * 3);
+  c.globalAlpha = prev;
+}
+
 // V1.64 美术：HUD 圆角渐变条（底槽 + 高光层 + 可选脉冲描边）；敌人头顶血条继续走轻量的 drawBar
 function drawHudBar(x, y, w, h, ratio, color, pulse) {
   const r = Math.max(0, Math.min(1, ratio));
@@ -15292,7 +15358,25 @@ function drawAtmosphere() {
   g.addColorStop(0,'#00000000');
   g.addColorStop(1, low ? `rgba(182,64,54,${(0.28 + lowPulse * 0.12).toFixed(3)})` : '#061c243b');
   ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
-  if (enemySlowT > 0) { ctx.strokeStyle = '#a3e5e755'; ctx.lineWidth = 5; ctx.strokeRect(3,3,W-6,H-6); }
+  if (enemySlowT > 0) {
+    // V1.65 美术：时缓期间青色边框呼吸 + 淡青内晕；施放瞬间从屏幕中心扩散两圈波纹（纯表现）
+    const sp = 0.5 + 0.5 * Math.sin(gameTime * 4);
+    ctx.save();
+    ctx.fillStyle = `rgba(120,210,230,${(0.03 + sp * 0.025).toFixed(3)})`;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = `rgba(163,229,231,${(0.28 + sp * 0.12).toFixed(3)})`;
+    ctx.lineWidth = 5; ctx.strokeRect(3, 3, W - 6, H - 6);
+    if (slowFxT > 0) {
+      const k = 1 - slowFxT / 0.6;
+      for (let i = 0; i < 2; i++) {
+        const rr = Math.min(W, H) * (0.12 + k * 0.52) + i * 34;
+        ctx.strokeStyle = `rgba(170,235,255,${(0.34 * (1 - k) * (i ? 0.5 : 1)).toFixed(3)})`;
+        ctx.lineWidth = 3 - i;
+        ctx.beginPath(); ctx.arc(W / 2, H / 2, rr, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
 }
 
 function render() {
@@ -15527,7 +15611,7 @@ function screenAimLabel() {
   const aimBtn = aimBtnEl;
   if (!aimBtn || aimBtn.classList.contains('hidden')) return;
   const label = aimModeName();
-  if (label !== lastAimLabel) { aimBtn.textContent = label; lastAimLabel = label; }
+  if (label !== lastAimLabel) { setAimButtonText(aimBtn, label); lastAimLabel = label; }
 }
 
 // ==================== 暂停 / 显示设置 ====================
@@ -18931,5 +19015,6 @@ loadUsers().then(() => {
   if (u) enterGame(u.username, u.meta);
   else showLogin();
 });
+loadArtTextures();
 requestAnimationFrame(loop);
 requestAnimationFrame(charPreviewLoop);

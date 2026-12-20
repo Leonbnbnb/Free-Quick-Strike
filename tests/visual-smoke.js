@@ -4079,6 +4079,28 @@ async function visualChecks() {
     try { render(); render(); } catch (err) { v164RenderThrew = true; }
     assert(!v164RenderThrew, 'V1.64 地形底图 / 泥沼涟漪 / 毒雾脉冲 / HUD 渐变条 / 护盾亮弧 / 敌弹拖尾渲染不抛错');
 
+    // ==================== V1.65：纹理 / UI 图标 / 战斗特效二次优化 ====================
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; obstacles = []; bullets = []; drops = []; damageNumbers = [];
+    syncAimButton();
+    const v165AimBtn = document.getElementById('btn-aim');
+    assert(v165AimBtn.querySelector('svg') && v165AimBtn.textContent.includes('最近'),
+      'V1.65 UI：瞄准按钮带准星图标并保留档位文字');
+    skills.slow.owned = true; skills.slow.cd = 0;
+    renderSkillButtons();
+    const v165SkillBtn = document.getElementById('skill-slow');
+    assert(v165SkillBtn.querySelector('svg') && v165SkillBtn.querySelector('.skill-label') && v165SkillBtn.textContent.includes('时缓'),
+      'V1.65 UI：技能按钮带沙漏图标并保留名称文字');
+    useSkill('slow');
+    assert(slowFxT === 0.6 && enemySlowT > 0, 'V1.65 战斗特效：时缓施放写入 0.6s 扩散波纹计时');
+    updateSkills(0.2);
+    assert(Math.abs(slowFxT - 0.4) < 1e-9, 'V1.65 战斗特效：时缓扩散波纹随时间衰减');
+    spawnDamageNumber(squad.x, squad.y - 24, 123, '#ffffff', true);
+    let v165RenderThrew = false;
+    try { render(); } catch (err) { v165RenderThrew = true; }
+    assert(!v165RenderThrew, 'V1.65 美术：时缓波纹 / 暴击数字放大回弹 / 纹理地形渲染不抛错');
+    enemySlowT = 0; slowFxT = 0; skills.slow.owned = false;
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';

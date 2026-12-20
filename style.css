@@ -2030,6 +2030,23 @@ input[type='checkbox'] {
   transform: translateY(1px);
 }
 
+/* V1.65：瞄准按钮带准星图标 */
+.ingame-btn.aim-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.ingame-btn.aim-btn svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 1.9;
+  opacity: .9;
+}
+.ingame-btn.aim-btn span {
+  line-height: 1;
+}
+
 .skill-bar {
   position: absolute;
   right: 14px;
@@ -2046,12 +2063,34 @@ input[type='checkbox'] {
   border-radius: 20px;
   margin: 0;
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   color: #dcf5e6;
   border: 1px solid #b0e3cc66;
   font-size: 12px;
   touch-action: none;
   background: radial-gradient(circle, #102c33 0 61%, transparent 62%), conic-gradient(#a3e0d3 calc((1 - var(--p)) * 360deg), #29494c 0);
   box-shadow: 0 4px 20px #0004;
+}
+/* V1.65：技能按钮加入沙漏图标（图标在上、名称 / 冷却秒数在下） */
+.skill-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: .92;
+  pointer-events: none;
+}
+.skill-btn .skill-label {
+  font-size: 11px;
+  line-height: 1;
+  pointer-events: none;
 }
 
 /* V1.54：局内 Buff 图标条（树林祝福 / 树林庇护），点击图标展开具体效果 */
