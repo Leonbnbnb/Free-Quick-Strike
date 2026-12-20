@@ -2386,6 +2386,7 @@ let bossRewardOptions = [];
 let bossLevelUpPending = false;   // V1.52：击杀 Boss 补满经验条后待触发的升级（首领奖励选完再弹升级选卡）
 let keys = {};
 let damageNumbers = [];
+const DAMAGE_NUMBER_MAX = 140;   // V1.59 性能：表现层数字上限（超出丢弃最旧的，避免长时间群战越积越多）
 let shake = 0;
 // 仅表现数据，不进入伤害计算或存档。
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2399,6 +2400,20 @@ let musicStep = 0;
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
+
+// ==================== 渐变缓存（V1.59 性能） ====================
+// CanvasGradient 的坐标按「绘制时的当前变换矩阵」解释，因此在局部坐标里建一次渐变后，
+// 可以在所有 translate / rotate / scale 到不同位置的绘制中复用。
+// 此前敌人模型 / 燃烧 / 流血 / 刀剑等每帧、每个单位都新建渐变（160 敌 ≈ 每帧 160+ 次），
+// 统一改成按「局部坐标 + 参数」缓存，外观不变、少掉大量对象分配与渐变解析。
+const GRAD_CACHE = new WeakMap();
+function cachedGradient(c, key, make) {
+  let m = GRAD_CACHE.get(c);
+  if (!m) { m = new Map(); GRAD_CACHE.set(c, m); }
+  let g = m.get(key);
+  if (!g) { g = make(c); m.set(key, g); }
+  return g;
+}
 
 function defaultCharacter() { return { fur: 0, cloth: 0, hat: 0, eye: 0, size: 1 }; }
 
@@ -3852,10 +3867,11 @@ function damageObstacle(o, dmg, crushed) {
 }
 
 // 障碍物阻挡：把圆形单位（玩家 / 小兵 / 敌人）从木桶 · 箱子 · 石柱 · 树木里推出来
-function resolveObstacleCollision(ent, radius) {
+function resolveObstacleCollision(ent, radius, list) {
+  const arr = list || obstacles;
   for (let pass = 0; pass < 2; pass++) {
     let hit = false;
-    for (const o of obstacles) {
+    for (const o of arr) {
       if (o.dead) continue;
       const or = o.type === 'tree' ? ((o.grow || 0) < 1 ? 0 : o.r) : o.r;
       if (or <= 0) continue;                                 // 还没长成的树不挡路（与挡子弹一致）
@@ -3896,21 +3912,37 @@ function crushObstaclesByBosses(dt) {
 
 // 敌人之间的碰撞体积：互不重叠。
 // 首领不被小怪推动（否则冲刺轨迹会被一堆小怪挤歪），其余按半径反比分配推开量（体型越大被推得越少）。
+// V1.59 性能：先按 x 排序做扫描线，只比较 x 区间可能重叠的邻近敌人 —— 原来 150+ 敌时每帧 O(n²) 全量
+// 两两判定约 1.6ms（resolveEnemyCollisions 占了整个 update 的大头），现在稀疏时近 O(n log n)。
 function separateEnemies() {
-  for (let i = 0; i < enemies.length; i++) {
-    const a = enemies[i];
-    if (a.dead || a.conv || a.kicked) continue;      // V1.51：汇聚中 / 被踢飞的树怪不参与互推（要能叠到一起融合）
-    for (let j = i + 1; j < enemies.length; j++) {
-      const b = enemies[j];
-      if (b.dead || b.conv || b.kicked) continue;
-      let dx = b.x - a.x, dy = b.y - a.y;
-      const minD = a.r + b.r;
+  const list = [];
+  let maxR = 0;
+  for (const e of enemies) {
+    if (e.dead || e.conv || e.kicked) continue;      // V1.51：汇聚中 / 被踢飞的树怪不参与互推（要能叠到一起融合）
+    list.push(e);
+    if (e.r > maxR) maxR = e.r;
+  }
+  const n = list.length;
+  if (n < 2) return;
+  list.sort((a, b) => a.x - b.x);
+  for (let i = 0; i < n; i++) {
+    const a = list[i];
+    const aR = a.r;
+    const aBoss = a.type === 'boss';
+    for (let j = i + 1; j < n; j++) {
+      const b = list[j];
+      if (b.x - a.x > aR + maxR) break;              // 后面的敌人 x 只会更远，不可能再与 a 重叠
+      const minD = aR + b.r;
+      const dx = b.x - a.x;
+      if (dx >= minD || dx <= -minD) continue;       // x 间距已超过半径和（推挤后顺序可能略乱，双向判断）
+      const dy = b.y - a.y;
       const d2 = dx * dx + dy * dy;
       if (d2 >= minD * minD) continue;
       let d = Math.sqrt(d2);
-      if (d < 0.001) { dx = 1; dy = 0; d = 1; }          // 完全重合：沿 +x 随便推开
-      const ux = dx / d, uy = dy / d;
-      const aBoss = a.type === 'boss', bBoss = b.type === 'boss';
+      let ux, uy;
+      if (d < 0.001) { ux = 1; uy = 0; d = 1; }      // 完全重合：沿 +x 随便推开
+      else { ux = dx / d; uy = dy / d; }
+      const bBoss = b.type === 'boss';
       const wa = (aBoss && bBoss) ? b.r / minD : aBoss ? 0 : bBoss ? 1 : b.r / minD;
       const push = minD - d;
       a.x -= ux * push * wa;          a.y -= uy * push * wa;
@@ -3946,10 +3978,45 @@ function separateEnemiesFromSquad() {
 }
 
 function resolveEnemyCollisions() {
+  // V1.59 性能：障碍物按 128px 网格建索引，每个敌人只检查附近格子里的障碍物
+  // （原实现每个敌人每轮都扫全部 50~120 个障碍物，×2 轮 ×2 次调用 ≈ 数万次无谓距离计算）
   const solveObstacles = () => {
+    let maxObsR = 0, maxEnemyR = 0;
+    const activeObs = [];
+    for (const o of obstacles) {
+      if (o.dead) continue;
+      const or = o.type === 'tree' ? ((o.grow || 0) < 1 ? 0 : o.r) : o.r;
+      if (or <= 0) continue;
+      activeObs.push(o);
+      if (or > maxObsR) maxObsR = or;
+    }
+    if (!activeObs.length) return;
+    for (const e of enemies) {
+      if (e.dead || e.devStatic || e.conv || e.kicked) continue;
+      if (e.r > maxEnemyR) maxEnemyR = e.r;
+    }
+    const CELL = 128;
+    const grid = new Map();
+    const keyOf = (cx, cy) => (cx * 73856093) ^ (cy * 19349663);
+    for (const o of activeObs) {
+      const k = keyOf(Math.floor(o.x / CELL), Math.floor(o.y / CELL));
+      let bucket = grid.get(k);
+      if (!bucket) { bucket = []; grid.set(k, bucket); }
+      bucket.push(o);
+    }
+    const range = Math.max(1, Math.ceil((maxObsR + maxEnemyR) / CELL));
+    const near = [];
     for (const e of enemies) {
       if (e.dead || e.devStatic || e.conv || e.kicked) continue;      // 调试：站桩敌人不被障碍物推动，保证待在放下的位置
-      resolveObstacleCollision(e, e.r);
+      const cx = Math.floor(e.x / CELL), cy = Math.floor(e.y / CELL);
+      near.length = 0;
+      for (let ox = -range; ox <= range; ox++) {
+        for (let oy = -range; oy <= range; oy++) {
+          const bucket = grid.get(keyOf(cx + ox, cy + oy));
+          if (bucket) for (let i = 0; i < bucket.length; i++) near.push(bucket[i]);
+        }
+      }
+      if (near.length) resolveObstacleCollision(e, e.r, near);
     }
   };
   solveObstacles();
@@ -4899,16 +4966,22 @@ function openForestBlessAnnounce() {
 // 屏幕上的 Buff 图标条（V1.54）：点击图标显示 / 收起具体效果
 let lastBuffSig = '';
 let buffDetailId = '';
+let buffBarRef = null, buffIconsRef = null, buffDetailRef = null, lastBuffDetailKey = null;
 function syncBuffBar() {
-  const bar = document.getElementById('buff-bar');
+  // V1.59：缓存元素引用；详情只在目标变化时写 innerHTML / class，避免每帧触发布局
+  if (!buffBarRef) {
+    buffBarRef = document.getElementById('buff-bar');
+    buffIconsRef = document.getElementById('buff-icons');
+    buffDetailRef = document.getElementById('buff-detail');
+  }
+  const bar = buffBarRef;
   if (!bar) return;
   const active = isLive() ? activeForestBuffs() : [];
   const sig = active.join(',');
   if (sig !== lastBuffSig) {
     lastBuffSig = sig;
-    const icons = document.getElementById('buff-icons');
-    if (icons) {
-      icons.innerHTML = active.map(id => {
+    if (buffIconsRef) {
+      buffIconsRef.innerHTML = active.map(id => {
         const b = FOREST_BUFFS[id];
         return `<button type="button" class="buff-btn${id === buffDetailId ? ' active' : ''}" data-buff="${id}" title="${b.name}" aria-label="${b.name}">${forestBuffIconSvg(id)}</button>`;
       }).join('');
@@ -4916,13 +4989,15 @@ function syncBuffBar() {
     if (!active.includes(buffDetailId)) buffDetailId = '';
     bar.classList.toggle('hidden', active.length === 0);
   }
-  const detail = document.getElementById('buff-detail');
+  const detail = buffDetailRef;
   if (detail) {
     const b = buffDetailId && active.includes(buffDetailId) ? FOREST_BUFFS[buffDetailId] : null;
-    if (b) {
-      detail.innerHTML = `<strong>${b.name}</strong><p>${b.desc}</p>`;
-      detail.classList.remove('hidden');
-    } else detail.classList.add('hidden');
+    const key = b ? buffDetailId : '';
+    if (key !== lastBuffDetailKey) {
+      lastBuffDetailKey = key;
+      if (b) detail.innerHTML = `<strong>${b.name}</strong><p>${b.desc}</p>`;
+      detail.classList.toggle('hidden', !b);
+    }
   }
 }
 function toggleBuffDetail(id) {
@@ -5946,10 +6021,14 @@ function setSkillBtn(btn, key) {
   if (btn.dataset.p !== p) { btn.dataset.p = p; btn.style.setProperty('--p', p); }
 }
 
+let slowSkillBtnEl = null;
 function renderSkillButtons() {
-  const slowBtn = document.getElementById('skill-slow');
+  if (!slowSkillBtnEl) slowSkillBtnEl = document.getElementById('skill-slow');
+  const slowBtn = slowSkillBtnEl;
   const playing = state === 'playing';
-  slowBtn.classList.toggle('hidden', !playing || !skills.slow.owned);
+  const hide = !playing || !skills.slow.owned;
+  // V1.59：只在显隐真的变化时才改 class（避免每帧无谓的 DOM 写入）
+  if (slowBtn.classList.contains('hidden') !== hide) slowBtn.classList.toggle('hidden', hide);
   if (!playing) return;
   if (skills.slow.owned) setSkillBtn(slowBtn, 'slow');
 }
@@ -6107,6 +6186,18 @@ function updateScythe(s, prevAngle) {
   const anchor = scytheAnchor();
   const a0 = prevAngle === undefined ? (s.orbitAngle || 0) : prevAngle;
   const a1 = s.orbitAngle || 0;
+  // V1.59 性能：敌人较多时先筛出环带附近的敌人（半径 + 判定 + 120px 余量覆盖 Boss / 融合树怪体型），
+  // 多把镰刀共用这份候选表，避免每把刀都把全场敌人扫一遍
+  let pool = enemies;
+  if (enemies.length > 24) {
+    const reach2 = (rad + hitR + 120) ** 2;
+    pool = [];
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const dx = e.x - anchor.x, dy = e.y - anchor.y;
+      if (dx * dx + dy * dy <= reach2) pool.push(e);
+    }
+  }
   for (let i = 0; i < cnt; i++) {
     const step = (Math.PI * 2 / cnt) * i;
     const x0 = anchor.x + Math.cos(a0 + step) * rad;
@@ -6117,7 +6208,7 @@ function updateScythe(s, prevAngle) {
     // 只判当前点的话，转速拉满 / 帧率低时刀刃会「跳过」一段弧而漏掉敌人。
     const sx = x1 - x0, sy = y1 - y0;
     const seg2 = sx * sx + sy * sy || 1;
-    for (const e of enemies) {
+    for (const e of pool) {
       if (e.dead) continue;
       let t = ((e.x - x0) * sx + (e.y - y0) * sy) / seg2;
       t = t < 0 ? 0 : (t > 1 ? 1 : t);
@@ -10156,12 +10247,16 @@ function pickType() {
 }
 
 function updateParticles(dt) {
-  for (const p of particles) {
+  // V1.59 性能：原地压缩（避免每帧 filter 分配新数组）
+  let j = 0;
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
     p.x += p.vx * dt;
     p.y += p.vy * dt;
     p.life -= dt * 2;
+    if (p.life > 0) particles[j++] = p;
   }
-  particles = particles.filter(p => p.life > 0);
+  particles.length = j;
 }
 
 function updateObstacles(dt) {
@@ -10237,7 +10332,12 @@ function updateVines(dt) {
   vines = vines.filter(v => v.state !== 'dead');
 }
 
+const PARTICLE_MAX = 360;   // V1.59 性能：同屏粒子上限（满了先丢最旧的，再放入新粒子）
 function spawnParticles(x, y, color, n) {
+  if (!(n > 0)) return;
+  if (n > PARTICLE_MAX) n = PARTICLE_MAX;
+  const over = particles.length + n - PARTICLE_MAX;
+  if (over > 0) particles.splice(0, Math.min(particles.length, over));
   for (let i = 0; i < n; i++) {
     const a = rngFx() * Math.PI * 2;
     const sp = 40 + rngFx() * 120;
@@ -10431,6 +10531,7 @@ function stopMusic() {
 }
 
 function spawnDamageNumber(x, y, value, color, crit) {
+  if (damageNumbers.length >= DAMAGE_NUMBER_MAX) damageNumbers.shift();
   damageNumbers.push({ x, y, value: Math.round(value), color, crit: !!crit, life: crit ? 1.0 : 0.8, vy: -55 });
   // V1.37 双人：房主把打击反馈攒起来，随快照一起下发（客机不跑模拟，否则它看不到任何伤害数字）
   if (netRole === 'host') netFxQueue.push([r1(x), r1(y), Math.round(value), color, 0, crit ? 1 : 0]);
@@ -10438,6 +10539,7 @@ function spawnDamageNumber(x, y, value, color, crit) {
 
 // 浮动文字（提示类，如「树怪苏醒！」）
 function spawnFloatText(x, y, text, color) {
+  if (damageNumbers.length >= DAMAGE_NUMBER_MAX) damageNumbers.shift();
   damageNumbers.push({ x, y, text, color, life: 1.4, vy: -40 });
   if (netRole === 'host') netFxQueue.push([r1(x), r1(y), text, color, 1]);
 }
@@ -10445,19 +10547,32 @@ function spawnFloatText(x, y, text, color) {
 // 居中横幅提示
 function showBanner(text, dur) { banner.text = text; banner.t = dur || 1.6; }
 function updateDamageNumbers(dt) {
-  for (const d of damageNumbers) { d.life -= dt; d.y += d.vy * dt; }
-  damageNumbers = damageNumbers.filter(d => d.life > 0);
+  // V1.59 性能：原地压缩 + 上限裁剪（避免每帧 filter 分配新数组与长时间堆积）
+  let j = 0;
+  for (let i = 0; i < damageNumbers.length; i++) {
+    const d = damageNumbers[i];
+    d.life -= dt; d.y += d.vy * dt;
+    if (d.life > 0) damageNumbers[j++] = d;
+  }
+  damageNumbers.length = j;
+  if (j > DAMAGE_NUMBER_MAX) damageNumbers.splice(0, j - DAMAGE_NUMBER_MAX);
 }
 function drawDamageNumbers() {
-  damageNumbers.forEach(d => {
-    ctx.globalAlpha = Math.max(0, Math.min(1, d.life));
+  if (!damageNumbers.length) return;
+  ctx.textAlign = 'center';
+  let lastCrit = null;     // V1.59 性能：字体 / 透明度只在变化时切换
+  let lastAlpha = -1;
+  for (let i = 0; i < damageNumbers.length; i++) {
+    const d = damageNumbers[i];
+    const a = d.life > 1 ? 1 : (d.life < 0 ? 0 : d.life);
+    if (a !== lastAlpha) { ctx.globalAlpha = a; lastAlpha = a; }
     ctx.fillStyle = d.color;
+    const crit = !!d.crit;
     // V1.45：弱点 / 斩首用加粗放大的「暴击样式」（数字后带「!」）
-    ctx.font = d.crit ? 'bold 22px sans-serif' : 'bold 14px sans-serif';
-    ctx.textAlign = 'center';
-    const txt = d.text !== undefined ? d.text : (d.crit ? d.value + '!' : d.value);
+    if (crit !== lastCrit) { ctx.font = crit ? 'bold 22px sans-serif' : 'bold 14px sans-serif'; lastCrit = crit; }
+    const txt = d.text !== undefined ? d.text : (crit ? d.value + '!' : d.value);
     ctx.fillText(txt, d.x, d.y);
-  });
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -11035,11 +11150,12 @@ function drawBossArena() {
 }
 
 function drawDrops() {
+  const rich = richEffects();   // V1.59：每帧只取一次设置
   ctx.save();
   drops.forEach(d => {
     if (d.x < camera.x - 20 || d.x > camera.x + viewW() + 20 || d.y < camera.y - 20 || d.y > camera.y + viewH() + 20) return;
     const r = d.r + 1;
-    if (richEffects()) { ctx.fillStyle = '#69d8cd18'; ctx.beginPath(); ctx.arc(d.x,d.y,r*2.5,0,Math.PI*2); ctx.fill(); }
+    if (rich) { ctx.fillStyle = '#69d8cd18'; ctx.beginPath(); ctx.arc(d.x,d.y,r*2.5,0,Math.PI*2); ctx.fill(); }
     ctx.fillStyle = '#7dddd0'; ctx.beginPath(); ctx.moveTo(d.x,d.y-r); ctx.lineTo(d.x+r*.75,d.y); ctx.lineTo(d.x,d.y+r); ctx.lineTo(d.x-r*.75,d.y); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = '#d9f8d6'; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(d.x,d.y-r+1); ctx.lineTo(d.x-r*.5,d.y); ctx.stroke();
   });
@@ -11192,10 +11308,13 @@ function drawTombs() {
       ctx.stroke();
     }
     ctx.globalAlpha = dim * (0.12 + 0.1 * pulse);
-    const beam = ctx.createLinearGradient(0, 6, 0, -58);
-    beam.addColorStop(0, `rgba(${glowCol},0.75)`);
-    beam.addColorStop(1, `rgba(${glowCol},0)`);
-    ctx.fillStyle = beam;
+    // V1.59：光柱渐变按光色缓存（同一个渐变在 translate 到不同剑冢后复用）
+    ctx.fillStyle = cachedGradient(ctx, `tombBeam|${glowCol}`, (c) => {
+      const beam = c.createLinearGradient(0, 6, 0, -58);
+      beam.addColorStop(0, `rgba(${glowCol},0.75)`);
+      beam.addColorStop(1, `rgba(${glowCol},0)`);
+      return beam;
+    });
     ctx.fillRect(-9, -58, 18, 64);
     ctx.restore();
     // 地面土堆与阴影
@@ -11211,9 +11330,12 @@ function drawTombs() {
     ctx.scale(sc, sc);
     ctx.shadowColor = `rgba(${glowCol},0.95)`;
     ctx.shadowBlur = t.used ? 6 : 16;
-    const bladeGrad = ctx.createLinearGradient(0, -8, 0, -26);
-    if (t.used) { bladeGrad.addColorStop(0, '#9fb4c0'); bladeGrad.addColorStop(1, '#6f8591'); }
-    else { bladeGrad.addColorStop(0, '#f2fbff'); bladeGrad.addColorStop(0.5, '#c9ecff'); bladeGrad.addColorStop(1, '#8fc9e8'); }
+    const bladeGrad = cachedGradient(ctx, t.used ? 'tombBlade|used' : 'tombBlade|idle', (c) => {
+      const g = c.createLinearGradient(0, -8, 0, -26);
+      if (t.used) { g.addColorStop(0, '#9fb4c0'); g.addColorStop(1, '#6f8591'); }
+      else { g.addColorStop(0, '#f2fbff'); g.addColorStop(0.5, '#c9ecff'); g.addColorStop(1, '#8fc9e8'); }
+      return g;
+    });
     ctx.fillStyle = bladeGrad;
     ctx.beginPath();
     ctx.moveTo(0, -30);                 // 剑尖
@@ -11371,7 +11493,10 @@ function drawPillar(r) {
 }
 
 function drawObstacles() {
+  // V1.59：视野外剔除（树木冠幅较大，留足 150~180px 余量；满场 100+ 棵树时省掉大量离屏绘制）
+  const cullL = camera.x - 150, cullR = camera.x + viewW() + 150, cullT = camera.y - 180, cullB = camera.y + viewH() + 150;
   obstacles.forEach(o => {
+    if (o.x < cullL || o.x > cullR || o.y < cullT || o.y > cullB) return;
     const def = OBSTACLE_DEFS[o.type];
     ctx.save();
     ctx.translate(o.x, o.y);
@@ -11466,51 +11591,81 @@ function drawBurning(e) {
   const fx = e.x;
   const fy = e.y + r * 0.7;                         // 脚底（碰撞圆下沿）
 
-  // ① 地面焦痕（不发光，压在最底层）
   ctx.save();
+  // ① 地面焦痕（不发光，压在最底层）
   ctx.fillStyle = `rgba(26,12,4,${0.32 * fade})`;
   ctx.beginPath(); ctx.ellipse(fx, fy, r * 1.02, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
-  // ② 贴地火池（火光的来源，让脚底"亮起来"）
+
+  // ② 贴地火池 + ③ 火舌：合并成一次 save / lighter；渐变按局部坐标缓存复用（V1.59 性能）
   ctx.globalCompositeOperation = 'lighter';
-  const pool = ctx.createRadialGradient(fx, fy, 0, fx, fy, r * 1.3);
-  pool.addColorStop(0, `rgba(255,164,52,${0.42 * fade})`);
-  pool.addColorStop(0.55, `rgba(226,80,14,${0.22 * fade})`);
-  pool.addColorStop(1, 'rgba(255,60,0,0)');
-  ctx.fillStyle = pool;
-  ctx.beginPath(); ctx.ellipse(fx, fy, r * 1.3, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = fade;
+  ctx.save();
+  ctx.translate(fx, fy);
+  ctx.fillStyle = cachedGradient(ctx, `burnPool|${r}`, (c) => {
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, r * 1.3);
+    g.addColorStop(0, 'rgba(255,164,52,0.42)');
+    g.addColorStop(0.55, 'rgba(226,80,14,0.22)');
+    g.addColorStop(1, 'rgba(255,60,0,0)');
+    return g;
+  });
+  ctx.beginPath(); ctx.ellipse(0, 0, r * 1.3, r * 0.6, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
-  // ③ 火舌：沿脚底椭圆一圈，每根独立抖动；外焰用渐变，内焰 / 白心用纯色（省下每帧的渐变构造）
+  // V1.59 性能：6 根火舌的几何先算好；外焰逐根用缓存好的单位渐变 + transform 拉伸（保持摆动与渐隐），
+  // 内焰 / 白心各自把 6 根舌头合并成**一条路径、一次 fill**（原来 18 次 path fill + 18 次 save/restore）
+  const L0 = BURN_FLAME_LAYERS[0];
+  const outerGrad = cachedGradient(ctx, `burnFlame|${L0.c0.join(',')}`, (c) => {
+    const g = c.createLinearGradient(0, 0, 0, -1);
+    g.addColorStop(0, `rgba(${L0.c0[0]},${L0.c0[1]},${L0.c0[2]},${L0.c0[3]})`);
+    g.addColorStop(1, `rgba(${L0.c1[0]},${L0.c1[1]},${L0.c1[2]},0)`);
+    return g;
+  });
+  const tbx = [], tby = [], tH = [], tsw = [];
   for (let i = 0; i < BURN_TONGUES; i++) {
     const a = (Math.PI * 2 / BURN_TONGUES) * i + seed;
-    const bx = fx + Math.cos(a) * r * 0.86;
-    const by = fy + Math.sin(a) * r * 0.34;
+    tbx.push(fx + Math.cos(a) * r * 0.86);
+    tby.push(fy + Math.sin(a) * r * 0.34);
     const jitter = 0.7 + 0.55 * (0.5 + 0.5 * Math.sin(t * 8.5 + i * 2.17 + seed));
-    const sway = Math.sin(t * 4.4 + i * 1.31) * r * 0.3;
-    const L0 = BURN_FLAME_LAYERS[0];
-    const h0 = r * L0.h * jitter;
-    const g = ctx.createLinearGradient(bx, by, bx + sway, by - h0);
-    g.addColorStop(0, `rgba(${L0.c0[0]},${L0.c0[1]},${L0.c0[2]},${L0.c0[3] * fade})`);
-    g.addColorStop(1, `rgba(${L0.c1[0]},${L0.c1[1]},${L0.c1[2]},0)`);
-    ctx.fillStyle = g;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    drawFlameTongue(bx, by, r * L0.w, h0, sway);
-    ctx.restore();
-    for (let li = 1; li < BURN_FLAME_LAYERS.length; li++) {
-      const L = BURN_FLAME_LAYERS[li];
-      const h = r * L.h * jitter;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = `rgba(${L.c0[0]},${L.c0[1]},${L.c0[2]},${L.c0[3] * fade})`;
-      drawFlameTongue(bx, by - r * 0.03, r * L.w, h, sway * L.sw);
-      ctx.restore();
-    }
+    tH.push(r * jitter);
+    tsw.push(Math.sin(t * 4.4 + i * 1.31) * r * 0.3);
   }
+  // 外焰：归一化形状（高度 -1、底宽 W）经 transform 拉伸 / 倾斜，渐变复用缓存
+  ctx.fillStyle = outerGrad;
+  for (let i = 0; i < BURN_TONGUES; i++) {
+    const h = tH[i] * L0.h;
+    if (!(h > 0.01)) continue;
+    const sw = tsw[i];
+    const W = (r * L0.w) / h;
+    ctx.save();
+    ctx.transform(h, 0, -sw, h, tbx[i], tby[i]);
+    ctx.beginPath();
+    ctx.moveTo(-W / 2, 0);
+    ctx.quadraticCurveTo(-W * 0.6, -0.55, 0, -1);
+    ctx.quadraticCurveTo(W * 0.6, -0.55, W / 2, 0);
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  // 内焰 / 白心：每层合并成一条路径一次填充（纯色，无渐变）
+  for (let li = 1; li < BURN_FLAME_LAYERS.length; li++) {
+    const L = BURN_FLAME_LAYERS[li];
+    ctx.fillStyle = `rgba(${L.c0[0]},${L.c0[1]},${L.c0[2]},${L.c0[3]})`;
+    ctx.beginPath();
+    for (let i = 0; i < BURN_TONGUES; i++) {
+      const h = tH[i] * L.h;
+      if (!(h > 0.01)) continue;
+      const w = r * L.w;
+      const sw = tsw[i] * L.sw;
+      const bx = tbx[i], by = tby[i] - r * 0.03;
+      ctx.moveTo(bx - w / 2, by);
+      ctx.quadraticCurveTo(bx - w * 0.6 + sw * 0.5, by - h * 0.55, bx + sw, by - h);
+      ctx.quadraticCurveTo(bx + w * 0.6 + sw * 0.5, by - h * 0.55, bx + w / 2, by);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 
   // ④ 火星：大部分顺着火焰往上飘，少量横着甩出去（更像有热气流）
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 5; i++) {
     const lp = (t * 0.95 + i * 0.21 + seed * 0.5) % 1;
     const a = seed + i * 1.9;
@@ -11520,10 +11675,9 @@ function drawBurning(e) {
     ctx.fillStyle = `rgba(255,${Math.round(198 - lp * 96)},${Math.round(96 - lp * 70)},${(1 - lp) * 0.9 * fade})`;
     ctx.beginPath(); ctx.arc(px, py, 2.1 * (1 - lp) + 0.7, 0, Math.PI * 2); ctx.fill();
   }
-  ctx.restore();
 
-  // ⑤ 余烟：从火焰顶端飘散的暗色烟团
-  ctx.save();
+  // ⑤ 余烟：从火焰顶端飘散的暗色烟团（回到 source-over）
+  ctx.globalCompositeOperation = 'source-over';
   for (let i = 0; i < 2; i++) {
     const lp = (t * 0.55 + i * 0.5 + seed) % 1;
     const sx = fx + Math.sin(t * 1.6 + i * 2.4) * r * 0.45;
@@ -11540,21 +11694,27 @@ function drawFrost(e) {
   const k = Math.min(1, e.frostT / 1.2);
   const r = e.r;
   ctx.save();
-  const g = ctx.createRadialGradient(e.x, e.y, r * 0.3, e.x, e.y, r * 1.5);
-  g.addColorStop(0, `rgba(160,230,255,${0.22 * k})`);
-  g.addColorStop(1, 'rgba(160,230,255,0)');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(e.x, e.y, r * 1.5, 0, Math.PI * 2); ctx.fill();
+  // 寒气光晕：局部坐标缓存径向渐变 + 平移后复用（V1.59）
+  ctx.translate(e.x, e.y);
+  ctx.globalAlpha = k;
+  ctx.fillStyle = cachedGradient(ctx, `frostHalo|${r}`, (c) => {
+    const g = c.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.5);
+    g.addColorStop(0, 'rgba(160,230,255,0.22)');
+    g.addColorStop(1, 'rgba(160,230,255,0)');
+    return g;
+  });
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
 
   ctx.strokeStyle = `rgba(150,225,255,${0.55 * k})`;
   ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.ellipse(e.x, e.y + r * 0.8, r * 1.05, r * 0.38, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0, r * 0.8, r * 1.05, r * 0.38, 0, 0, Math.PI * 2); ctx.stroke();
 
   for (let i = 0; i < 5; i++) {
     const a = t * 1.2 + i * 1.26;
     const rr = r * (1.0 + 0.12 * Math.sin(t * 3 + i));
-    const px = e.x + Math.cos(a) * rr;
-    const py = e.y + Math.sin(a) * rr * 0.75;
+    const px = Math.cos(a) * rr;
+    const py = Math.sin(a) * rr * 0.75;
     ctx.fillStyle = `rgba(215,245,255,${0.75 * k})`;
     ctx.beginPath();
     ctx.moveTo(px, py - 3.4); ctx.lineTo(px + 2.4, py); ctx.lineTo(px, py + 3.4); ctx.lineTo(px - 2.4, py);
@@ -11571,21 +11731,27 @@ function drawBleed(e) {
   const r = e.r;
 
   ctx.save();
-  const g = ctx.createRadialGradient(e.x, e.y, r * 0.2, e.x, e.y, r * 1.35);
-  g.addColorStop(0, `rgba(220,40,60,${0.20 * fade})`);
-  g.addColorStop(1, 'rgba(160,20,40,0)');
-  ctx.fillStyle = g;
-  ctx.beginPath(); ctx.arc(e.x, e.y, r * 1.35, 0, Math.PI * 2); ctx.fill();
+  // 血雾光晕：局部坐标缓存径向渐变 + 平移后复用；其余绘制同样在局部坐标内（V1.59）
+  ctx.translate(e.x, e.y);
+  ctx.globalAlpha = fade;
+  ctx.fillStyle = cachedGradient(ctx, `bleedHalo|${r}`, (c) => {
+    const g = c.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.35);
+    g.addColorStop(0, 'rgba(220,40,60,0.20)');
+    g.addColorStop(1, 'rgba(160,20,40,0)');
+    return g;
+  });
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
 
   // 地面血渍：一直铺在脚下，随时间脉动
   ctx.fillStyle = `rgba(120,16,28,${(0.24 + 0.08 * Math.sin(t * 4 + seed)) * fade})`;
-  ctx.beginPath(); ctx.ellipse(e.x, e.y + r * 0.85, r * 0.85, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, r * 0.85, r * 0.85, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
 
   // 滴落的血珠：循环下落，接近地面时淡出
   for (let i = 0; i < 3; i++) {
     const lp = (t * 1.1 + i * 0.34 + seed) % 1;
-    const px = e.x + Math.sin(seed + i * 2.1) * r * 0.7;
-    const py = e.y + r * 0.2 + lp * r * 1.1;
+    const px = Math.sin(seed + i * 2.1) * r * 0.7;
+    const py = r * 0.2 + lp * r * 1.1;
     ctx.fillStyle = `rgba(235,60,80,${(1 - lp) * 0.9 * fade})`;
     ctx.beginPath(); ctx.arc(px, py, 2.0 * (1 - lp * 0.5) + 0.5, 0, Math.PI * 2); ctx.fill();
   }
@@ -11816,7 +11982,10 @@ function drawTree(o, def) {
 // 藤蔓：待机藤丛 / 前摇伸出 / 缠绕玩家
 function drawVines() {
   const c = FLORA_CFG.vine;
+  // V1.59：视野外剔除（藤蔓最长触及约 76px + 叶片，留 120px 余量）
+  const cullL = camera.x - 120, cullR = camera.x + viewW() + 120, cullT = camera.y - 140, cullB = camera.y + viewH() + 120;
   vines.forEach(v => {
+    if (v.x < cullL || v.x > cullR || v.y < cullT || v.y > cullB) return;
     const growing = v.state === 'grow';
     const g = growing ? 1 - Math.max(0, v.t) / c.growTime : 1;
     const s = Math.max(0.02, 1 - Math.pow(1 - g, 3));
@@ -12121,10 +12290,14 @@ function drawSwordBlade(b, sizeMul, enchant) {
   // 剑身本体
   ctx.save();
   ctx.scale(1, 1 - roll);
-  const blade = ctx.createLinearGradient(-11, -3, 10, 3);
-  if (hot) { blade.addColorStop(0, '#ffb769'); blade.addColorStop(0.42, '#fff7e6'); blade.addColorStop(1, '#ff9d4a'); }
-  else if (lit) { blade.addColorStop(0, '#7fc8f2'); blade.addColorStop(0.42, '#ffffff'); blade.addColorStop(1, '#c9eeff'); }
-  else { blade.addColorStop(0, '#9ecbe8'); blade.addColorStop(0.42, '#ffffff'); blade.addColorStop(1, '#dff3ff'); }
+  // V1.59：剑身渐变按「普通 / 闪电 / 火焰」三套缓存（所有飞剑共用）
+  const blade = cachedGradient(ctx, hot ? 'swordBlade|fire' : (lit ? 'swordBlade|lightning' : 'swordBlade|normal'), (c) => {
+    const g = c.createLinearGradient(-11, -3, 10, 3);
+    if (hot) { g.addColorStop(0, '#ffb769'); g.addColorStop(0.42, '#fff7e6'); g.addColorStop(1, '#ff9d4a'); }
+    else if (lit) { g.addColorStop(0, '#7fc8f2'); g.addColorStop(0.42, '#ffffff'); g.addColorStop(1, '#c9eeff'); }
+    else { g.addColorStop(0, '#9ecbe8'); g.addColorStop(0.42, '#ffffff'); g.addColorStop(1, '#dff3ff'); }
+    return g;
+  });
   body();
   ctx.fillStyle = blade;
   ctx.fill();
@@ -12298,8 +12471,12 @@ function drawScytheBlade(bx, by, a, size, evolved, enchant) {
   ctx.arc(0, 0, R, -1.32, 1.32);
   ctx.arc(0, 0, r, 1.06, -1.06, true);
   ctx.closePath();
-  const g = ctx.createLinearGradient(0, -R, 0, R);
-  g.addColorStop(0, steelHi); g.addColorStop(0.5, steelMid); g.addColorStop(1, steelLo);
+  // V1.59：刀身渐变按「配色 + 半径」缓存（同一套镰刀共享）
+  const g = cachedGradient(ctx, `scytheBlade|${steelHi}|${steelMid}|${steelLo}|${R}`, (c) => {
+    const gr = c.createLinearGradient(0, -R, 0, R);
+    gr.addColorStop(0, steelHi); gr.addColorStop(0.5, steelMid); gr.addColorStop(1, steelLo);
+    return gr;
+  });
   ctx.fillStyle = g; ctx.fill();
   ctx.shadowBlur = 0;
   ctx.strokeStyle = edge; ctx.lineWidth = 1.3; ctx.stroke();
@@ -13319,8 +13496,12 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
   const body = flash ? '#fff0cf' : enemyColor;
   const dark = flash ? '#8f7259' : '#263942';
   const line = '#102a31';
-  const grad = ctx.createLinearGradient(0, -r, 0, r);
-  grad.addColorStop(0, body); grad.addColorStop(1, dark);
+  // V1.59：按「半径 + 配色」缓存局部渐变（所有敌人共用，不再每帧每只新建）
+  const grad = cachedGradient(ctx, `enemy|${r}|${body}|${dark}`, (c) => {
+    const g = c.createLinearGradient(0, -r, 0, r);
+    g.addColorStop(0, body); g.addColorStop(1, dark);
+    return g;
+  });
   const poly = (points, fill = grad, stroke = line, width = 1.5) => {
     ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = width;
     ctx.beginPath(); points.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
@@ -13589,13 +13770,62 @@ function drawEnemyWarnings(e) {
   }
 }
 
+// ==================== 敌人模型贴图缓存（V1.59 性能） ====================
+// drawEnemyModel 是几十条 path 的矢量绘制；怪多时（150+）每帧要发几千次 fill/stroke。
+// 对造型静态的敌人（普通 / 高级怪、非织网者精英）按「类型 · 精英种类 · 半径 · 配色 · 是否受击闪白」
+// 预渲染到离屏 canvas（2× 分辨率），之后每只只画一次 drawImage；有动画的（织网者 / 自爆怪 / 首领 / 树怪）仍走矢量绘制。
+const ENEMY_SPRITES = new Map();
+const ENEMY_SPRITE_SCALE = 2;
+function enemySpriteEligible(e) {
+  if (e.type === 'boss' || e.type === 'treant' || e.type === 'bomber') return false;
+  if (e.type === 'elite' && e.eliteKind === 'net') return false;   // 灌木有摇曳 / 挥枝 / 蓄力光晕
+  return e.type === 'grunt' || e.type === 'fast' || e.type === 'ranged' || e.type === 'elite'
+    || e.type === 'hunter' || e.type === 'healer' || e.type === 'shielder' || e.type === 'summoner';
+}
+function enemySprite(type, kind, eliteKind, r, color, flash) {
+  const key = `${type}|${kind || ''}|${eliteKind || ''}|${r}|${color}|${flash ? 1 : 0}`;
+  let spr = ENEMY_SPRITES.get(key);
+  if (spr) return spr;
+  const size = Math.ceil(r * 3.2);
+  const px = Math.ceil(size * ENEMY_SPRITE_SCALE);
+  const cv = document.createElement('canvas');
+  cv.width = px; cv.height = px;
+  spr = { img: cv, size };
+  ENEMY_SPRITES.set(key, spr);
+  try {
+    const c2 = cv.getContext('2d');
+    c2.setTransform(ENEMY_SPRITE_SCALE, 0, 0, ENEMY_SPRITE_SCALE, 0, 0);
+    // 假单位只喂 drawEnemyModel 真正读到的字段（与头像系统同一做法）
+    drawEnemyModel({ type, kind, eliteKind, r, x: size / 2, y: size / 2, hitFlashUntil: flash ? 1e9 : -1 }, color, c2);
+  } catch (err) {
+    spr.img = null;   // 离屏 canvas 不可用时退回直接绘制
+  }
+  return spr;
+}
+
+const DRAW_ENEMY_BUF = [];   // V1.59：drawEnemies 的可见敌人缓存（复用数组，避免每帧分配）
 function drawEnemies() {
   const showExecLine = hasExecuteWeapon();   // V1.55：只有拿到狙击「斩首」后才标斩杀线
   const showScytheExecLine = hasScytheExecute();   // V1.56：拿到镰刀「死神降临」后标 15% 处决线
-  enemies.forEach(e => {
-    if (e.dead) return;
+  // V1.59：先收集可见敌人，并把所有地面阴影合并成一条路径一次填充（原来每敌一次 beginPath+fill）
+  const camL = camera.x - 110, camR = camera.x + viewW() + 110, camT = camera.y - 110, camB = camera.y + viewH() + 110;
+  DRAW_ENEMY_BUF.length = 0;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (e.dead || e.x < camL || e.x > camR || e.y < camT || e.y > camB) continue;
+    DRAW_ENEMY_BUF.push(e);
+  }
+  if (!DRAW_ENEMY_BUF.length) return;
+  ctx.fillStyle = '#06191c55';
+  ctx.beginPath();
+  for (let i = 0; i < DRAW_ENEMY_BUF.length; i++) {
+    const e = DRAW_ENEMY_BUF[i];
+    ctx.moveTo(e.x + 2 + e.r * 1.1, e.y + e.r * .8);
+    ctx.ellipse(e.x + 2, e.y + e.r * .8, e.r * 1.1, e.r * .4, 0, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  DRAW_ENEMY_BUF.forEach(e => {
     const def = ENEMY_TYPES[e.type];
-    if (e.x < camera.x - 110 || e.x > camera.x + viewW() + 110 || e.y < camera.y - 110 || e.y > camera.y + viewH() + 110) return;
     // 增益精英（V1.38）：脚下金色光环圈；血量 <10% 时转红并闪烁（增益翻倍）
     if (e.type === 'elite' && e.eliteKind === 'buffer') {
       const low = e.hp <= e.maxHp * ELITE_BUFFER.lowHp;
@@ -13608,7 +13838,6 @@ function drawEnemies() {
       ctx.lineWidth = low ? 2.4 : 1.4;
       ctx.beginPath(); ctx.arc(e.x, e.y, ELITE_BUFFER.radius, 0, Math.PI * 2); ctx.stroke();
     }
-    ctx.fillStyle = '#06191c55'; ctx.beginPath(); ctx.ellipse(e.x + 2, e.y + e.r * .8, e.r * 1.1, e.r * .4, 0, 0, Math.PI * 2); ctx.fill();
     if (e.type === 'elite') {
       ctx.fillStyle = eliteColorOf(e);
       for (let i = 0; i < 6; i++) {
@@ -13672,14 +13901,28 @@ function drawEnemies() {
       drawRuinBoss(e);                                     // V1.51 隐藏 BOSS：灰色鬼怪大树
     } else {
       const enemyColor = e.type === 'boss' ? BOSS_KINDS[e.kind].color : (e.type === 'elite' ? eliteColorOf(e) : def.color);
-      ctx.save();
-      if (e.hitFlashUntil > gameTime) {
-        ctx.globalAlpha = .92;
-        drawEnemyModel(e, '#fff0cf');
+      const flash = e.hitFlashUntil > gameTime;
+      // V1.59：静态造型敌人走离屏贴图（一次 drawImage 代替几十条 path）
+      const spr = enemySpriteEligible(e) ? enemySprite(e.type, e.kind, e.eliteKind, e.r, enemyColor, flash) : null;
+      if (spr && spr.img) {
+        const dx = e.x - spr.size / 2, dy = e.y - spr.size / 2;
+        if (flash) {
+          ctx.save(); ctx.globalAlpha = .92;
+          ctx.drawImage(spr.img, dx, dy, spr.size, spr.size);
+          ctx.restore();
+        } else {
+          ctx.drawImage(spr.img, dx, dy, spr.size, spr.size);
+        }
       } else {
-        drawEnemyModel(e, enemyColor);
+        ctx.save();
+        if (flash) {
+          ctx.globalAlpha = .92;
+          drawEnemyModel(e, '#fff0cf');
+        } else {
+          drawEnemyModel(e, enemyColor);
+        }
+        ctx.restore();
       }
-      ctx.restore();
     }
     // 狂暴（毁灭树人播种的怪）：身周红环提示
     if (e.enraged) {
@@ -13691,8 +13934,8 @@ function drawEnemies() {
     }
     // 被毁灭树人举起 / 食用的目标已从场上移除，无需额外隐藏
 
-    // 点燃：身上着火的动态火焰特效
-    if (burnTotalDps(e) > 0) drawBurning(e);
+    // 点燃：身上着火的动态火焰特效（V1.59：内联判断，省掉每敌一次函数调用）
+    if ((e.burnT > 0 && e.burnDps > 0) || (e.burnExtra && e.burnExtra.length)) drawBurning(e);
 
     // 冰刺：霜冻减速 / 冰冻的冰雪特效
     if (e.freezeT > 0) drawIceBlock(e);
@@ -14020,12 +14263,18 @@ function drawLightningBolts() {
     const k = Math.max(0, Math.min(1, b.life / b.maxLife));          // 1 → 0
     const flash = k > 0.6 ? 1 : k / 0.6;
 
-    // 落点闪光
-    const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 44);
-    g.addColorStop(0, `rgba(225,250,255,${0.55 * flash})`);
-    g.addColorStop(1, 'rgba(140,220,255,0)');
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(b.x, b.y, 44, 0, Math.PI * 2); ctx.fill();
+    // 落点闪光（V1.59：局部坐标缓存径向渐变，用 globalAlpha 控制闪烁强度）
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.globalAlpha = flash;
+    ctx.fillStyle = cachedGradient(ctx, 'boltFlash', (c) => {
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 44);
+      g.addColorStop(0, 'rgba(225,250,255,0.55)');
+      g.addColorStop(1, 'rgba(140,220,255,0)');
+      return g;
+    });
+    ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
 
     // 地面冲击环
     const ringR = 10 + (1 - k) * 30;
@@ -14084,12 +14333,18 @@ function drawIceSpikes() {
     ctx.lineWidth = 2.6 * k + 0.6;
     ctx.beginPath(); ctx.ellipse(s.x, s.y, ringR, ringR * 0.44, 0, 0, Math.PI * 2); ctx.stroke();
 
-    // 中心寒芒
-    const cg = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.r * 1.15);
-    cg.addColorStop(0, `rgba(240,252,255,${0.8 * k})`);
-    cg.addColorStop(1, 'rgba(140,220,255,0)');
-    ctx.fillStyle = cg;
-    ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 1.15, 0, Math.PI * 2); ctx.fill();
+    // 中心寒芒（V1.59：局部坐标缓存径向渐变；外层 globalAlpha 已经是 k，这里再乘 k 保持原来的 k² 淡出）
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.globalAlpha = k * k;
+    ctx.fillStyle = cachedGradient(ctx, `iceSpikeHalo|${s.r}`, (c) => {
+      const cg = c.createRadialGradient(0, 0, 0, 0, 0, s.r * 1.15);
+      cg.addColorStop(0, 'rgba(240,252,255,0.8)');
+      cg.addColorStop(1, 'rgba(140,220,255,0)');
+      return cg;
+    });
+    ctx.beginPath(); ctx.arc(0, 0, s.r * 1.15, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
 
     // 四散碎冰：向外飞散并逐渐缩短
     const n = 6;
@@ -14160,16 +14415,21 @@ function drawBlasts() {
 }
 
 function drawParticles() {
+  if (!particles.length) return;
+  const rich = richEffects();   // V1.59：每帧只取一次环境特效设置
+  const x0 = camera.x - 20, x1 = camera.x + viewW() + 20, y0 = camera.y - 20, y1 = camera.y + viewH() + 20;
   ctx.save();
-  particles.forEach(p => {
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;   // 视野外剔除
     ctx.globalAlpha = Math.max(0, p.life);
-    if (richEffects()) {
+    if (rich) {
       ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(.7, p.r * .65);
       ctx.beginPath(); ctx.moveTo(p.x - p.vx * .025, p.y - p.vy * .025); ctx.lineTo(p.x, p.y); ctx.stroke();
     }
     ctx.fillStyle = p.color;
     ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-  });
+  }
   ctx.restore();
 }
 
@@ -14470,8 +14730,10 @@ function loop(now) {
 
 // 只在文案变了才写 DOM，避免每帧触发重排
 let lastAimLabel = '';
+let aimBtnEl = null;   // V1.59：元素引用缓存（每帧不再 getElementById）
 function screenAimLabel() {
-  const aimBtn = document.getElementById('btn-aim');
+  if (!aimBtnEl) aimBtnEl = document.getElementById('btn-aim');
+  const aimBtn = aimBtnEl;
   if (!aimBtn || aimBtn.classList.contains('hidden')) return;
   const label = aimModeName();
   if (label !== lastAimLabel) { aimBtn.textContent = label; lastAimLabel = label; }

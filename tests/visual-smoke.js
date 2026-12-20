@@ -3552,6 +3552,71 @@ async function visualChecks() {
     assert(restoreRun(v157SnapSw) && getSummon('sword').evolved === true && getSummon('sword').enchant === 'lightning' && Array.isArray(getSummon('sword').tempBlades),
       'V1.57 读档：飞剑进化 evolved 与协同剑身特效按已获得状态恢复（兼容旧快照）');
 
+    // ==================== V1.59：性能与流畅性优化（回归护栏） ====================
+    // 1) 敌人互推改为 x 扫描线后：重叠仍被推开、远处不受影响
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; summons = [];
+    spawnEnemy('grunt', 300, 300, { affixes: [] });
+    spawnEnemy('grunt', 300, 300, { affixes: [] });
+    spawnEnemy('grunt', 900, 900, { affixes: [] });
+    const v159Far = enemies[2];
+    separateEnemies();
+    assert(Math.hypot(enemies[0].x - enemies[1].x, enemies[0].y - enemies[1].y) > 30
+      && v159Far.x === 900 && v159Far.y === 900,
+      'V1.59 敌人互推（x 扫描线）：完全重合的两只被推开、远处敌人不受影响');
+    // 2) 障碍物网格索引：贴住木箱的敌人仍被正确推出
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; chests = []; weapons = []; summons = [];
+    obstacles = [{ x: squad.x, y: squad.y, r: 20, type: 'crate', hp: 100, maxHp: 100, dead: false, hitT: 0 }];
+    spawnEnemy('grunt', squad.x + 5, squad.y, { affixes: [] });
+    const v159ObE = enemies[0];
+    resolveEnemyCollisions();
+    assert(Math.hypot(v159ObE.x - squad.x, v159ObE.y - squad.y) >= 20 + v159ObE.r - 0.01,
+      'V1.59 障碍物网格索引：贴住木箱的敌人仍被正确推出');
+    // 3) 敌人模型贴图缓存：静态造型可缓存、动画敌人仍走矢量绘制、同参数复用
+    assert(enemySpriteEligible({ type: 'grunt' }) && enemySpriteEligible({ type: 'elite', eliteKind: 'buffer' })
+      && !enemySpriteEligible({ type: 'elite', eliteKind: 'net' }) && !enemySpriteEligible({ type: 'bomber' })
+      && !enemySpriteEligible({ type: 'boss' }) && !enemySpriteEligible({ type: 'treant' }),
+      'V1.59 敌人贴图缓存：静态敌人走 drawImage，织网者 / 自爆 / 首领 / 树怪仍走矢量动画绘制');
+    const v159Spr1 = enemySprite('grunt', '', undefined, 21, '#e05555', false);
+    const v159Spr2 = enemySprite('grunt', '', undefined, 21, '#e05555', false);
+    assert(v159Spr1 === v159Spr2 && !!v159Spr1.img && v159Spr1.size >= 60, 'V1.59 敌人贴图缓存：同参数复用同一张离屏贴图');
+    // 4) 粒子上限 & 原地压缩更新
+    visualSetup(); reset(20261220); state = 'playing';
+    particles = [];
+    const v159PArr = particles;
+    spawnParticles(100, 100, '#fff', 500);
+    assert(particles.length === PARTICLE_MAX, 'V1.59 粒子上限：单次超量生成也封顶为 ' + PARTICLE_MAX);
+    updateParticles(100);
+    assert(particles === v159PArr && particles.length === 0, 'V1.59 粒子更新原地压缩（不换数组引用）');
+    // 5) 伤害数字上限 & 原地压缩更新
+    damageNumbers.length = 0;
+    for (let i = 0; i < DAMAGE_NUMBER_MAX + 50; i++) spawnDamageNumber(10, 10, i, '#fff', false);
+    assert(damageNumbers.length === DAMAGE_NUMBER_MAX
+      && damageNumbers[damageNumbers.length - 1].value === DAMAGE_NUMBER_MAX + 49,
+      'V1.59 伤害数字上限：超过 ' + DAMAGE_NUMBER_MAX + ' 条时丢弃最旧的、保留最新');
+    const v159DArr = damageNumbers;
+    updateDamageNumbers(10);
+    assert(damageNumbers === v159DArr && damageNumbers.length === 0, 'V1.59 伤害数字更新原地压缩（不换数组引用）');
+    // 6) 镰刀候选预筛：敌人 > 24 时近处命中、远处被跳过
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; summons = [];
+    addSummon('scythe');
+    const v159Sc = getSummon('scythe'); v159Sc.orbitAngle = 0;
+    const v159An = scytheAnchor();
+    for (let i = 0; i < 30; i++) {
+      spawnEnemy('grunt', v159An.x + 500 + i * 10, v159An.y + 300, { affixes: [] });
+      const fe = enemies[enemies.length - 1]; fe.devStatic = true; fe.devPeaceful = true; fe.hp = fe.maxHp = 1000;
+    }
+    spawnEnemy('grunt', v159An.x + 70, v159An.y, { affixes: [] });
+    const v159Near = enemies[enemies.length - 1]; v159Near.devStatic = true; v159Near.devPeaceful = true; v159Near.hp = v159Near.maxHp = 1000;
+    gameTime = 10;
+    const v159Rng = rng.combat; rng.combat = () => 0.5;
+    updateScythe(v159Sc, 0);
+    rng.combat = v159Rng;
+    assert(v159Near.hp < 1000 && enemies.slice(0, 30).every(e => e.hp === 1000),
+      'V1.59 镰刀候选预筛：环带附近的命中、远处敌人被跳过且不受伤');
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';
