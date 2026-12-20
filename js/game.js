@@ -1225,6 +1225,22 @@ const FLORA_CFG = {
   vine: { triggerR: 110, grabR: 62, windTime: 0.9, holdTime: 1.8, minLife: 25, maxLife: 40, cooldown: 2.5, growTime: 1.0 },
 };
 
+// V1.64 地形（单地图混合地貌，双刃剑 + 少量危险）：
+//   泥沼/浅水：玩家 ×0.85、普通敌人 ×0.65、首领减速减半 ×0.825；
+//   毒雾/裂隙：每 0.5s 对范围内玩家/敌人造成环境伤害（随波次上涨，首领减半；不触发命中类效果）。
+const TERRAIN_DEFS = {
+  swamp: {
+    name: '泥沼浅水', tip: '泥沼 · 移速下降', tipColor: '#a9d6c2',
+    movePlayer: 0.85, moveEnemy: 0.65, moveBoss: 0.825,
+    rMin: 110, rMax: 190, countMin: 8, countMax: 10,
+  },
+  miasma: {
+    name: '毒雾裂隙', tip: '毒雾 · 持续受伤', tipColor: '#d6a8ff',
+    tick: 0.5, playerBase: 3, playerPerWave: 0.5, enemyBase: 5, enemyPerWave: 0.8, bossMul: 0.5,
+    rMin: 80, rMax: 120, countMin: 3, countMax: 4,
+  },
+};
+
 // Boss 冲刺技能参数
 // 冲刺是首领的高威胁技能，单独定义伤害，避免误用普通接触伤害。
 // 初始队伍血池为 100，命中一次约削减 65%（V1.26.1：80 → 65，配合接触伤害下调），仍受护甲、护盾和闪避影响。
@@ -2211,6 +2227,8 @@ function triggerHitStop(d) {
   if (netRole === 'host') netHitStopPulse = Math.max(netHitStopPulse, d);
 }
 let obstacles = [];  // 木桶 / 箱子 / 石柱 / 树木
+let terrains = [];   // V1.64 地形：{ type:'swamp'|'miasma', x, y, r, seed }
+let terrainTickT = 0; // 毒雾 / 裂隙的 0.5s 伤害节拍（纯逻辑计时，不随地形切换重置）
 let vines = [];      // 藤蔓陷阱
 let squadRootedT = 0; // 被藤蔓缠住的剩余时间
 
@@ -3902,6 +3920,127 @@ function damageObstacle(o, dmg, crushed) {
   sfxKill();
 }
 
+// ==================== 地形（V1.64） ====================
+// 单地图混合地貌：泥沼/浅水（敌我同减速，敌人减得更多） + 毒雾/裂隙（敌我同受伤，敌人更高）。
+//   地形是静态地图层：用本局种子派生一条独立的确定性随机序列生成，不消耗 rngWorld / rngCombat，
+//   因此不会改变既有「同种子 → 同一局」的刷怪与战斗结果；联机两边按同一种子生成同一张地形。
+function terrainRand(seed, i) {
+  const x = Math.sin((seed + i * 127.1) * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+function initTerrains(seedOverride) {
+  terrains = [];
+  const seed = ((seedOverride === undefined ? runSeed : seedOverride) >>> 0);
+  const local = mulberry32((seed ^ 0x7e4a1b3d) >>> 0);
+  const rnd = () => local();
+  const spawnX = squad ? squad.x : WORLD.w / 2;
+  const spawnY = squad ? squad.y : WORLD.h / 2;
+  const place = (type) => {
+    const def = TERRAIN_DEFS[type];
+    let count = def.countMin + Math.floor(rnd() * (def.countMax - def.countMin + 1));
+    let guard = 0;
+    while (count > 0 && guard++ < 200) {
+      const r = def.rMin + rnd() * (def.rMax - def.rMin);
+      const margin = r + 70;
+      let x, y;
+      if (rnd() < 0.55) {
+        const a = rnd() * Math.PI * 2;
+        const d = 260 + rnd() * 620;
+        x = spawnX + Math.cos(a) * d;
+        y = spawnY + Math.sin(a) * d;
+      } else {
+        x = margin + rnd() * (WORLD.w - margin * 2);
+        y = margin + rnd() * (WORLD.h - margin * 2);
+      }
+      x = Math.max(margin, Math.min(WORLD.w - margin, x));
+      y = Math.max(margin, Math.min(WORLD.h - margin, y));
+      if (Math.hypot(x - spawnX, y - spawnY) < r + 180) continue;      // 出生点安全区：不把玩家直接放进地形
+      if (terrains.some(t => Math.hypot(t.x - x, t.y - y) < t.r + r + 60)) continue;   // 地形之间不重叠、留出缓冲
+      terrains.push({ type, x: Math.round(x), y: Math.round(y), r: Math.round(r), seed: Math.floor(rnd() * 1e6) });
+      count--;
+    }
+  };
+  place('swamp');
+  place('miasma');
+}
+// 玩家是否站在某类地形内（返回命中的地形块；不给 type 则返回任意地形）
+function terrainAt(x, y, type) {
+  if (!terrains.length) return null;
+  for (let i = 0; i < terrains.length; i++) {
+    const t = terrains[i];
+    if (type && t.type !== type) continue;
+    const dx = x - t.x, dy = y - t.y;
+    if (dx * dx + dy * dy <= t.r * t.r) return t;
+  }
+  return null;
+}
+function terrainPlayerMoveMul(x, y) {
+  return terrainAt(x, y, 'swamp') ? TERRAIN_DEFS.swamp.movePlayer : 1;
+}
+function terrainEnemyMoveMul(e) {
+  if (!terrains.length) return 1;
+  const t = terrainAt(e.x, e.y, 'swamp');
+  if (!t) return 1;
+  return e.type === 'boss' ? TERRAIN_DEFS.swamp.moveBoss : TERRAIN_DEFS.swamp.moveEnemy;
+}
+// 环境伤害（对敌人）：不走 hitEnemy，因此不触发易伤 / 吸血 / 火球 / 闪电等命中类效果；护盾仍先吸收
+function applyTerrainEnemyDamage(e, dmg) {
+  if (e.shieldMax > 0 && e.shield > 0) {
+    const absorb = Math.min(e.shield, dmg);
+    e.shield -= absorb;
+    e.shieldRegenT = CFG.shieldRegenDelay;
+    dmg -= absorb;
+    if (dmg <= 0) {
+      spawnDamageNumber(e.x, e.y - e.r - 12, absorb, '#7fd8ff');
+      return;
+    }
+  }
+  e.hp -= dmg;
+  spawnDamageNumber(e.x, e.y - e.r, dmg, '#d6a8ff');
+  if (e.hp <= 0) killEnemy(e);
+}
+function updateTerrains(dt) {
+  if (!terrains.length) return;
+  // 玩家进入 / 离开地形的提示（每个玩家独立；离开后重新进入有 2.5s 节流）
+  for (const p of players) {
+    withCtx(p, () => {
+      if (p.terrainTipCd > 0) p.terrainTipCd = Math.max(0, p.terrainTipCd - dt);
+      if (!soldiers.length) { p.terrainIn = null; return; }
+      const t = terrainAt(squad.x, squad.y);
+      const type = t ? t.type : null;
+      if (type && type !== p.terrainIn && !(p.terrainTipCd > 0)) {
+        const def = TERRAIN_DEFS[type];
+        spawnFloatText(squad.x, squad.y - 38, def.tip, def.tipColor);
+        p.terrainTipCd = 2.5;
+      }
+      p.terrainIn = type;
+    });
+  }
+  terrainTickT += dt;
+  const tick = TERRAIN_DEFS.miasma.tick;
+  if (terrainTickT < tick) return;
+  terrainTickT -= tick;
+  const w = Math.max(1, wave);
+  const playerDmg = TERRAIN_DEFS.miasma.playerBase + TERRAIN_DEFS.miasma.playerPerWave * (w - 1);
+  const enemyDmg = TERRAIN_DEFS.miasma.enemyBase + TERRAIN_DEFS.miasma.enemyPerWave * (w - 1);
+  // 玩家：走 damageSoldier（正常吃护盾 / 无敌 / 受伤免疫；死亡原因记为 terrain）
+  for (const p of players) {
+    withCtx(p, () => {
+      if (!soldiers.length) return;
+      if (!terrainAt(squad.x, squad.y, 'miasma')) return;
+      damageSoldier(soldiers[0], playerDmg, 'terrain');
+    });
+  }
+  // 敌人：固定环境伤害（随波次成长），首领伤害减半；不触发命中类效果
+  for (const e of enemies) {
+    if (e.dead) continue;
+    if (e.type === 'boss' && e.kind === 'ruin' && e.deathStarted && !e.deathDone) continue;
+    if (!terrainAt(e.x, e.y, 'miasma')) continue;
+    const dmg = enemyDmg * (e.type === 'boss' ? TERRAIN_DEFS.miasma.bossMul : 1);
+    applyTerrainEnemyDamage(e, dmg);
+  }
+}
+
 // 障碍物阻挡：把圆形单位（玩家 / 小兵 / 敌人）从木桶 · 箱子 · 石柱 · 树木里推出来
 function resolveObstacleCollision(ent, radius, list) {
   const arr = list || obstacles;
@@ -4599,7 +4738,7 @@ function moveRuinToward(e, x, y, dt, mul) {
   if (e.devStatic) return;
   const dx = x - e.x, dy = y - e.y, d = Math.hypot(dx, dy);
   if (d < 1) return;
-  const sp = e.speed * (e.phase2 ? HIDDEN_BOSS.p2SpeedMul : 1) * (mul || 1);
+  const sp = e.speed * (e.phase2 ? HIDDEN_BOSS.p2SpeedMul : 1) * (mul || 1) * terrainEnemyMoveMul(e);
   e.x += dx / d * Math.min(d, sp * dt);
   e.y += dy / d * Math.min(d, sp * dt);
   clampBossWorld(e);
@@ -5164,7 +5303,7 @@ function snapshotRun() {
     squad, soldiers, weapons, summons, pet,
     enemies: enemies.map(e => Object.assign({}, e, { skillHit: null })),
     bullets: bullets.map(b => Object.assign({}, b, { hit: null, target: null })),
-    enemyBullets, enemyStrikes, drops, chests, tombs, cages, tombSeq, obstacles, vines,
+    enemyBullets, enemyStrikes, drops, chests, tombs, cages, tombSeq, obstacles, vines, terrains,
     netEliteKills, hiddenBossState, hiddenBossActive, hiddenBossDone, hiddenReviveUsed,
     hiddenGrowT, forestBlessing, treeSpiritBless, forestBlessed, forestAllies, ruinSeeds, seeds: ruinSeeds,
     ruinShots: ruinShots.map(s => ({ kind: s.kind, sx: s.sx, sy: s.sy, tx: s.tx, ty: s.ty, r: s.r, dmg: s.dmg, t: s.t, dur: s.dur })),
@@ -5257,6 +5396,14 @@ function restoreRun(s) {
     scytheKillDepth = 0;
     obstacles = s.obstacles || [];
     vines = s.vines || [];
+    terrainTickT = 0;
+    if (Array.isArray(s.terrains)) {
+      terrains = s.terrains.filter(t => t && TERRAIN_DEFS[t.type]
+        && Number.isFinite(t.x) && Number.isFinite(t.y) && Number.isFinite(t.r) && t.r > 0);
+    } else {
+      initTerrains((s.seed === undefined ? runSeed : s.seed) >>> 0);   // 旧存档补生成地形
+    }
+    P1.terrainIn = null; P1.terrainTipCd = 0;
     stats = s.stats;
     stats.vuln = stats.vuln || 0;              // 兼容旧快照（缺字段会算出 NaN）
     stats.vulnGear = stats.vulnGear || 0;      // V1.30：装备「破甲」独立乘区
@@ -5485,6 +5632,7 @@ function makePlayer(id) {
     lightningCdT: 0, lightningPending: false,
     hurtBy: {}, lastHurt: '',
     petRunExp: 0,
+    terrainIn: null, terrainTipCd: 0,   // V1.64：当前所在地形 / 进入提示节流
     // 本局「这名玩家打出的伤害 / 它击杀的敌人」（V1.37 结算页按玩家拆）。
     //   **只增不减的累计值，所以直接写槽位、不进全局镜像**（不像 stats / squad 那种「一份状态」）——
     //   这样跨玩家记账不需要 withCtx 切换，也不会互相覆盖。归属规则见 creditPlayer()。
@@ -5845,6 +5993,7 @@ function reset(seed) {
   P1.pendingPick = null; P1.pickLeft = 0; P1.pickTotal = 0;    // 新对局不留上一局的待选（P1 是复用对象，会跨局带过来）
   P1.dmgDealt = 0; P1.killsCount = 0;   // 战绩同样清零（客机那条 P2 是新 makePlayer 造的，本来就是 0）
   P1.treeSpiritTickT = 0;
+  P1.terrainIn = null; P1.terrainTipCd = 0;
 
   // 应用局外装备（V1.31：武器 / 护甲 / 饰品 ×2 的**主属性** + **随机词条**）+ 宠物。
   // 这一段与「队友槽位」共用 `applyLoadout()`（见上）—— 双人局里客机那份是自己的配置，
@@ -5860,6 +6009,8 @@ function reset(seed) {
 
   initDecorations();
   initObstacles();
+  terrainTickT = 0;
+  initTerrains();   // V1.64：地形（独立种子派生，不消耗世界 / 战斗随机流）
 
   // 主动技能 / 重掷 / 已获升级
   skills = {
@@ -6014,7 +6165,7 @@ function updateSquad(dt) {
   if (mx || my) {
     const l = Math.hypot(mx, my);
     const dx = mx / l, dy = my / l;
-    const step = moveSpeed() * dt;
+    const step = moveSpeed() * terrainPlayerMoveMul(squad.x, squad.y) * dt;   // V1.64：泥沼 / 浅水减速
     squad.x += dx * step;
     squad.y += dy * step;
     // 首局引导第 1 步：累计走出一小段就算「会移动了」
@@ -8862,7 +9013,7 @@ function moveEnemy(e, target, dt) {
   const len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len;
   const steer = enemySteer(e, target, ux, uy);                      // V1.61：绕障转向（无遮挡时 null，原路径不变）
-  const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1) * treeSlowMul(e);
+  const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1) * treeSlowMul(e) * terrainEnemyMoveMul(e);
   const sp = enemySpeed(e) * slow;
   e.x += (steer ? steer.x : ux) * sp * dt;
   e.y += (steer ? steer.y : uy) * sp * dt;
@@ -9119,7 +9270,7 @@ function moveBoss(e, target, dt) {
 
   const vx = ux * radial + (-uy * e.orbitDir) * BOSS_MOVE.strafe;
   const vy = uy * radial + (ux * e.orbitDir) * BOSS_MOVE.strafe;
-  const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1) * treeSlowMul(e);
+  const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1) * treeSlowMul(e) * terrainEnemyMoveMul(e);
   const sp = enemySpeed(e) * slow;
 
   const want = Math.atan2(vy, vx);
@@ -9595,7 +9746,7 @@ function updateEnemies(dt) {
         if (d > def.healR * 0.8) moveEnemy(e, t, dt);
         else if (d < def.healR * 0.45) {
           const ax = e.x - t.x, ay = e.y - t.y, al = Math.hypot(ax, ay) || 1;
-          const tsl = treeSlowMul(e);
+          const tsl = treeSlowMul(e) * terrainEnemyMoveMul(e);
           e.x += (ax / al) * enemySpeed(e) * tsl * dt;
           e.y += (ay / al) * enemySpeed(e) * tsl * dt;
         }
@@ -9648,7 +9799,7 @@ function updateEnemies(dt) {
         if (d > 320) moveEnemy(e, t, dt);
         else if (d < 200) {
           const ax = e.x - t.x, ay = e.y - t.y, al = Math.hypot(ax, ay) || 1;
-          const tsl = treeSlowMul(e);
+          const tsl = treeSlowMul(e) * terrainEnemyMoveMul(e);
           e.x += (ax / al) * enemySpeed(e) * tsl * dt;
           e.y += (ay / al) * enemySpeed(e) * tsl * dt;
         }
@@ -9678,7 +9829,7 @@ function updateEnemies(dt) {
             if (d > ELITE_NET.range) moveEnemy(e, t, dt);
             else if (d < ELITE_NET.keep) {
               const ax = e.x - t.x, ay = e.y - t.y, al = Math.hypot(ax, ay) || 1;
-              const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1) * treeSlowMul(e);
+              const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1) * treeSlowMul(e) * terrainEnemyMoveMul(e);
               e.x += (ax / al) * enemySpeed(e) * slow * dt;
               e.y += (ay / al) * enemySpeed(e) * slow * dt;
             } else if (e.netCd <= 0) {
@@ -9843,6 +9994,7 @@ const HURT_CAUSES = {
   shot:  { kill: '被敌弹击中阵亡', from: '敌方子弹' },
   skill: { kill: '被首领技能命中阵亡', from: '首领技能' },
   env:   { kill: '被藤蔓 / 环境机制拖住阵亡', from: '藤蔓 / 环境机制' },
+  terrain: { kill: '被地形（毒雾 / 裂隙）伤害击杀', from: '毒雾 / 裂隙' },
 };
 let hurtBy = {};          // 本局各类来源累计造成的扣血（结算页排序用）
 let lastHurt = '';        // 最后一次「扣到血」的来源
@@ -11364,6 +11516,93 @@ function buildTerrain() {
       c.fillStyle = 'rgba(160,178,160,0.35)'; c.beginPath(); c.ellipse(x - 0.8, y - 0.8, 2.2, 1.2, 0, 0, Math.PI * 2); c.fill();
     }
   }
+  // V1.64 地形：静态底图（泥沼 / 浅水与毒雾 / 裂隙）；动态涟漪与毒雾脉冲见 drawTerrainOverlay()
+  terrains.forEach(t => {
+    const r = t.r, s = t.seed || 1;
+    c.save();
+    c.translate(t.x, t.y);
+    if (t.type === 'swamp') {
+      c.save(); c.scale(1, 0.72);
+      const rim = c.createRadialGradient(0, 0, r * 0.45, 0, 0, r + 16);
+      rim.addColorStop(0, 'rgba(12,34,32,0)');
+      rim.addColorStop(0.72, 'rgba(12,36,34,0.58)');
+      rim.addColorStop(1, 'rgba(8,22,24,0)');
+      c.fillStyle = rim; c.beginPath(); c.arc(0, 0, r + 16, 0, Math.PI * 2); c.fill();
+      const water = c.createRadialGradient(-r * 0.16, -r * 0.2, r * 0.08, 0, 0, r * 0.94);
+      water.addColorStop(0, 'rgba(70,122,108,0.66)');
+      water.addColorStop(0.55, 'rgba(38,78,70,0.72)');
+      water.addColorStop(1, 'rgba(16,42,42,0.78)');
+      c.fillStyle = water; c.beginPath(); c.arc(0, 0, r * 0.94, 0, Math.PI * 2); c.fill();
+      for (let i = 0; i < 6; i++) {
+        const a = terrainRand(s, i + 5) * Math.PI * 2, d = r * (0.2 + terrainRand(s, i + 15) * 0.58);
+        c.fillStyle = i % 2 ? 'rgba(22,48,44,0.5)' : 'rgba(96,134,104,0.16)';
+        c.beginPath(); c.ellipse(Math.cos(a) * d, Math.sin(a) * d, r * (0.16 + terrainRand(s, i + 25) * 0.14), r * 0.12, a, 0, Math.PI * 2); c.fill();
+      }
+      c.strokeStyle = 'rgba(188,226,200,0.28)'; c.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        const a = terrainRand(s, i + 40) * Math.PI * 2, d = r * (0.3 + terrainRand(s, i + 45) * 0.4);
+        const rx = r * 0.18, ry = rx * 0.5;
+        c.beginPath(); c.ellipse(Math.cos(a) * d, Math.sin(a) * d, rx, ry, a, Math.PI * 0.15, Math.PI * 0.9); c.stroke();
+      }
+      c.restore();
+      for (let i = 0; i < 5; i++) {
+        const a = terrainRand(s, i + 55) * Math.PI * 2;
+        const rx = Math.cos(a) * r * 0.92, ry = Math.sin(a) * r * 0.68;
+        c.strokeStyle = i % 2 ? 'rgba(116,160,112,0.65)' : 'rgba(86,132,96,0.65)';
+        c.lineWidth = 1.4;
+        for (let j = -1; j <= 1; j++) {
+          c.beginPath(); c.moveTo(rx + j * 2, ry);
+          c.quadraticCurveTo(rx + j * 4, ry - 7, rx + j * 6 + 2, ry - 14 - Math.abs(j) * 2);
+          c.stroke();
+        }
+      }
+    } else if (t.type === 'miasma') {
+      const outer = c.createRadialGradient(0, 0, r * 0.3, 0, 0, r + 12);
+      outer.addColorStop(0, 'rgba(24,12,30,0.35)');
+      outer.addColorStop(0.78, 'rgba(14,8,20,0.72)');
+      outer.addColorStop(1, 'rgba(10,6,14,0)');
+      c.fillStyle = outer; c.beginPath(); c.arc(0, 0, r + 12, 0, Math.PI * 2); c.fill();
+      const core = c.createRadialGradient(-r * 0.15, -r * 0.18, r * 0.08, 0, 0, r * 0.92);
+      core.addColorStop(0, 'rgba(150,84,190,0.62)');
+      core.addColorStop(0.35, 'rgba(86,44,110,0.72)');
+      core.addColorStop(0.8, 'rgba(36,20,48,0.78)');
+      core.addColorStop(1, 'rgba(18,10,24,0.2)');
+      c.fillStyle = core; c.beginPath(); c.arc(0, 0, r * 0.94, 0, Math.PI * 2); c.fill();
+      for (let i = 0; i < 9; i++) {
+        const a = terrainRand(s, i + 3) * Math.PI * 2;
+        const len = r * (0.55 + terrainRand(s, i + 30) * 0.5);
+        let px = Math.cos(a) * r * 0.1, py = Math.sin(a) * r * 0.1;
+        c.strokeStyle = 'rgba(10,5,16,0.8)'; c.lineWidth = 2.2;
+        c.beginPath(); c.moveTo(px, py);
+        for (let j = 1; j <= 3; j++) {
+          const aa = a + (terrainRand(s, i * 7 + j) - 0.5) * 0.55;
+          px += Math.cos(aa) * len / 3; py += Math.sin(aa) * len / 3;
+          c.lineTo(px, py);
+        }
+        c.stroke();
+        c.strokeStyle = 'rgba(204,146,255,0.32)'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(Math.cos(a) * r * 0.25, Math.sin(a) * r * 0.25); c.lineTo(px * 0.9, py * 0.9); c.stroke();
+      }
+      for (let i = 0; i < 5; i++) {
+        const a = terrainRand(s, i + 60) * Math.PI * 2;
+        const d = r * (0.15 + terrainRand(s, i + 70) * 0.55);
+        const gx = Math.cos(a) * d, gy = Math.sin(a) * d;
+        const gg = c.createRadialGradient(gx, gy, 0, gx, gy, r * 0.28);
+        gg.addColorStop(0, 'rgba(216,158,255,0.38)');
+        gg.addColorStop(0.5, 'rgba(126,226,164,0.14)');
+        gg.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = gg; c.beginPath(); c.arc(gx, gy, r * 0.28, 0, Math.PI * 2); c.fill();
+      }
+      for (let i = 0; i < 7; i++) {
+        const a = terrainRand(s, i + 90) * Math.PI * 2;
+        const d = r * (0.2 + terrainRand(s, i + 100) * 0.62);
+        const bx = Math.cos(a) * d, by = Math.sin(a) * d;
+        c.fillStyle = 'rgba(30,14,40,0.75)'; c.beginPath(); c.arc(bx, by, 2.4 + (i % 3), 0, Math.PI * 2); c.fill();
+        c.strokeStyle = 'rgba(220,170,255,0.45)'; c.lineWidth = 1; c.beginPath(); c.arc(bx, by, 2.4 + (i % 3), 0, Math.PI * 2); c.stroke();
+      }
+    }
+    c.restore();
+  });
   c.strokeStyle = '#8fbfa524'; c.lineWidth = 1;
   dividers.forEach(y => {
     c.beginPath(); c.moveTo(20,y); c.lineTo(WORLD.w-20,y); c.stroke();
@@ -11373,6 +11612,57 @@ function buildTerrain() {
   });
   c.strokeStyle = '#a5b98a66'; c.lineWidth = 8; c.strokeRect(4,4,WORLD.w-8,WORLD.h-8);
 }
+// V1.64 地形动态层（纯表现，只读 terrains / gameTime）：泥沼涟漪、毒雾裂隙的 0.5s 脉冲环与上升气泡
+function drawTerrainOverlay() {
+  if (!terrains.length) return;
+  const x0 = camera.x - 220, x1 = camera.x + viewW() + 220, y0 = camera.y - 220, y1 = camera.y + viewH() + 220;
+  const rich = richEffects();
+  const tNow = reducedMotion.matches ? 0 : gameTime;
+  for (const t of terrains) {
+    if (t.x + t.r < x0 || t.x - t.r > x1 || t.y + t.r < y0 || t.y - t.r > y1) continue;
+    if (t.type === 'miasma') {
+      const phase = (reducedMotion.matches ? 0 : ((tNow % 0.5) + 0.5) % 0.5 / 0.5);   // 0 → 1：与伤害跳同步
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      const rr = t.r * (0.55 + 0.38 * phase);
+      ctx.strokeStyle = `rgba(196,126,255,${(0.35 * (1 - phase)).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([10, 9]); ctx.lineDashOffset = -tNow * 18;
+      ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = `rgba(210,150,255,${(0.18 + 0.18 * (1 - phase)).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, 0, t.r - 2, 0, Math.PI * 2); ctx.stroke();
+      if (rich) {
+        for (let i = 0; i < 6; i++) {
+          const ph = (tNow * 0.55 + i * 0.19 + terrainRand(t.seed, i) * 0.5) % 1;
+          const a = terrainRand(t.seed, i + 10) * Math.PI * 2;
+          const d = t.r * (0.2 + 0.55 * terrainRand(t.seed, i + 20));
+          const bx = Math.cos(a) * d;
+          const by = Math.sin(a) * d * 0.8 - ph * 16;
+          const br = 1.4 + (i % 3) * 0.7;
+          ctx.fillStyle = `rgba(216,170,255,${(0.42 * (1 - ph)).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
+    } else if (t.type === 'swamp' && rich) {
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(terrainRand(t.seed, 0) * Math.PI);
+      for (let k = 0; k < 2; k++) {
+        const ph = (tNow * 0.35 + k * 0.5) % 1;
+        const rx = t.r * (0.35 + ph * 0.5);
+        const ry = rx * 0.62;
+        ctx.strokeStyle = `rgba(170,214,190,${(0.22 * (1 - ph)).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+}
+
 function drawBackground() {
   if (!terrainCache) buildTerrain();
   // V1.35：镜头可越界，先在可视范围铺一层「世界之外」的暗色，再叠上世界地形。
@@ -11382,6 +11672,7 @@ function drawBackground() {
   const x = Math.max(0, camera.x - 12), y = Math.max(0, camera.y - 12);
   const w = Math.min(viewW() + 24, WORLD.w - x), h = Math.min(viewH() + 24, WORLD.h - y);
   ctx.drawImage(terrainCache, x, y, w, h, x, y, w, h);
+  drawTerrainOverlay();   // V1.64：泥沼涟漪 / 毒雾裂隙脉冲环
   if (!richEffects()) return;
   // 低对比萤火只作环境点缀，不覆盖敌人的危险预警；V1.63：加上呼吸明暗与轻微光晕
   const t = reducedMotion.matches ? 0 : gameTime;
@@ -11457,10 +11748,21 @@ function drawDrops() {
   ctx.save();
   drops.forEach(d => {
     if (d.x < camera.x - 20 || d.x > camera.x + viewW() + 20 || d.y < camera.y - 20 || d.y > camera.y + viewH() + 20) return;
-    const r = d.r + 1;
-    if (rich) { ctx.fillStyle = '#69d8cd18'; ctx.beginPath(); ctx.arc(d.x,d.y,r*2.5,0,Math.PI*2); ctx.fill(); }
-    ctx.fillStyle = '#7dddd0'; ctx.beginPath(); ctx.moveTo(d.x,d.y-r); ctx.lineTo(d.x+r*.75,d.y); ctx.lineTo(d.x,d.y+r); ctx.lineTo(d.x-r*.75,d.y); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#d9f8d6'; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(d.x,d.y-r+1); ctx.lineTo(d.x-r*.5,d.y); ctx.stroke();
+    // V1.64 美术：经验光球轻微浮动 + 呼吸光晕（确定性相位，不消耗随机流）
+    const bob = rich ? Math.sin(gameTime * 2.4 + d.x * 0.03 + d.y * 0.017) * 1.1 : 0;
+    const pulse = rich ? 0.5 + 0.5 * Math.sin(gameTime * 4.2 + d.x * 0.07) : 0.5;
+    const r = d.r + 1 + (rich ? pulse * 0.35 : 0);
+    const cy = d.y + bob;
+    if (rich) {
+      ctx.fillStyle = `rgba(105,216,205,${(0.10 + pulse * 0.09).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(d.x, cy, r * (2.4 + pulse * 0.5), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#7dddd0'; ctx.beginPath(); ctx.moveTo(d.x, cy - r); ctx.lineTo(d.x + r * .75, cy); ctx.lineTo(d.x, cy + r); ctx.lineTo(d.x - r * .75, cy); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#d9f8d6'; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(d.x, cy - r + 1); ctx.lineTo(d.x - r * .5, cy); ctx.stroke();
+    if (rich) {
+      ctx.fillStyle = 'rgba(238,255,246,0.85)';
+      ctx.beginPath(); ctx.arc(d.x + r * .18, cy - r * .26, Math.max(.7, r * .16), 0, Math.PI * 2); ctx.fill();
+    }
   });
   ctx.restore();
 }
@@ -12496,9 +12798,23 @@ function drawSoldiers(nameOverride) {
     }
 
     if (squad.shield > 0) {
-      ctx.strokeStyle = 'rgba(126,224,255,0.8)';
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(s.x, s.y, r + 4, 0, Math.PI * 2); ctx.stroke();
+      // V1.64 美术：护盾环改为「底环 + 三段旋转亮弧」；亮度随剩余护盾比例变化
+      const sr = r + 4;
+      const sk = squad.shieldMax > 0 ? Math.max(0.25, Math.min(1, squad.shield / squad.shieldMax)) : 1;
+      ctx.save();
+      ctx.strokeStyle = `rgba(126,224,255,${(0.35 + 0.35 * sk).toFixed(3)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(s.x, s.y, sr, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(214,248,255,0.85)';
+      ctx.lineWidth = 2.3;
+      for (let k = 0; k < 3; k++) {
+        const a0 = gameTime * 1.6 + k * (Math.PI * 2 / 3);
+        ctx.beginPath(); ctx.arc(s.x, s.y, sr + 1.2, a0, a0 + 0.5); ctx.stroke();
+      }
+      ctx.strokeStyle = 'rgba(126,224,255,0.22)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(s.x, s.y, sr + 3.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     } else if (squad.invulnT > 0) {
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 2;
@@ -14619,6 +14935,16 @@ function drawEnemyBullets() {
       ctx.stroke();
       return;
     }
+    // V1.64 美术：敌弹拖尾（低速 / 无速度场时跳过；用纯色描边避免高速弹幕下逐弹建渐变）
+    const espd = Math.hypot(b.vx || 0, b.vy || 0);
+    if (espd > 1) {
+      ctx.strokeStyle = 'rgba(255,130,104,0.26)';
+      ctx.lineWidth = b.r * 1.2; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(b.x - (b.vx / espd) * (b.r + 7), b.y - (b.vy / espd) * (b.r + 7));
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
     ctx.fillStyle = '#ff705d33'; ctx.beginPath(); ctx.arc(b.x,b.y,b.r+4,0,Math.PI*2); ctx.fill();
     ctx.fillStyle = '#e46b62'; ctx.strokeStyle = '#ffc8a0'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(b.x,b.y,b.r,0,Math.PI*2); ctx.fill(); ctx.stroke();
@@ -14846,6 +15172,33 @@ function hudPanel(x, y, w, h) {
   ctx.fillStyle = theme.panel; ctx.strokeStyle = theme.line; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.roundRect(x,y,w,h,12); ctx.fill(); ctx.stroke();
 }
+// V1.64 美术：HUD 圆角渐变条（底槽 + 高光层 + 可选脉冲描边）；敌人头顶血条继续走轻量的 drawBar
+function drawHudBar(x, y, w, h, ratio, color, pulse) {
+  const r = Math.max(0, Math.min(1, ratio));
+  const pad = 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.beginPath(); ctx.roundRect(x - w / 2 - pad, y - pad, w + pad * 2, h + pad * 2, (h + pad * 2) / 2); ctx.fill();
+  if (r > 0) {
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, 'rgba(255,255,255,0.30)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.05)');
+    g.addColorStop(1, 'rgba(0,0,0,0.20)');
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y, w, h, h / 2); ctx.clip();
+    ctx.fillStyle = color;
+    ctx.fillRect(x - w / 2, y, w * r, h);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - w / 2, y, w * r, h);
+    ctx.restore();
+  }
+  if (pulse > 0) {
+    ctx.strokeStyle = `rgba(255,126,104,${(0.32 + pulse * 0.5).toFixed(3)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect(x - w / 2 - pad, y - pad, w + pad * 2, h + pad * 2, (h + pad * 2) / 2); ctx.stroke();
+  }
+  ctx.restore();
+}
 function drawHUD() {
   ctx.save();
   const theme = activeTheme();
@@ -14862,9 +15215,10 @@ function drawHUD() {
   ctx.textAlign = 'right'; ctx.fillStyle = theme.text;
   ctx.fillText('生命 ' + Math.ceil(squadHp) + ' / ' + Math.ceil(squadMaxHp), W - 24, 58);
   const barW = (W - 48) * .43;
-  drawBar(W - 24 - barW / 2, 65, barW, 4, squadMaxHp ? squadHp / squadMaxHp : 0, squadHp < squadMaxHp * .3 ? '#ed9681' : '#8bdabd');
+  const hpLow = squadMaxHp > 0 && squadHp < squadMaxHp * .3;
+  drawHudBar(W - 24 - barW / 2, 65, barW, 5, squadMaxHp ? squadHp / squadMaxHp : 0, hpLow ? '#ed9681' : '#8bdabd', hpLow ? 0.5 + 0.5 * Math.sin(gameTime * 7) : 0);
   ctx.textAlign = 'left'; ctx.fillStyle = theme.muted; ctx.font = '10px monospace'; ctx.fillText('LV.' + String(level).padStart(2,'0'), 24, 88);
-  drawBar((W + 65 - 24) / 2, 81, W - 89, 5, xp / xpToNext, '#b5d4a1');
+  drawHudBar((W + 65 - 24) / 2, 81, W - 89, 6, xp / xpToNext, '#b5d4a1');
   if (squad.shieldMax > 0) {
     ctx.fillStyle = theme.muted; ctx.font = '10px sans-serif'; ctx.fillText('护盾 ' + Math.ceil(squad.shield) + '/' + squad.shieldMax, 100, 58);
   }
@@ -14885,7 +15239,7 @@ function drawHUD() {
     hudPanel(bx, 124, bw, 44);
     ctx.textAlign = 'center'; ctx.fillStyle = theme.accent; ctx.font = 'bold 11px sans-serif';
     ctx.fillText('首领 / ' + (BOSS_KINDS[boss.kind]?.name || 'BOSS'), W / 2, 142);
-    drawBar(W / 2, 152, bw - 24, 5, boss.hp / boss.maxHp, '#e98d7c');
+    drawHudBar(W / 2, 152, bw - 24, 6, boss.hp / boss.maxHp, '#e98d7c');
   }
   // 已获得的武器与能力，让当前构筑随时可查。
   // V1.57：进化后的镰刀在标签里显示「灵魂」层数（灵魂收割累计击杀数）
@@ -15092,6 +15446,7 @@ function update(dt) {
   updateTreeSpiritAura(dt);     // V1.62：树灵祝福光环（树旁减速 + 持续伤害）
   for (const e of enemies) { e.px = e.x; e.py = e.y; }   // V1.56：囚笼边界判定用「本帧移动前」的位置
   updateEnemies(dt);
+  updateTerrains(dt);           // V1.64：地形（进入提示 / 毒雾裂隙持续伤害）
   maybeTriggerHiddenBoss();     // V1.51：绿色精英击杀够数 → 树怪汇聚隐藏 BOSS
   updateHiddenConverge(dt);
   updateRuinWorld(dt);

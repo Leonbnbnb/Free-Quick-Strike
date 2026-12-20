@@ -3981,6 +3981,104 @@ async function visualChecks() {
     try { render(); } catch (err) { v163RenderThrew = true; }
     assert(!v163RenderThrew, 'V1.63 美术：枪口火光 / 移动扬尘 / 命中火花 / 林间光柱渲染不抛错');
 
+    // ==================== V1.64：地形系统（泥沼 / 浅水 + 毒雾 / 裂隙）+ 美术特效二次优化 ====================
+    visualSetup(); reset(20261220); state = 'playing';
+    const v164SwampN = terrains.filter(t => t.type === 'swamp').length;
+    const v164MiasmaN = terrains.filter(t => t.type === 'miasma').length;
+    assert(terrains.length === v164SwampN + v164MiasmaN
+      && v164SwampN >= TERRAIN_DEFS.swamp.countMin && v164SwampN <= TERRAIN_DEFS.swamp.countMax
+      && v164MiasmaN >= TERRAIN_DEFS.miasma.countMin && v164MiasmaN <= TERRAIN_DEFS.miasma.countMax
+      && terrains.every(t => t.r >= TERRAIN_DEFS[t.type].rMin && t.r <= TERRAIN_DEFS[t.type].rMax)
+      && terrains.every(t => Math.hypot(t.x - squad.x, t.y - squad.y) >= t.r + 178)
+      && terrains.every((a, i) => terrains.every((b, j) => i === j || Math.hypot(a.x - b.x, a.y - b.y) >= a.r + b.r + 58)),
+      'V1.64 地形生成：8~10 块泥沼 + 3~4 块毒雾，尺寸合规、不压出生点、互不重叠');
+    const v164ListA = JSON.stringify(terrains.map(t => [t.type, t.x, t.y, t.r]));
+    const v164RngA = { world: rngCount.world, combat: rngCount.combat };
+    initTerrains();
+    assert(v164ListA === JSON.stringify(terrains.map(t => [t.type, t.x, t.y, t.r]))
+      && rngCount.world === v164RngA.world && rngCount.combat === v164RngA.combat,
+      'V1.64 地形确定性：同种子同布局，且不消耗世界 / 战斗随机流');
+    const v164Snap = snapshotRun();
+    assert(Array.isArray(v164Snap.terrains) && v164Snap.terrains.length === terrains.length, 'V1.64 地形写入对局快照');
+    terrains = [];
+    assert(restoreRun(v164Snap) && JSON.stringify(terrains.map(t => [t.type, t.x, t.y, t.r])) === v164ListA,
+      'V1.64 地形读档恢复：快照里的地形完整还原');
+    // 移动：玩家在泥沼 ×0.85；普通敌人 ×0.65；首领减速减半 ×0.825
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; obstacles = []; bullets = [];
+    terrains = [{ type: 'swamp', x: 800, y: 800, r: 160, seed: 1 }];
+    squad.x = 800; squad.y = 800; squadRootedT = 0; squad.netT = 0; squad.cageT = 0;
+    stats.moveSpeed = 1; stats.guardianMove = 0; squad.shield = 0;
+    keys['d'] = true;
+    const v164Px0 = squad.x; updateSquad(0.1); const v164MoveIn = squad.x - v164Px0;
+    squad.x = 400; squad.y = 800;
+    const v164Px1 = squad.x; updateSquad(0.1); const v164MoveOut = squad.x - v164Px1;
+    keys['d'] = false;
+    assert(Math.abs(v164MoveIn - CFG.moveSpeed * 0.85 * 0.1) < 1e-6
+      && Math.abs(v164MoveOut - CFG.moveSpeed * 0.1) < 1e-6,
+      'V1.64 泥沼 / 浅水：玩家移速 ×0.85（0.1s 走 ' + v164MoveIn.toFixed(2) + 'px，圈外 ' + v164MoveOut.toFixed(2) + 'px）');
+    spawnEnemy('grunt', 800, 800, { affixes: [] });
+    const v164MudEnemy = enemies[enemies.length - 1];
+    v164MudEnemy.frostT = 0; v164MudEnemy.treeSlowT = 0; v164MudEnemy.devStatic = false;
+    const v164Espd = enemySpeed(v164MudEnemy);
+    const v164Ex0 = v164MudEnemy.x; moveEnemy(v164MudEnemy, { x: v164MudEnemy.x + 300, y: v164MudEnemy.y }, 0.1);
+    const v164EMoveIn = v164MudEnemy.x - v164Ex0;
+    v164MudEnemy.x = 400;
+    const v164Ex1 = v164MudEnemy.x; moveEnemy(v164MudEnemy, { x: v164MudEnemy.x + 300, y: v164MudEnemy.y }, 0.1);
+    const v164EMoveOut = v164MudEnemy.x - v164Ex1;
+    assert(Math.abs(v164EMoveIn - v164Espd * 0.65 * 0.1) < 1e-6
+      && Math.abs(v164EMoveOut - v164Espd * 0.1) < 1e-6,
+      'V1.64 泥沼 / 浅水：普通敌人移速 ×0.65（圈外保持原速）');
+    spawnEnemy('boss', 800, 800, { bossKind: 'charge' });
+    const v164MudBoss = enemies[enemies.length - 1];
+    v164MudBoss.x = 800; v164MudBoss.y = 800;   // spawnEnemy 会把首领放到默认出场点，测地形前手动摆回泥沼中心
+    v164MudBoss.frostT = 0; v164MudBoss.treeSlowT = 0;
+    const v164Bspd = enemySpeed(v164MudBoss);
+    const v164Bx0 = v164MudBoss.x;
+    moveEnemy(v164MudBoss, { x: v164MudBoss.x + 300, y: v164MudBoss.y }, 0.1);
+    assert(Math.abs((v164MudBoss.x - v164Bx0) - v164Bspd * 0.825 * 0.1) < 1e-6,
+      'V1.64 泥沼 / 浅水：首领减速减半（移速 ×0.825）');
+    // 毒雾 / 裂隙：每 0.5s 脉冲一次；第 1 波玩家 3 / 普通敌人 5 / 首领 2.5；圈外无效；护盾先吸收
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; obstacles = []; bullets = []; drops = [];
+    wave = 1;
+    terrains = [{ type: 'miasma', x: 800, y: 800, r: 120, seed: 1 }];
+    squad.x = 800; squad.y = 800;
+    squadMaxHp = squadHp = 100; squad.shieldMax = 0; squad.shield = 0; squad.invulnT = 0;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0;
+    spawnEnemy('grunt', 820, 800, { affixes: [] });
+    const v164MG = enemies[enemies.length - 1];
+    v164MG.devStatic = true; v164MG.hp = v164MG.maxHp = 1000; v164MG.shieldMax = 0; v164MG.shield = 0; v164MG.markT = 0; v164MG.aweT = 0; v164MG.heat = 0;
+    spawnEnemy('boss', 800, 800, { bossKind: 'charge' });
+    const v164MB = enemies[enemies.length - 1];
+    v164MB.x = 800; v164MB.y = 800;
+    v164MB.devStatic = true; v164MB.hp = v164MB.maxHp = 1000; v164MB.shieldMax = 0; v164MB.shield = 0;
+    spawnEnemy('grunt', 1200, 800, { affixes: [] });
+    const v164MO = enemies[enemies.length - 1];
+    v164MO.devStatic = true; v164MO.hp = v164MO.maxHp = 1000;
+    terrainTickT = 0;
+    updateTerrains(0.49);
+    assert(squadHp === 100 && v164MG.hp === 1000 && v164MB.hp === 1000, 'V1.64 毒雾 / 裂隙：未到 0.5s 节拍不结算伤害');
+    updateTerrains(0.02);
+    assert(Math.abs((100 - squadHp) - 3) < 1e-6 && Math.abs((1000 - v164MG.hp) - 5) < 1e-6
+      && Math.abs((1000 - v164MB.hp) - 2.5) < 1e-6 && v164MO.hp === 1000
+      && lastHurt === 'terrain' && HURT_CAUSES.terrain.kill.includes('地形'),
+      'V1.64 毒雾 / 裂隙（第 1 波）：玩家 3 / 普通敌人 5 / 首领 2.5 点，0.5s 一跳；圈外不受伤，死因记为地形');
+    // 第 20 波成长 + 玩家护盾先吸收
+    wave = 20;
+    squadHp = squadMaxHp = 100; squad.shieldMax = 100; squad.shield = 100; squad.invulnT = 0;
+    v164MG.hp = v164MG.maxHp = 1000; v164MG.shield = 0; v164MG.shieldMax = 0;
+    terrainTickT = 0;
+    updateTerrains(0.5);
+    assert(Math.abs((100 - squadHp)) < 1e-6 && Math.abs((100 - squad.shield) - 12.5) < 1e-6
+      && Math.abs((1000 - v164MG.hp) - 20.2) < 1e-6,
+      'V1.64 毒雾 / 裂隙（第 20 波）：玩家 12.5（护盾先吸收）/ 普通敌人 20.2 点，随波次线性成长');
+    // 渲染：地形静态底图 + 动态层不抛错（重建地形缓存后）
+    terrainCache = null;
+    let v164RenderThrew = false;
+    try { render(); render(); } catch (err) { v164RenderThrew = true; }
+    assert(!v164RenderThrew, 'V1.64 地形底图 / 泥沼涟漪 / 毒雾脉冲 / HUD 渐变条 / 护盾亮弧 / 敌弹拖尾渲染不抛错');
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';
