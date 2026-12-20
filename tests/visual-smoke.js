@@ -3625,6 +3625,36 @@ async function visualChecks() {
     assert(tryExecute(v159ExE) && v159ExE.dead
       && damageNumbers.some(d => d.crit && d.value === 9999 && d.color === '#ffffff'),
       'V1.59 镰刀「死神降临」直接处决：显示白色 9999! 暴击样式');
+    // 8) 地图外射入的敌弹不被越界回收；继续朝外飞的照常回收
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; obstacles = [];
+    enemyBullets = [{ x: -120, y: 100, vx: 200, vy: 0, speed: 200, homing: false, dmg: 5, r: 5 }];
+    updateEnemyBullets(1 / 60);
+    assert(enemyBullets.length === 1 && enemyBullets[0].x > -120,
+      'V1.59 敌弹越界回收：从地图外射入的敌弹不会被立刻清除');
+    enemyBullets = [{ x: -120, y: 100, vx: -200, vy: 0, speed: 200, homing: false, dmg: 5, r: 5 }];
+    updateEnemyBullets(1 / 60);
+    assert(enemyBullets.length === 0, 'V1.59 敌弹越界回收：继续朝世界外飞的敌弹照常清除');
+    // 9) 护盾恢复计时：破盾后继续掉血也会重置延迟（须连续 5 秒未受击才开始回盾）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; obstacles = []; damageNumbers = [];
+    squad.shieldMax = 20; squad.shield = 0; squad.shieldRegenTimer = 0; squad.invulnT = 0;
+    squadHp = squadMaxHp;
+    damageSoldier(soldiers[0], 5, 'melee');
+    assert(squad.shieldRegenTimer === CFG.shieldRegenDelay,
+      'V1.59 护盾恢复计时：破盾后掉血也会刷新恢复延迟');
+    let v159ShStart = -1;
+    for (let i = 0; i < 60 * 6; i++) {
+      updateShield(1 / 60);
+      if (v159ShStart < 0 && squad.shield > 0) v159ShStart = i / 60;
+    }
+    assert(v159ShStart >= 4.9 && v159ShStart <= 5.1 && squad.shield > 6 && squad.shield < 7.5,
+      'V1.59 护盾恢复：受击后须连续 5 秒未受击才开始回盾，之后按 7/秒恢复');
+    spawnEnemy('shielder', squad.x + 100, squad.y, {});
+    const v159ShE = enemies[enemies.length - 1];
+    v159ShE.shieldMax = 40; v159ShE.shield = 0; v159ShE.hp = v159ShE.maxHp; v159ShE.shieldRegenT = 0;
+    hitEnemy(v159ShE, 10, 0, 0);
+    assert(v159ShE.shieldRegenT === CFG.shieldRegenDelay, 'V1.59 敌方护盾恢复计时：破盾后继续掉血也会刷新延迟');
 
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）

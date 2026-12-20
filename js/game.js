@@ -8297,6 +8297,7 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
     spawnParticles(e.x, e.y, '#ffffff', 2);
     return;
   }
+  e.shieldRegenT = CFG.shieldRegenDelay;            // V1.59：破盾后继续掉血同样刷新恢复计时（须连续 5 秒未受击才回盾）
   e.hp -= dmg;
   spawnDamageNumber(e.x, e.y - e.r, shown, dmgColor, big);
   sfxHit();
@@ -9549,7 +9550,12 @@ function updateEnemyBullets(dt) {
       else damageSoldier(victim, b.dmg, 'shot');
       b.dead = true;
     }
-    if (!b.dead && (b.x < -20 || b.x > WORLD.w + 20 || b.y < -20 || b.y > WORLD.h + 20)) b.dead = true;
+    // V1.59：出怪点会被推到世界外（见 spawnEnemy 的出屏兜底），外面射进来的敌弹不能按「越界」直接回收；
+    //   只在已经飞出边界、且继续朝外飞时才回收（朝世界内飞的放行，等它自己飞进来或从另一头出界）。
+    if (!b.dead && (b.x < -20 || b.x > WORLD.w + 20 || b.y < -20 || b.y > WORLD.h + 20)) {
+      const outL = b.x < -20, outR = b.x > WORLD.w + 20, outT = b.y < -20, outB = b.y > WORLD.h + 20;
+      if ((outL && b.vx <= 0) || (outR && b.vx >= 0) || (outT && b.vy <= 0) || (outB && b.vy >= 0)) b.dead = true;
+    }
   }
   enemyBullets = enemyBullets.filter(b => !b.dead);
 }
@@ -9644,6 +9650,7 @@ function damageSoldier(s, dmg, cause) {
     }
     if (dmg <= 0) return;
   }
+  squad.shieldRegenTimer = shieldRegenDelay();      // V1.59：破盾后掉血同样刷新恢复计时（须连续 5 秒未受击才回盾）
   squadHp -= dmg;                                   // 伤害统一进共享血池
   // 记死亡原因（只统计真正扣到血的那部分，扣盾不算）
   const ck = HURT_CAUSES[cause] ? cause : 'melee';
