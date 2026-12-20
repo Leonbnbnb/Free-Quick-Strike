@@ -1244,7 +1244,8 @@ const TERRAIN_DEFS = {
 // Boss 冲刺技能参数
 // 冲刺是首领的高威胁技能，单独定义伤害，避免误用普通接触伤害。
 // 初始队伍血池为 100，命中一次约削减 65%（V1.26.1：80 → 65，配合接触伤害下调），仍受护甲、护盾和闪避影响。
-const BOSS_SKILL = { chargeTime: 1.0, dashSpeed: 880, dashTime: 0.42, cooldown: 6, firstDelay: 4, damage: 65, aimRate: 6, trackFrac: 0.4 };
+const BOSS_SKILL = { chargeTime: 1.0, comboWind: 1.0, dashSpeed: 880, dashTime: 0.42, cooldown: 6, firstDelay: 4, damage: 65, aimRate: 6, trackFrac: 0.4 };
+// V1.67：comboWind = 狂暴三段连冲的后续蓄力时长（1.0s，旧版 0.45s 被夹到 0.5s）—— 拉开三段冲刺间隔
 // aimRate = 蓄力期间转身瞄准的速度（rad/s），保证追踪阶段内能转到目标身上
 // trackFrac = 蓄力前多大比例用来「继续转身瞄准」（V1.26.2），之后方向锁死、指示带停住 ——
 //   否则指示带每帧都精确指着玩家（实测误差恒为 0°），既读不出该往哪躲，看起来又像原地打转。
@@ -1305,6 +1306,35 @@ const BOSS_KINDS = {
 const BOSS_ARENA_R = 800;    // 场地半径（世界单位，直径 1600 ≈ 屏幕可见宽度的 2.67 倍；V1.51：600 → 800，给走位 / 绕背留空间）
 let bossArena = null;        // { x, y, r } —— 场心取首领出场时的玩家位置
 const BOSS_ORDER = ['charge', 'barrage', 'summoner', 'splitter'];
+
+// V1.67 第二轮起（第 2 个 Boss 及以后）的首领词条：诞生时随机 1/2/3 个，在 Boss 血条下方展示
+const BOSS_AFFIX_COUNT = [
+  { n: 1, p: 0.55 },
+  { n: 2, p: 0.32 },
+  { n: 3, p: 0.13 },
+];
+const BOSS_AFFIX_DEFS = {
+  vamp:  { name: '吸血', color: '#ff7b93', desc: '首领对队伍造成伤害的 25% 回复自身生命' },
+  guard: { name: '坚甲', color: '#a8c0d8', desc: '首领受到的伤害 -20%' },
+  haste: { name: '迅捷', color: '#7fe0c4', desc: '首领移速 +25%，技能冷却 -20%' },
+  regen: { name: '再生', color: '#a8e06a', desc: '首领每秒回复 0.4% 最大生命' },
+  ex_charge:   { name: '余震',     color: '#ff9d5c', kind: 'charge',   desc: '专属：冲锋落点震波范围 +40%' },
+  ex_barrage:  { name: '增殖弹幕', color: '#d09bff', kind: 'barrage',  desc: '专属：分裂弹绽开为 5 发（普通 3 发）' },
+  ex_summoner: { name: '契约加固', color: '#6fe6b0', kind: 'summoner', desc: '专属：每只契约随从提供的免伤 8% → 12%' },
+  ex_splitter: { name: '裂变',     color: '#ffb066', kind: 'splitter', desc: '专属：分裂上限 +1，分身血量 50% → 75%' },
+};
+const BOSS_AFFIX_VAMP = 0.25;
+const BOSS_AFFIX_GUARD = 0.20;
+const BOSS_AFFIX_HASTE_SPD = 1.25;
+const BOSS_AFFIX_HASTE_CD = 0.8;
+const BOSS_AFFIX_REGEN = 0.004;
+
+// V1.67 冲锋者：狂暴三段冲刺命中附带可叠加易伤（每层 +10% 受伤，持续 3s）
+const CHARGE_VULN = { pct: 0.10, dur: 3 };
+// V1.67 弹幕者：特殊子弹「奥术裂弹」——飞行 0.75s（或撞到掩体）后绽开成小弹
+const BARRAGE_SHOT = { splitTime: 0.75, shardDmgMul: 0.5, shardSpread: 0.45, shardSpeedMul: 1.05, cap: 260 };
+// V1.67 召唤者：契约随从为召唤者提供免伤（每只 8%，最多 5 只；专属词条 → 12%）
+const SUMMONER_BOND = { dr: 0.08, drEx: 0.12, max: 5 };
 
 // ---- 首个 Boss 的出场演出（V1.31）----
 // 开局第一只 Boss 不再「凭空出现」，而是先在玩家脚底画一个预警圈读秒，然后从空中砸下并造成一次高额范围伤害。
@@ -5489,6 +5519,8 @@ function restoreRun(s) {
     if (!squad.invulnCdT) squad.invulnCdT = 0;
     if (!squad.netT) squad.netT = 0;                 // V1.38：旧快照补默认值
     if (!squad.rootImmuneT) squad.rootImmuneT = 0;
+    if (!squad.chargeVulnT) squad.chargeVulnT = 0;   // V1.67：旧快照补默认值
+    if (!squad.chargeVulnStacks) squad.chargeVulnStacks = 0;
     wave = s.wave || 1;
     kills = s.kills || 0;
     runCoins = s.runCoins || 0;
@@ -5623,7 +5655,7 @@ function makePlayer(id) {
   return {
     id,
     name: '',
-    squad: { x: 0, y: 0, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2 },
+    squad: { x: 0, y: 0, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, chargeVulnStacks: 0, chargeVulnT: 0 },
     soldiers: [],
     hp: 0, hpMax: 0,
     rootedT: 0,
@@ -5913,7 +5945,7 @@ function sanitizeLoadout(raw) {
 function reset(seed) {
   seedRun(seed);      // 新对局：重掷本局种子（随机流从零开始，种子随存档写进 meta.run.seed）；传 seed 可复现同一局
   runMode = modeSelectable(meta.mode) ? meta.mode : 'standard';   // V1.32：本局模式（未解锁的无尽模式一律退回标准）
-  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0, cageT: 0, cageTick: 0, ironGuardCd: 0, petGuardCd: 0 };   // V1.62：铁壁霰弹 / 宠物守护 内置冷却
+  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0, cageT: 0, cageTick: 0, ironGuardCd: 0, petGuardCd: 0, chargeVulnStacks: 0, chargeVulnT: 0 };   // V1.62：铁壁霰弹 / 宠物守护 内置冷却；V1.67：冲锋者易伤层数 / 计时
   soldiers = [];
   squadHp = 0;
   squadMaxHp = 0;
@@ -8709,6 +8741,12 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
   if (shielded && stats.sunder > 0) dmg *= 1 + stats.sunder;   // 装备「裂甲」：对带护盾的敌人加伤
   // V1.62 树灵祝福：站在树旁伤害 +5%（特殊乘区，结算在易伤 / 装备等乘区之后）
   if (treeSpiritBless && !(opts && opts.noTreeBonus) && nearTreeBless(squad.x, squad.y)) dmg *= HIDDEN_BOSS.treeSpiritDmgMul;
+  // V1.67 首领减伤：词条「坚甲」-20%；召唤者「灵魂契约」每只存活契约随从 -8%（上限 5 只）
+  if (e.type === 'boss') {
+    if (hasBossAffix(e, 'guard')) dmg *= 1 - BOSS_AFFIX_GUARD;
+    const bond = summonerBondDR(e);
+    if (bond < 1) dmg *= bond;
+  }
   addDps(dmg);                                                 // 实时 DPS（V1.31 调试）：按结算前伤害统计
   creditPlayer(idOfActive(), dmg, false);                      // 结算页战绩：这一击算出手的人（含打在护盾上的部分，口径与 DPS 一致）
   const god = devGodBlocks(e);                                 // 调试：怪物无敌
@@ -9190,42 +9228,137 @@ function applyNetRoot(s) {
   });
 }
 
-function fireBossBurst(e) {
-  const n = 8;
-  const dmg = 10 * (e.buffDmg || 1);
+// ==================== 首领词条 / 契约 / 特殊弹（V1.67） ====================
+function hasBossAffix(e, id) { return !!(e && e.bossAffixes && e.bossAffixes.indexOf(id) >= 0); }
+function bossCdMul(e) { return (e && e.bossCdMul) || 1; }
+// 随机 1 / 2 / 3 个词条（55% / 32% / 13%）：通用词条 + 该首领的专属词条，不重复
+function rollBossAffixes(kind) {
+  const pool = Object.keys(BOSS_AFFIX_DEFS).filter(id => {
+    const a = BOSS_AFFIX_DEFS[id];
+    return !a.kind || a.kind === kind;
+  });
+  const r = rngWorld();
+  let n = 1;
+  if (r >= 0.87) n = 3; else if (r >= 0.55) n = 2;
+  const out = [];
+  for (let i = 0; i < n && pool.length; i++) {
+    const idx = Math.floor(rngWorld() * pool.length) % pool.length;
+    out.push(pool.splice(idx, 1)[0]);
+  }
+  return out;
+}
+function applyBossAffixes(e, list) {
+  e.bossAffixes = list.slice();
+  if (hasBossAffix(e, 'haste')) { e.speed *= BOSS_AFFIX_HASTE_SPD; e.bossCdMul = BOSS_AFFIX_HASTE_CD; }
+  if (hasBossAffix(e, 'ex_splitter')) e.splitLeft = (e.splitLeft || 2) + 1;   // 裂变：分裂上限 +1
+}
+// 「吸血」：首领自身造成的伤害按 25% 回复生命（不超过上限；飘字节流）
+function bossLifesteal(e, dealt) {
+  if (!e || e.dead || !hasBossAffix(e, 'vamp') || !(dealt > 0)) return;
+  const heal = Math.min(e.maxHp - e.hp, dealt * BOSS_AFFIX_VAMP);
+  if (heal <= 0) return;
+  e.hp += heal;
+  if (gameTime - (e.vampFxT || 0) > 0.3) {
+    e.vampFxT = gameTime;
+    spawnFloatText(e.x, e.y - e.r - 22, '+' + Math.round(heal), '#ff9db0');
+  }
+}
+// 首领子弹的吸血：命中队伍时给带「吸血」词条的首领回血
+function bossVampHeal(amount) {
+  for (const e of enemies) {
+    if (!e.dead && e.type === 'boss' && hasBossAffix(e, 'vamp')) { bossLifesteal(e, amount); break; }
+  }
+}
+// 召唤者「灵魂契约」：每只存活契约随从提供免伤（上限 5 只；专属词条 8% → 12%）
+function contractMinionCount() {
+  let n = 0;
+  for (const o of enemies) if (!o.dead && o.contractMinion) n++;
+  return n;
+}
+function summonerBondDR(e) {
+  if (!e || e.type !== 'boss' || e.kind !== 'summoner') return 1;
+  const n = Math.min(SUMMONER_BOND.max, contractMinionCount());
+  if (n <= 0) return 1;
+  const per = hasBossAffix(e, 'ex_summoner') ? SUMMONER_BOND.drEx : SUMMONER_BOND.dr;
+  return 1 - n * per;
+}
+// 冲锋者专属「余震」：落点震波范围 +40%
+function bossShockRadius(e) { return BOSS_SHOCK.r * (hasBossAffix(e, 'ex_charge') ? 1.4 : 1); }
+// 冲锋者狂暴三段冲刺命中：给被命中的玩家叠一层易伤（+10% 受伤 / 3s）
+function applyChargeVuln(s) {
+  if (!s) return;
+  const owner = playerOf(s);
+  if (!owner) return;
+  withCtx(owner, () => {
+    if (squad.invulnT > 0) return;
+    squad.chargeVulnStacks = (squad.chargeVulnStacks || 0) + 1;
+    squad.chargeVulnT = CHARGE_VULN.dur;
+    spawnFloatText(s.x, s.y - bodyR() - 16, '易伤 ×' + squad.chargeVulnStacks, '#ff9d6b');
+  });
+}
+// 弹幕者特殊子弹「奥术裂弹」：飞行 0.75s 或撞上掩体后绽开成一排小弹
+function makeBarrageBullet(e, a, speed, dmg) {
+  enemyBullets.push({
+    x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+    dmg: dmg * (e.buffDmg || 1), r: 5.5, color: '#b47cff',
+    barrage: true, shard: false, splitT: BARRAGE_SHOT.splitTime,
+    splitN: hasBossAffix(e, 'ex_barrage') ? 5 : 3,
+    vamp: hasBossAffix(e, 'vamp') ? 1 : 0,
+  });
+}
+function splitBarrageBullet(b) {
+  if (enemyBullets.length >= BARRAGE_SHOT.cap) return;
+  const spd = Math.hypot(b.vx, b.vy) || 1;
+  const ang = Math.atan2(b.vy, b.vx);
+  const n = b.splitN || 3;
   for (let i = 0; i < n; i++) {
-    const a = (Math.PI * 2 / n) * i;
-    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, dmg, r: 5 });
+    if (enemyBullets.length >= BARRAGE_SHOT.cap) break;
+    const a = ang + (i - (n - 1) / 2) * BARRAGE_SHOT.shardSpread;
+    const s = spd * BARRAGE_SHOT.shardSpeedMul;
+    enemyBullets.push({
+      x: b.x, y: b.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+      dmg: b.dmg * BARRAGE_SHOT.shardDmgMul, r: 3.4, color: '#d6b0ff',
+      barrage: true, shard: true, vamp: b.vamp || 0,
+    });
   }
 }
 
-// 环形弹幕（可指定发数 / 速度 / 起始角度）
+function fireBossBurst(e) {
+  const n = 8;
+  const dmg = 10 * (e.buffDmg || 1);
+  const vamp = hasBossAffix(e, 'vamp') ? 1 : 0;   // V1.67：带「吸血」词条时，八向弹幕同样回血
+  for (let i = 0; i < n; i++) {
+    const a = (Math.PI * 2 / n) * i;
+    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 170, vy: Math.sin(a) * 170, dmg, r: 5, vamp });
+  }
+}
+
+// 环形弹幕（可指定发数 / 速度 / 起始角度）—— V1.67：弹幕者的子弹改为特殊「奥术裂弹」
 function fireBossRing(e, count, speed, dmg, offset) {
-  const d = dmg * (e.buffDmg || 1);
   for (let i = 0; i < count; i++) {
     const a = (Math.PI * 2 / count) * i + (offset || 0);
-    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg: d, r: 5 });
+    if (e.kind === 'barrage') makeBarrageBullet(e, a, speed, dmg);
+    else enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg: dmg * (e.buffDmg || 1), r: 5 });
   }
 }
 
 // 瞄准扇射：朝小兵方向铺开一排子弹
 function fireBossFan(e, target, count, spread, speed, dmg) {
   const base = target ? Math.atan2(target.y - e.y, target.x - e.x) : rngCombat() * Math.PI * 2;
-  const d = dmg * (e.buffDmg || 1);
   for (let i = 0; i < count; i++) {
     const a = base + (i - (count - 1) / 2) * spread;
-    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg: d, r: 5 });
+    if (e.kind === 'barrage') makeBarrageBullet(e, a, speed, dmg);
+    else enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, dmg: dmg * (e.buffDmg || 1), r: 5 });
   }
 }
 
 // 弹幕墙：整圈铺满并随机留一个缺口，必须从缺口穿过去
 function fireBarrageWall(e) {
   const n = 16, gap = Math.floor(rngCombat() * n);
-  const dmg = 11 * (e.buffDmg || 1);
   for (let i = 0; i < n; i++) {
     if (i === gap || i === (gap + 1) % n) continue;
     const a = (Math.PI * 2 / n) * i;
-    enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, dmg, r: 5 });
+    makeBarrageBullet(e, a, 150, 11);
   }
   spawnParticles(e.x, e.y, '#c08bff', 16);
 }
@@ -9241,6 +9374,9 @@ function updateBoss(e, target, dt) {
 
   // V1.51 隐藏 BOSS · 毁灭树人：完全独立的 AI（无场地限制、无轨道走位）
   if (e.kind === 'ruin') { updateRuinBoss(e, target, dt); return; }
+
+  // V1.67 首领词条「再生」：每秒回复 0.4% 最大生命
+  if (hasBossAffix(e, 'regen') && e.hp > 0 && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * BOSS_AFFIX_REGEN * dt);
 
   // ---- 调试：停手的首领只走位（不出招、不放弹幕、不撞人）----
   if (e.devPeaceful) {
@@ -9270,7 +9406,14 @@ function updateBoss(e, target, dt) {
       if (!e.skillHit) e.skillHit = new Set();
       if (!e.skillHit.has('squad')) {
         const hit = anySoldierIn(e.x, e.y, e.r);       // V1.37：跨两名玩家判定
-        if (hit) { e.skillHit.add('squad'); damageSoldier(hit, enemyDmg(e, e.dashDamage * enemyDmgScale()), 'skill'); }
+        if (hit) {
+          e.skillHit.add('squad');
+          const dmg = enemyDmg(e, e.dashDamage * enemyDmgScale());
+          damageSoldier(hit, dmg, 'skill');
+          // V1.67：冲锋者狂暴阶段的三段冲刺命中附带易伤（可叠层，每层 +10% 受伤 / 3s）
+          if (e.kind === 'charge' && e.phase2) applyChargeVuln(hit);
+          bossLifesteal(e, dmg);
+        }
       }
     }
     if (e.dashT <= 0) onBossDashEnd(e);
@@ -9300,7 +9443,9 @@ function updateBoss(e, target, dt) {
   if (target !== squad) {
     const d = Math.hypot(e.x - target.x, e.y - target.y);
     if (d < e.r + bodyR() + CONTACT_PAD && e.atkCd <= 0) {
-      damageSoldier(target, enemyDmg(e));
+      const dmg = enemyDmg(e);
+      damageSoldier(target, dmg);
+      bossLifesteal(e, dmg);
       e.atkCd = 1.0;
     }
   }
@@ -9316,7 +9461,7 @@ function updateBoss(e, target, dt) {
       e.burstWarnT -= dt;                                  // V1.35：先亮 0.5s 蓄能环再放弹幕
       if (e.burstWarnT <= 0) {
         fireBossBurst(e);
-        e.burstCd = e.kind === 'summoner' ? 3.5 : (e.phase2 ? 2 : 2.5);
+        e.burstCd = (e.kind === 'summoner' ? 3.5 : (e.phase2 ? 2 : 2.5)) * bossCdMul(e);
       }
     } else {
       e.burstCd -= dt;
@@ -9467,21 +9612,26 @@ function onBossDashEnd(e) {
   bossShockwave(e);
   if (e.phase2 && e.chargeCombo < 2) {                 // 二阶段：最多三段连冲
     e.chargeCombo++;
-    enterBossCharge(e, BOSS_SKILL.chargeTime * 0.45);  // 后续段前摇缩短
+    enterBossCharge(e, BOSS_SKILL.comboWind * bossCdMul(e));   // V1.67：连冲间隔 0.5s → 1.0s（不再紧贴连撞）
   } else {
     e.chargeCombo = 0;
-    e.skillCd = BOSS_SKILL.cooldown;
+    e.skillCd = BOSS_SKILL.cooldown * bossCdMul(e);
   }
 }
 
 // 冲锋落点震波：冲刺结束原地炸一圈，逼玩家不要在落点站桩
 function bossShockwave(e) {
-  spawnBlast(e.x, e.y, BOSS_SHOCK.r * 0.8);
+  const sr = bossShockRadius(e);                          // V1.67 专属词条「余震」：半径 ×1.4
+  spawnBlast(e.x, e.y, sr * 0.8);
   spawnParticles(e.x, e.y, '#ff9d3b', 16);
   sfxExplode();
   shake = Math.min(10, shake + 3);
-  const hit = anySoldierIn(e.x, e.y, BOSS_SHOCK.r);      // V1.37：跨两名玩家判定
-  if (hit) damageSoldier(hit, enemyDmg(e, BOSS_SHOCK.dmg * enemyDmgScale()), 'skill');
+  const hit = anySoldierIn(e.x, e.y, sr);                 // V1.37：跨两名玩家判定
+  if (hit) {
+    const dmg = enemyDmg(e, BOSS_SHOCK.dmg * enemyDmgScale());
+    damageSoldier(hit, dmg, 'skill');
+    bossLifesteal(e, dmg);
+  }
 }
 
 function enterBossPhase2(e) {
@@ -9492,8 +9642,8 @@ function enterBossPhase2(e) {
   sfxExplode();
   if (e.kind === 'ruin') { if (!e.mindless) e.seedCd = Math.min(e.seedCd === undefined ? HIDDEN_BOSS.seedCd : e.seedCd, 0.8); }   // 狂暴：更快播撒种子 + 移速 ×1.6（见 updateRuinBoss / moveRuinToward）
   else if (e.kind === 'splitter') spawnMinionsAround(e, 'elite', 2);      // 分裂者：再裂出两个精英
-  else if (e.kind === 'summoner') spawnMinionsAround(e, 'fast', 4);
-  else if (e.kind === 'charge') enterBossCharge(e, BOSS_SKILL.chargeTime * 0.5);  // 冲锋者：立刻起手
+  else if (e.kind === 'summoner') spawnMinionsAround(e, 'fast', 4, { contractMinion: true });   // V1.67：同样算契约随从
+  else if (e.kind === 'charge') enterBossCharge(e, Math.max(ENEMY_WARN_MIN, BOSS_SKILL.chargeTime * 0.5 * bossCdMul(e)));  // 冲锋者：立刻起手
   else if (e.kind === 'barrage') e.burstCd = 0.4;                    // 弹幕者：立刻开一轮
 }
 
@@ -9521,7 +9671,8 @@ function updateSummonerBoss(e, target, dt) {
   // }
   e.sumCd -= dt;
   if (e.sumCd <= 0) {
-    e.sumCd = e.phase2 ? 3.8 : 5.4;
+    e.sumCd = (e.phase2 ? 3.8 : 5.4) * bossCdMul(e);
+
     e.castType = 'summon';
     e.castT = BOSS_SUMMON.wind;
     const a = rngWorld() * Math.PI * 2, rr = rngWorld() * 120;
@@ -9544,6 +9695,7 @@ function resolveBossCast(e) {
     spawnEnemy(type, e.castX + Math.cos(a) * rr, e.castY + Math.sin(a) * rr);
     for (let j = before; j < enemies.length; j++) {
       const o = enemies[j];
+      o.contractMinion = true;                     // V1.67：契约随从（存活时为召唤者提供免伤）
       o.shieldMax = Math.min(o.maxHp * 0.5, o.shieldMax + gain);
       o.shield = o.shieldMax;
     }
@@ -9578,7 +9730,7 @@ function updateSplitterBoss(e, target, dt) {
   // V1.26.2：阈值从 e.r + 70（116）改成真正的接触距离（66）—— 它自己就停在 orbitR = 110，
   // 旧阈值把它一直判成「贴脸」，撕咬从来没触发过。
   if (d <= e.r + bodyR() + CONTACT_PAD) { e.skillCd = 1.2; return; }
-  e.skillCd = e.phase2 ? 3.2 : 4.6;
+  e.skillCd = (e.phase2 ? 3.2 : 4.6) * bossCdMul(e);
   e.biteWind = ENEMY_WARN_MIN;
 }
 
@@ -9589,7 +9741,8 @@ function tryBossSplitOff(e) {
   e.splitLeft--;
   e.splitAt -= 0.2;
   const a = rngWorld() * Math.PI * 2, d = e.r + 50;
-  spawnEnemy('elite', e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, { affixes: [], hpMul: 0.5 });
+  // V1.67 专属词条「裂变」：分身血量 50% → 75%
+  spawnEnemy('elite', e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, { affixes: [], hpMul: hasBossAffix(e, 'ex_splitter') ? 0.75 : 0.5 });
   spawnParticles(e.x, e.y, '#d35400', 14);
 }
 
@@ -9630,22 +9783,22 @@ function fireBarrageSkill(e, target) {
   if (e.skillIdx === 0) {
     fireBossRing(e, e.phase2 ? 14 : 10, 175, 9, 0);          // 环形弹幕
     spawnParticles(e.x, e.y, '#c08bff', 12);
-    e.burstCd = e.phase2 ? 1.6 : 2.4;
+    e.burstCd = (e.phase2 ? 1.6 : 2.4) * bossCdMul(e);
   } else if (e.skillIdx === 1) {
     fireBossFan(e, target, e.phase2 ? 7 : 5, 0.22, 200, 10); // 瞄准扇射
-    e.burstCd = e.phase2 ? 1.5 : 2.3;
+    e.burstCd = (e.phase2 ? 1.5 : 2.3) * bossCdMul(e);
   } else if (e.skillIdx === 2) {
     e.spiralT = e.phase2 ? 1.6 : 1.2;                        // 螺旋扫射（持续输出）
     e.spiralFireT = 0;
-    e.burstCd = e.phase2 ? 3.4 : 4.4;
+    e.burstCd = (e.phase2 ? 3.4 : 4.4) * bossCdMul(e);
   } else if (e.skillIdx === 3) {
     fireBarrageWall(e);                                      // 弹幕墙（V1.25：一阶段即开放）
-    e.burstCd = e.phase2 ? 3.0 : 3.8;
+    e.burstCd = (e.phase2 ? 3.0 : 3.8) * bossCdMul(e);
   } else {
     e.spiralT = 1.8;                                         // 二阶段专属：交叉双螺旋
     e.spiralFireT = 0;
     e.spiralDual = true;
-    e.burstCd = 3.6;
+    e.burstCd = 3.6 * bossCdMul(e);
   }
 }
 
@@ -10015,19 +10168,31 @@ function updateEnemyBullets(dt) {
     b.x += b.vx * dt;
     b.y += b.vy * dt;
 
+    // V1.67 弹幕者「奥术裂弹」：飞行 0.75s 后绽开成一排小弹
+    if (b.barrage && !b.shard && b.splitT > 0) {
+      b.splitT -= dt;
+      if (b.splitT <= 0) { splitBarrageBullet(b); b.dead = true; continue; }
+    }
+
     if (tryBlockEnemyBullet(b)) {
       b.dead = true;
       spawnParticles(b.x, b.y, '#ffffff', 6);
       continue;
     }
 
-    if (hitObstacle(b)) continue;
+    if (hitObstacle(b)) {
+      if (b.barrage && !b.shard) splitBarrageBullet(b);   // V1.67：撞到掩体也会提前绽开
+      continue;
+    }
 
     // V1.37：跨两名玩家判定 —— 打中谁就扣谁的血池
     const victim = anySoldierIn(b.x, b.y, b.r);
     if (victim) {
       if (b.net) applyNetRoot(victim);                   // V1.38：网弹不造成伤害，改为禁锢
-      else damageSoldier(victim, b.dmg, 'shot');
+      else {
+        damageSoldier(victim, b.dmg, 'shot');
+        if (b.vamp) bossVampHeal(b.dmg);                 // V1.67 词条「吸血」：首领子弹命中回血
+      }
       b.dead = true;
     }
     // V1.59：出怪点会被推到世界外（见 spawnEnemy 的出屏兜底），外面射进来的敌弹不能按「越界」直接回收；
@@ -10104,6 +10269,8 @@ function damageSoldier(s, dmg, cause) {
     return;
   }
   dmg *= stats.damageTaken;
+  // V1.67 冲锋者易伤：狂暴三段冲刺命中叠层，每层 +10% 受伤（持续 3s）
+  if ((squad.chargeVulnStacks || 0) > 0) dmg *= 1 + CHARGE_VULN.pct * squad.chargeVulnStacks;
   // 原子守护（V1.35）：有护盾时受到的伤害 ×0.5，没有护盾时 ×2
   if (stats.atomicGuard) dmg *= squad.shield > 0 ? 0.5 : 2;
   if (squad.shield > 0) {
@@ -10526,6 +10693,8 @@ function spawnEnemy(type, px, py, opts = {}) {
     // V1.51：隐藏 BOSS 相关标记（汇聚 / 灰化从属 / BOSS 播种的怪 / 毁灭树人自身状态机）
     fromBoss: !!opts.fromBoss, enraged: false, revertT: 0,
     greyT: undefined, bossMinion: false, conv: false, convX: 0, convY: 0, mergeMass: 1,
+    contractMinion: !!opts.contractMinion,   // V1.67 召唤者契约随从（存活时为召唤者提供免伤）
+    bossAffixes: [], bossCdMul: 1,          // V1.67 第二轮起首领词条 / 词条冷却倍率
     ruinState: '', ruinT: 0, seedCd: HIDDEN_BOSS.seedCd, eatCd: 0, throwCd: 0, stunT: 0,
     eatHealAcc: 0, eatTick: 0,
     mindless: !!opts.mindless, castDir: 0,   // V1.51：失智的毁灭树人标记 / 普攻蓄力方向
@@ -10552,6 +10721,13 @@ function spawnEnemy(type, px, py, opts = {}) {
 
   if (t === 'boss') {
     if (kind === 'ruin') return;                 // V1.51 隐藏 BOSS：无场地限制、无首王砸落演出，入场提示由 spawnHiddenBossAt 负责
+    // V1.67 首领词条：第 2 个 Boss 起（bossKills >= 1）诞生时随机 1/2/3 个；opts.bossAffixes 可指定（调试 / 测试）
+    if (Array.isArray(opts.bossAffixes)) {
+      applyBossAffixes(e, opts.bossAffixes.filter(id => BOSS_AFFIX_DEFS[id]));
+    } else if (bossKills >= 1 && !opts.noBossAffixes) {
+      applyBossAffixes(e, rollBossAffixes(kind));
+    }
+    const affTxt = e.bossAffixes.length ? ` · 词条：${e.bossAffixes.map(id => BOSS_AFFIX_DEFS[id].name).join(' / ')}` : '';
     // 首王（本局第一只·由波次系统自然刷出的那只）：先在玩家脚底读秒预警，再从空中砸下（V1.31）
     // 显式给了坐标的（调试面板 / 测试）与 opts.noDrop 的直接即时入场，避免演出打断调试与断言
     const natural = px === undefined;
@@ -10569,7 +10745,7 @@ function spawnEnemy(type, px, py, opts = {}) {
       return;                                    // 暂不入场，等砸落那一刻才 push 进 enemies
     }
     openBossArena(e);
-    showBanner(`BOSS · ${BOSS_KINDS[kind].name} · 场地封锁`, 2.4);
+    showBanner(`BOSS · ${BOSS_KINDS[kind].name} · 场地封锁${affTxt}`, 2.4);
   }
 }
 
@@ -10715,11 +10891,11 @@ function clampToBossArena(e, pad) {
 }
 
 // 在指定敌人周围召唤小兵（召唤兵 / 召唤型 Boss）
-function spawnMinionsAround(e, type, n) {
+function spawnMinionsAround(e, type, n, opts) {
   for (let i = 0; i < n; i++) {
     const a = rngWorld() * Math.PI * 2;
     const d = 45 + rngWorld() * 45;
-    spawnEnemy(type, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d);
+    spawnEnemy(type, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, opts);
   }
   spawnParticles(e.x, e.y, '#a06cd0', 12);
 }
@@ -12989,11 +13165,25 @@ function drawSoldiers(nameOverride) {
     const ny = s.y - r - 30;
     ctx.textAlign = 'center';
     ctx.font = 'bold 11px sans-serif';
+    const nmW = ctx.measureText(nm).width;
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(0,0,0,0.7)';
     ctx.strokeText(nm, s.x, ny);
     ctx.fillStyle = '#9fe0ff';
     ctx.fillText(nm, s.x, ny);
+    // V1.67：冲锋者易伤层数（名字右侧小标签）
+    if ((squad.chargeVulnStacks || 0) > 0) {
+      const tag = '易伤×' + squad.chargeVulnStacks;
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+      ctx.strokeText(tag, s.x + nmW / 2 + 4, ny);
+      ctx.fillStyle = '#ffb070';
+      ctx.fillText(tag, s.x + nmW / 2 + 4, ny);
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 11px sans-serif';
+    }
     ctx.lineWidth = 1;
   }
 }
@@ -15076,9 +15266,68 @@ function drawBullets() {
   });
 }
 
+// V1.67 召唤者「灵魂契约」：首领与契约随从之间的绿色灵魂连线 + 随从脚环（纯表现）
+function drawBossBonds() {
+  let boss = null;
+  for (const e of enemies) {
+    if (!e.dead && e.type === 'boss' && e.kind === 'summoner') { boss = e; break; }
+  }
+  if (!boss) return;
+  const pulse = 0.5 + 0.5 * Math.sin(gameTime * 4);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const o of enemies) {
+    if (o.dead || o === boss || !o.contractMinion) continue;
+    ctx.strokeStyle = `rgba(92,232,168,${(0.26 + 0.22 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    const mx = (boss.x + o.x) / 2 + Math.sin(gameTime * 3 + o.x * 0.05) * 14;
+    const my = (boss.y + o.y) / 2 + Math.cos(gameTime * 3 + o.y * 0.05) * 14;
+    ctx.beginPath();
+    ctx.moveTo(boss.x, boss.y);
+    ctx.quadraticCurveTo(mx, my, o.x, o.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = `rgba(120,244,186,${(0.34 + 0.24 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.arc(o.x, o.y, o.r + 5, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawEnemyBullets() {
   ctx.save();
   enemyBullets.forEach(b => {
+    if (b.barrage) {                  // V1.67 弹幕者「奥术裂弹」：紫色符文弹 / 绽开的小弹
+      const spd = Math.hypot(b.vx || 0, b.vy || 0);
+      if (spd > 1) {
+        const ang = Math.atan2(b.vy, b.vx);
+        ctx.strokeStyle = b.shard ? 'rgba(200,160,255,0.20)' : 'rgba(176,124,255,0.34)';
+        ctx.lineWidth = b.r * 1.1; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(b.x - Math.cos(ang) * (b.r + (b.shard ? 4 : 9)), b.y - Math.sin(ang) * (b.r + (b.shard ? 4 : 9)));
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      if (b.shard) {
+        ctx.fillStyle = '#d9b8ff';
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(236,214,255,0.9)'; ctx.lineWidth = 1; ctx.stroke();
+        return;
+      }
+      const near = b.splitT !== undefined && b.splitT <= 0.22;   // 即将绽开：符文环迅速亮起
+      const pr = b.r + 3 + (near ? 2 + 1.6 * Math.sin(gameTime * 22) : 0);
+      ctx.fillStyle = near ? 'rgba(214,168,255,0.50)' : 'rgba(180,130,255,0.28)';
+      ctx.beginPath(); ctx.arc(b.x, b.y, pr + 2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = near ? '#f1e2ff' : '#cfa8ff';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath(); ctx.arc(b.x, b.y, pr, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#b57cff';
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r - 1, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f6ecff';
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 0.45, 0, Math.PI * 2); ctx.fill();
+      return;
+    }
     if (b.net) {                      // V1.38 织网者的网弹：绿色网状圆盘
       ctx.fillStyle = 'rgba(62,207,110,0.30)';
       ctx.strokeStyle = '#9df5b4';
@@ -15417,10 +15666,39 @@ function drawHUD() {
   const boss = bossNow;
   if (boss) {
     const bw = Math.min(W - 60, 480), bx = (W - bw) / 2;
-    hudPanel(bx, 124, bw, 44);
+    // V1.67：Boss 血条下方展示词条（第二轮起随机获得）；召唤者额外展示「契约 N/5」
+    const chips = [];
+    for (const id of (boss.bossAffixes || [])) {
+      const a = BOSS_AFFIX_DEFS[id];
+      if (a) chips.push({ text: a.name, color: a.color });
+    }
+    if (boss.kind === 'summoner') {
+      chips.push({ text: '契约 ' + Math.min(SUMMONER_BOND.max, contractMinionCount()) + '/' + SUMMONER_BOND.max, color: '#5fe0a8' });
+    }
+    hudPanel(bx, 124, bw, chips.length ? 64 : 44);
     ctx.textAlign = 'center'; ctx.fillStyle = theme.accent; ctx.font = 'bold 11px sans-serif';
     ctx.fillText('首领 / ' + (BOSS_KINDS[boss.kind]?.name || 'BOSS'), W / 2, 142);
     drawHudBar(W / 2, 152, bw - 24, 6, boss.hp / boss.maxHp, '#e98d7c');
+    if (chips.length) {
+      ctx.save();
+      ctx.font = 'bold 9px "Microsoft YaHei", sans-serif';
+      const gap = 5, pad = 7;
+      const widths = chips.map(c => Math.ceil(ctx.measureText(c.text).width) + pad * 2);
+      const total = widths.reduce((s, w) => s + w, 0) + gap * (chips.length - 1);
+      let cx = W / 2 - total / 2;
+      const cy = 164;
+      chips.forEach((c, i) => {
+        const w = widths[i];
+        ctx.fillStyle = 'rgba(12,20,22,0.72)';
+        ctx.strokeStyle = c.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(cx, cy, w, 14, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = c.color; ctx.textAlign = 'center';
+        ctx.fillText(c.text, cx + w / 2, cy + 10.5);
+        cx += w + gap;
+      });
+      ctx.restore();
+    }
   }
   // 已获得的武器与能力，让当前构筑随时可查。
   // V1.57：进化后的镰刀在标签里显示「灵魂」层数（灵魂收割累计击杀数）
@@ -15523,6 +15801,7 @@ function render() {
   drawBossTelegraph();
   drawIceSpikes();
   drawEnemies();
+  drawBossBonds();                // V1.67 召唤者：契约随从连线与契约环
   drawImpactFx();                 // V1.63 美术：命中火花 / 击杀扩散环（压在敌人上层）
   drawForestAllies();             // 树林庇护：友方树灵（V1.51）
   drawBullets();
@@ -15585,6 +15864,11 @@ function updatePlayerCombat(p, dt) {
     updateShield(dt);
     if (squad.ironGuardCd > 0) squad.ironGuardCd = Math.max(0, squad.ironGuardCd - dt);   // V1.62：铁壁霰弹内置冷却
     if (squad.petGuardCd > 0) squad.petGuardCd = Math.max(0, squad.petGuardCd - dt);     // V1.62：宠物守护内置冷却
+    // V1.67：冲锋者易伤计时（到时清空层数）
+    if ((squad.chargeVulnT || 0) > 0) {
+      squad.chargeVulnT = Math.max(0, squad.chargeVulnT - dt);
+      if (squad.chargeVulnT <= 0) squad.chargeVulnStacks = 0;
+    }
     if (stats.regen > 0) healSquad(stats.regen * dt);   // 回血宝珠：每秒回血
     // 树林庇护：V1.55 削弱后常驻每 4s 回 0.5% 最大生命；站在树木 / 友方树灵 / 藤蔓旁每 2s 再回 0.5%
     if (stats.forestBless) {
@@ -17992,14 +18276,16 @@ function netSnapshot() {
     })),
     enemies: enemies.map(e => [e.type, r1(e.x), r1(e.y), r1(e.hp), r1(e.maxHp), e.r, r1(e.facing || 0),
       (e.frostT > 0 ? 1 : 0) | (e.burnT > 0 ? 2 : 0) | (e.freezeT > 0 ? 4 : 0),
-      e.kind || '', (e.elite ? 1 : 0) | (e.mindless ? 2 : 0), e.eliteKind || '', e.heat || 0,
-      r1(e.shield || 0), r1(e.shieldMax || 0)]),
+      e.kind || '', (e.elite ? 1 : 0) | (e.mindless ? 2 : 0) | (e.contractMinion ? 4 : 0), e.eliteKind || '', e.heat || 0,
+      r1(e.shield || 0), r1(e.shieldMax || 0),
+      (e.bossAffixes && e.bossAffixes.length) ? e.bossAffixes.join(',') : '']),   // V1.67：首领词条（HUD 展示）
     bullets: bullets.map(b => [r1(b.x), r1(b.y), b.r, b.color]),
     drops: drops.map(d => [r1(d.x), r1(d.y), d.value, d.r]),
     chests: chests.map(c => [0, r1(c.x), r1(c.y)]),
     tombs: tombs.map(t => [0, r1(t.x), r1(t.y), r1(t.hp / (t.maxHp || 1)), r1(t.life), t.used ? 1 : 0]),
     cages: cages.map(c => [r1(c.t), r1(c.dur), c.kind, c.poly.map(p => [r1(p.x), r1(p.y)])]),
-    enemyBullets: enemyBullets.map(b => [r1(b.x), r1(b.y), b.r, b.color, b.net ? 1 : 0]),
+    enemyBullets: enemyBullets.map(b => [r1(b.x), r1(b.y), b.r, b.color,
+      (b.net ? 1 : 0) | (b.barrage ? 2 : 0) | (b.shard ? 4 : 0)]),   // V1.67：+ 弹幕者特殊弹标记
     // V1.50：织网者落点技能（补网 / 落石）—— [kind(1=网), x, y, r, t, maxT, active?1:0]
     strikes: enemyStrikes.map(s => [s.kind === 'net' ? 1 : 0, r1(s.x), r1(s.y), s.r, r1(s.t), r1(s.maxT || 1), s.phase === 'active' ? 1 : 0]),
     // V1.51：毁灭树人投掷物 / 种子 / 友方树灵（客机表现层用）
@@ -18097,9 +18383,10 @@ function netApplySnap(dt) {
   applySnapList(enemies, s.enemies || [], k, true, (e, a) => {
     e.type = a[0]; e.hp = a[3]; e.maxHp = a[4]; e.r = a[5]; e.facing = a[6];
     e.frostT = (a[7] & 1) ? 1 : 0; e.burnT = (a[7] & 2) ? 1 : 0; e.freezeT = (a[7] & 4) ? 1 : 0;
-    e.kind = a[8] || undefined; e.elite = !!(a[9] & 1); e.mindless = !!(a[9] & 2); e.eliteKind = a[10] || undefined; e.dead = false;
+    e.kind = a[8] || undefined; e.elite = !!(a[9] & 1); e.mindless = !!(a[9] & 2); e.contractMinion = !!(a[9] & 4); e.eliteKind = a[10] || undefined; e.dead = false;
     e.heat = a[11] || 0;   // V1.45 过热层数（客机也显示）
     e.shield = a[12] || 0; e.shieldMax = a[13] || 0;   // V1.55：客机也显示护盾条
+    e.bossAffixes = a[14] ? String(a[14]).split(',') : [];   // V1.67：客机 HUD 也显示首领词条
   });
   applySnapList(drops, s.drops || [], k, true, (e, a) => { e.value = a[2]; e.r = a[3]; });
   applySnapList(chests, s.chests || [], k, false, (e, a) => { e.r = 13; });   // V1.55：宝箱同步
@@ -18108,7 +18395,10 @@ function netApplySnap(dt) {
   cages = (s.cages || []).map(a => ({ t: a[0], dur: a[1], kind: a[2], poly: (a[3] || []).map(p => ({ x: p[0], y: p[1] })) }));
   // 子弹：数量多、寿命短、下标错位频繁 → 只复用对象、位置仍吸附（平滑反而会「滑向旁边的子弹」）
   applySnapList(bullets, s.bullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.vx = 0; e.vy = 0; });
-  applySnapList(enemyBullets, s.enemyBullets || [], k, false, (e, a) => { e.r = a[2]; e.color = a[3]; e.net = !!a[4]; });
+  applySnapList(enemyBullets, s.enemyBullets || [], k, false, (e, a) => {
+    e.r = a[2]; e.color = a[3];
+    e.net = !!(a[4] & 1); e.barrage = !!(a[4] & 2); e.shard = !!(a[4] & 4);   // V1.67：特殊弹样式
+  });
   applySnapList(enemyStrikes, s.strikes || [], k, false, (e, a) => { e.kind = a[0] ? 'net' : 'rock'; e.r = a[3]; e.t = a[4]; e.maxT = a[5]; e.phase = a[6] ? 'active' : 'warn'; });
   applySnapList(ruinShots, s.ruinShots || [], k, false, (e, a) => { e.kind = a[0] ? 'ruinKick' : 'ruinTree'; e.tx = a[1]; e.ty = a[2]; e.sx = a[3]; e.sy = a[4]; e.r = a[5]; e.t = a[6]; e.dur = a[7]; });
   applySnapList(ruinSeeds, s.seeds || [], k, false, (e, a) => { e.kind = a[0] ? 'shrub' : 'treant'; e.t = a[3]; e.maxT = a[4]; });

@@ -4133,6 +4133,134 @@ async function visualChecks() {
     assert(!v166RenderThrew, 'V1.66 美术：喷火射流 / 点燃光晕与余烬渲染不抛错');
     petFx = [];
 
+    // ==================== V1.67：首领增强（冲锋者易伤 / 弹幕者裂弹 / 召唤者契约）+ 第二轮首领词条 ====================
+    // 1) 冲锋者：狂暴三段冲刺命中叠易伤（每层 +10%，3s），连冲间隔 1.0s
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; bossKills = 0;
+    spawnEnemy('boss', squad.x + 300, squad.y, { bossKind: 'charge', noDrop: true, bossAffixes: [] });
+    const v167Charge = enemies[0];
+    v167Charge.phase2 = true; v167Charge.hp = v167Charge.maxHp * 0.45;
+    soldiers.forEach(s => { s.x = v167Charge.x; s.y = v167Charge.y; });
+    squad.x = v167Charge.x; squad.y = v167Charge.y;
+    squadHp = squadMaxHp = 100; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0;
+    const v167DashHit = () => {
+      v167Charge.skillDirX = 0; v167Charge.skillDirY = 0; v167Charge.skillHit = new Set();
+      v167Charge.dashSpd = 0; v167Charge.dashT = BOSS_SKILL.dashTime;
+      v167Charge.dashDamage = BOSS_SKILL.damage; v167Charge.dashKind = 'charge';
+      updateEnemies(1 / 60);
+    };
+    v167DashHit();
+    assert(squad.chargeVulnStacks === 1 && Math.abs(squad.chargeVulnT - CHARGE_VULN.dur) < 1e-9,
+      'V1.67 冲锋者：狂暴冲刺命中叠 1 层易伤（持续 3s）');
+    squadHp = squadMaxHp = 100;
+    damageSoldier(soldiers[0], 10);
+    assert(Math.abs((100 - squadHp) - 11) < 1e-6, 'V1.67 冲锋者：1 层易伤使受到伤害 ×1.10');
+    v167DashHit();
+    assert(squad.chargeVulnStacks === 2, 'V1.67 冲锋者：易伤可叠加到 2 层');
+    squadHp = squadMaxHp = 100;
+    damageSoldier(soldiers[0], 10);
+    assert(Math.abs((100 - squadHp) - 12) < 1e-6, 'V1.67 冲锋者：2 层易伤使受到伤害 ×1.20');
+    squad.chargeVulnT = 0.05;
+    updatePlayerCombat(P1, 0.1);
+    assert(squad.chargeVulnStacks === 0 && squad.chargeVulnT === 0, 'V1.67 冲锋者：易伤到时清空层数');
+    v167Charge.phase2 = true; v167Charge.chargeCombo = 0; v167Charge.dashKind = 'charge';
+    onBossDashEnd(v167Charge);
+    assert(v167Charge.skillState === 'charge' && Math.abs(v167Charge.skillT - BOSS_SKILL.comboWind) < 1e-9 && BOSS_SKILL.comboWind >= 1.0,
+      'V1.67 冲锋者平衡：三段连冲间隔 0.5s → 1.0s');
+
+    // 2) 弹幕者：特殊子弹「奥术裂弹」（0.75s 后绽开为 3 发小弹，伤害 50%；专属词条 5 发）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; enemyStrikes = []; bossKills = 0;
+    spawnEnemy('boss', squad.x + 500, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: [] });
+    const v167Barrage = enemies[0];
+    fireBossRing(v167Barrage, 4, 175, 9, 0);
+    assert(enemyBullets.length === 4 && enemyBullets.every(b => b.barrage && !b.shard && b.splitN === 3 && b.splitT === BARRAGE_SHOT.splitTime),
+      'V1.67 弹幕者：环形弹幕改为特殊「奥术裂弹」（可绽开）');
+    updateEnemyBullets(0.7);
+    assert(enemyBullets.length === 4 && enemyBullets.every(b => !b.shard), 'V1.67 弹幕者：裂弹 0.75s 前保持完整');
+    updateEnemyBullets(0.06);
+    assert(enemyBullets.length === 12 && enemyBullets.every(b => b.shard && Math.abs(b.dmg - 4.5) < 1e-9),
+      'V1.67 弹幕者：0.75s 后裂弹绽开为 3 发小弹（伤害 50%）');
+    v167Barrage.bossAffixes = ['ex_barrage'];
+    enemyBullets = [];
+    fireBossRing(v167Barrage, 1, 100, 10, 0);
+    assert(enemyBullets[0].splitN === 5, 'V1.67 弹幕者专属词条「增殖弹幕」：绽开为 5 发');
+    let v167RenderThrew = false;
+    try { render(); } catch (err) { v167RenderThrew = true; }
+    assert(!v167RenderThrew, 'V1.67 美术：奥术裂弹 / 小弹渲染不抛错');
+
+    // 3) 召唤者：契约随从为召唤者提供免伤（每只 8%，最多 5 只；专属词条 12%）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; bossKills = 0;
+    spawnEnemy('boss', squad.x + 260, squad.y, { bossKind: 'summoner', noDrop: true, bossAffixes: [] });
+    const v167Sum = enemies[0];
+    v167Sum.castType = 'summon'; v167Sum.castX = squad.x + 60; v167Sum.castY = squad.y + 30;
+    resolveBossCast(v167Sum);
+    assert(contractMinionCount() === 2 && enemies.filter(o => o.contractMinion).every(o => o.shieldMax > 0),
+      'V1.67 召唤者：召唤阵产出 2 只带盾的契约随从');
+    assert(Math.abs(summonerBondDR(v167Sum) - (1 - 2 * SUMMONER_BOND.dr)) < 1e-9,
+      'V1.67 召唤者：每只契约随从提供 8% 免伤');
+    const v167SumHp0 = v167Sum.hp;
+    hitEnemy(v167Sum, 100, 0, 0);
+    assert(Math.abs((v167SumHp0 - v167Sum.hp) - 84) < 1e-6, 'V1.67 召唤者：契约随从存活时首领受伤 ×0.84');
+    v167Sum.bossAffixes = ['ex_summoner'];
+    assert(Math.abs(summonerBondDR(v167Sum) - (1 - 2 * SUMMONER_BOND.drEx)) < 1e-9,
+      'V1.67 召唤者专属词条「契约加固」：每只免伤 8% → 12%');
+    enemies = enemies.filter(o => !o.contractMinion);
+    assert(contractMinionCount() === 0 && summonerBondDR(v167Sum) === 1, 'V1.67 召唤者：清掉契约随从后免伤消失');
+
+    // 4) 第二轮起首领词条：自动 1~3 个；各词条效果
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; bossKills = 0;
+    spawnEnemy('boss', squad.x + 240, squad.y, { bossKind: 'barrage', noDrop: true });
+    assert(enemies[0].bossAffixes.length === 0, 'V1.67 首领词条：第 1 个 Boss 不带词条');
+    enemies = []; bossKills = 1;
+    spawnEnemy('boss', squad.x + 240, squad.y, { bossKind: 'barrage', noDrop: true });
+    const v167Roll = enemies[0].bossAffixes;
+    assert(v167Roll.length >= 1 && v167Roll.length <= 3 && new Set(v167Roll).size === v167Roll.length
+      && v167Roll.every(id => BOSS_AFFIX_DEFS[id] && (!BOSS_AFFIX_DEFS[id].kind || BOSS_AFFIX_DEFS[id].kind === 'barrage')),
+      'V1.67 首领词条：第 2 个 Boss 起随机获得 1~3 个不重复词条（含专属词条池）');
+    enemies = []; bossKills = 0;
+    spawnEnemy('boss', squad.x + 240, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: ['guard'] });
+    const v167Guard = enemies[0];
+    const v167GuardHp0 = v167Guard.hp;
+    hitEnemy(v167Guard, 100, 0, 0);
+    assert(Math.abs((v167GuardHp0 - v167Guard.hp) - 80) < 1e-6, 'V1.67 词条「坚甲」：首领受到的伤害 -20%');
+    enemies = [];
+    spawnEnemy('boss', squad.x + 240, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: ['haste'] });
+    spawnEnemy('boss', squad.x + 240, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: [] });
+    const v167Haste = enemies[0], v167Slow = enemies[1];
+    assert(Math.abs(v167Haste.speed / v167Slow.speed - BOSS_AFFIX_HASTE_SPD) < 1e-6 && v167Haste.bossCdMul === BOSS_AFFIX_HASTE_CD,
+      'V1.67 词条「迅捷」：移速 ×1.25、技能冷却 ×0.8');
+    enemies = [];
+    spawnEnemy('boss', squad.x + 240, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: ['regen'] });
+    const v167Regen = enemies[0];
+    v167Regen.devPeaceful = true; v167Regen.hp = v167Regen.maxHp * 0.5;
+    updateBoss(v167Regen, soldiers[0], 1.0);
+    assert(Math.abs(v167Regen.hp - v167Regen.maxHp * (0.5 + BOSS_AFFIX_REGEN)) < 1e-4,
+      'V1.67 词条「再生」：每秒回复 0.4% 最大生命');
+    enemies = [];
+    spawnEnemy('boss', squad.x + 240, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: ['vamp'] });
+    const v167Vamp = enemies[0];
+    v167Vamp.hp = v167Vamp.maxHp * 0.5;
+    bossLifesteal(v167Vamp, 100);
+    assert(Math.abs(v167Vamp.hp - (v167Vamp.maxHp * 0.5 + 25)) < 1e-6,
+      'V1.67 词条「吸血」：对队伍造成伤害的 25% 回复生命');
+    spawnEnemy('boss', squad.x + 240, squad.y, { bossKind: 'charge', noDrop: true, bossAffixes: ['ex_charge'] });
+    assert(Math.abs(bossShockRadius(enemies[enemies.length - 1]) - BOSS_SHOCK.r * 1.4) < 1e-9,
+      'V1.67 冲锋者专属词条「余震」：震波范围 ×1.4');
+    spawnEnemy('boss', squad.x + 240, squad.y, { bossKind: 'splitter', noDrop: true, bossAffixes: ['ex_splitter'] });
+    assert(enemies[enemies.length - 1].splitLeft === 3, 'V1.67 分裂者专属词条「裂变」：分裂上限 +1（2 → 3）');
+    // 渲染：词条徽章 / 契约 N/5 / 契约连线不抛错
+    enemies = [];
+    spawnEnemy('boss', squad.x + 150, squad.y, { bossKind: 'summoner', noDrop: true, bossAffixes: ['guard', 'vamp', 'ex_summoner'] });
+    const v167UiBoss = enemies[0];
+    v167UiBoss.castType = 'summon'; v167UiBoss.castX = squad.x + 40; v167UiBoss.castY = squad.y;
+    resolveBossCast(v167UiBoss);
+    let v167UiThrew = false;
+    try { render(); } catch (err) { v167UiThrew = true; }
+    assert(!v167UiThrew, 'V1.67 美术：Boss 血条下词条 / 契约 N/5 / 契约连线渲染不抛错');
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';
