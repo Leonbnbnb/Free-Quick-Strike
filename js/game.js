@@ -12764,6 +12764,16 @@ function drawMuzzleFlash(x, y, ang, color, k) {
   ctx.restore();
 }
 
+// V1.65：玩家头顶血条 / 护盾条布局（纯读取世界）—— 绿色血条在下，蓝色护盾条在上（宽 26px）
+function playerOverheadBars(s) {
+  const r = charRadius();
+  const hp = { x: s.x - 13, y: s.y - r - 20, w: 26, h: 4, ratio: squadMaxHp > 0 ? squadHp / squadMaxHp : 0 };
+  const shield = squad.shieldMax > 0
+    ? { x: s.x - 13, y: s.y - r - 25, w: 26, h: 3, ratio: squad.shield / squad.shieldMax }
+    : null;
+  return { hp, shield };
+}
+
 function drawSoldiers(nameOverride) {
   const r = charRadius();
   // V1.63 美术：移动时脚下扬尘（纯表现，按时间相位确定，不消耗随机流）
@@ -12864,7 +12874,10 @@ function drawSoldiers(nameOverride) {
     }
 
     // 血条共享：所有小兵显示同一份队伍血池
-    drawBar(s.x, s.y - r - 20, 26, 4, squadMaxHp > 0 ? squadHp / squadMaxHp : 0, '#6f6');
+    const pb = playerOverheadBars(s);
+    drawBar(pb.hp.x + pb.hp.w / 2, pb.hp.y, pb.hp.w, pb.hp.h, pb.hp.ratio, '#6f6');
+    // V1.65：护盾条（蓝色）叠在绿色血条正上方（有护盾上限才画）
+    if (pb.shield) drawBar(pb.shield.x + pb.shield.w / 2, pb.shield.y, pb.shield.w, pb.shield.h, pb.shield.ratio, '#7fd8ff');
   });
 
   // 局内显示玩家名称（双人时由调用方传对方的名字，见 drawAllPlayers）

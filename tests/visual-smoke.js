@@ -4099,6 +4099,17 @@ async function visualChecks() {
     let v165RenderThrew = false;
     try { render(); } catch (err) { v165RenderThrew = true; }
     assert(!v165RenderThrew, 'V1.65 美术：时缓波纹 / 暴击数字放大回弹 / 纹理地形渲染不抛错');
+    // V1.65：玩家头顶绿色血条上方加蓝色护盾条（按当前护盾 / 护盾上限填充；无护盾上限不画）
+    squad.shieldMax = 40; squad.shield = 20;
+    const v165Bars = playerOverheadBars(soldiers[0]);
+    assert(v165Bars.shield && v165Bars.shield.w === 26 && v165Bars.shield.y < v165Bars.hp.y
+      && Math.abs(v165Bars.shield.ratio - 0.5) < 1e-9 && Math.abs(v165Bars.hp.ratio - squadHp / squadMaxHp) < 1e-9,
+      'V1.65 玩家头顶护盾条：有护盾上限时在绿色血条上方画蓝色护盾条，按当前 / 上限填充');
+    let v165ShieldRenderThrew = false;
+    try { render(); } catch (err) { v165ShieldRenderThrew = true; }
+    assert(!v165ShieldRenderThrew, 'V1.65 玩家头顶护盾条：带护盾时渲染不抛错');
+    squad.shieldMax = 0; squad.shield = 0;
+    assert(playerOverheadBars(soldiers[0]).shield === null, 'V1.65 玩家头顶护盾条：没有护盾上限时不画');
     enemySlowT = 0; slowFxT = 0; skills.slow.owned = false;
 
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
