@@ -3623,8 +3623,8 @@ async function visualChecks() {
     spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
     const v159ExE = enemies[0]; v159ExE.hp = v159ExE.maxHp * 0.1; v159ExE.bleedT = 3; v159ExE.devStatic = true; v159ExE.devPeaceful = true;
     assert(tryExecute(v159ExE) && v159ExE.dead
-      && damageNumbers.some(d => d.crit && d.value === 9999 && d.color === '#ff6b6b'),
-      'V1.59 镰刀「死神降临」直接处决：显示红色 9999! 暴击样式');
+      && damageNumbers.some(d => d.crit && d.value === 9999 && d.color === '#ffffff'),
+      'V1.59 镰刀「死神降临」直接处决：显示白色 9999! 暴击样式');
 
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
