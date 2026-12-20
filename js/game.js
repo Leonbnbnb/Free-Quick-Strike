@@ -1450,7 +1450,7 @@ const PET_DEFS = {
 // req = 解锁所需宠物等级；dmg 只是基准值，实际伤害走「宠物乘区」，所以不会抢武器的主输出
 const PET_SKILLS = {
   dragon: [
-    { id: 'breath',  name: '喷火',   req: 3,  cd: 7,  dmg: 3, burnDps: 4,  range: 240, arc: 0.62, dur: 2.4, tick: 0.3, desc: '宠物朝敌人持续喷出扇形火焰（跟着宠物与目标走）：2.4 秒内每 0.3 秒对范围内敌人造成火焰伤害并点燃' },
+    { id: 'breath',  name: '喷火',   req: 3,  cd: 7,  dmg: 3, burnDps: 4,  range: 240, arc: 0.62, dur: 2.4, tick: 0.3, desc: '宠物朝敌人持续喷出扇形火焰（跟着宠物并平滑转向目标）：2.4 秒内每 0.3 秒对范围内敌人造成火焰伤害并点燃' },
     { id: 'cyclone', name: '火龙卷', req: 6,  cd: 13, dmg: 17, burnDps: 5,  range: 300, r: 135, dur: 2.6, pull: 95, desc: '在敌人脚下卷起火焰漩涡：把周围敌人吸向中心（聚怪），并造成一次燃烧伤害与持续点燃' },
     { id: 'awe',     name: '龙威',   req: 10, cd: 30, r: 260, dur: 6, tick: 2, vuln: 0.5, desc: '大招：周期性威慑周围敌人并标记它们，宠物与玩家对被标记的敌人造成 1.5 倍伤害' },
   ],
@@ -1470,6 +1470,9 @@ const PET_SKILLS = {
     { id: 'zero',   name: '绝对零度', req: 10, cd: 30, dmg: 18, r: 320, freezeTime: 2.5, vuln: 0.3, dur: 6, desc: '大招：大范围冻结敌人 2.5s，并让它们 6 秒内受到的伤害提高 30%' },
   ],
 };
+
+// V1.66：喷火扇形转向目标的角速度上限（rad/s）—— 平滑追踪，不再每帧瞬间对齐
+const PET_BREATH_TURN = 3.2;
 
 // ==================== 宠物养成（局外） ====================
 const PET_DEV_CFG = {
@@ -7517,9 +7520,16 @@ function petFxStep(f, i, dt) {
     f.life -= dt;
     if (f.onPet) { const pp = petPos(); f.x = pp.x; f.y = pp.y; }   // 宠物技能（喷火）：原点跟着宠物
     else if (f.follow) { f.x = squad.x; f.y = squad.y; }
-    if (f.aim) {                                             // 喷火：扇形每帧跟随宠物朝向当前目标
+    if (f.aim) {                                             // V1.66：喷火扇形每帧平滑转向当前目标（限制角速度，不再瞬转）
       const t = pickTarget(f.x, f.y, f.r);
-      if (t) f.a = Math.atan2(t.y - f.y, t.x - f.x);
+      if (t) {
+        const want = Math.atan2(t.y - f.y, t.x - f.x);
+        let d = want - f.a;
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        const maxTurn = PET_BREATH_TURN * dt;
+        f.a += Math.max(-maxTurn, Math.min(maxTurn, d));
+      }
     }
     if (f.kind === 'awe') {                                  // 龙威：持续标记范围内的敌人（易伤 1.5 倍）
       for (const e of enemies) {
@@ -7580,6 +7590,119 @@ function petFxStep(f, i, dt) {
 //   · ground 层（熔岩池 / 领域 / 漩涡 / 龙威 / 新星 / 雷暴范围）画在敌人与角色**下方**，像铺在地上；
 //   · air 层（喷火 / 闪电 / 落雷 / 陨石 / 冰爆）画在所有单位**上方**，保证可读性。
 const PET_FX_GROUND = new Set(['lava', 'field', 'vortex', 'awe', 'nova', 'storm']);
+// V1.66 喷火重绘：像火焰喷射器一样的持续射流（参考兰博喷火器的层次与流动感）
+//   外层柔光射流 → 三层顺流火舌（外焰橙红 / 中焰橙黄 / 内焰白热）→ 嘴部白热喷口 → 前飞火星。
+//   全部用 gameTime 的确定性相位驱动：渲染层只读 f，不改判定、不消耗随机流。
+const BREATH_TONGUE_LAYERS = [
+  { n: 9, spd: 1.25, len: 0.36, w: 0.105, a: 0.34, col: '#ff5a1a', lat: 0.95 },
+  { n: 8, spd: 1.75, len: 0.28, w: 0.070, a: 0.46, col: '#ffa431', lat: 0.72 },
+  { n: 6, spd: 2.30, len: 0.20, w: 0.040, a: 0.62, col: '#fff2c2', lat: 0.42 },
+];
+function drawFireBreath(f, k) {
+  const age = f.maxLife - f.life;
+  const fade = Math.min(1, k / 0.25) * Math.min(1, Math.max(0, age) / 0.1);   // 起手淡入 + 收尾淡出
+  if (fade <= 0) return;
+  const t = gameTime;
+  const R = f.r;
+  const spread = Math.tan(Math.max(0.2, (f.arc || 0.62) * 0.5));
+  const mx = f.x + Math.cos(f.a) * 13, my = f.y + Math.sin(f.a) * 13;           // 喷口 = 宠物嘴边
+  const seed = f.x * 0.037 + f.y * 0.019;
+  ctx.save();
+  ctx.translate(mx, my);
+  ctx.rotate(f.a);
+  ctx.globalCompositeOperation = 'lighter';
+
+  // ① 外层柔光射流：不规则摆动边缘的锥形轮廓（弧度与判定扇形一致）
+  const body = cachedGradient(ctx, `breathBody|${Math.round(R)}`, c => {
+    const g = c.createRadialGradient(0, 0, 4, 0, 0, R);
+    g.addColorStop(0, 'rgba(255,132,38,0.46)');
+    g.addColorStop(0.42, 'rgba(255,88,22,0.26)');
+    g.addColorStop(1, 'rgba(255,54,8,0)');
+    return g;
+  });
+  const N = 10;
+  ctx.globalAlpha = fade * 0.9;
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  for (let i = 1; i <= N; i++) {
+    const tt = i / N;
+    const w = R * spread * tt * (1 + 0.15 * Math.sin(t * 9 + tt * 4.6 + seed));
+    ctx.lineTo(R * tt * (0.96 + 0.03 * Math.sin(t * 13 + tt * 3.1)), -w);
+  }
+  ctx.lineTo(R * (0.97 + 0.04 * Math.sin(t * 17 + seed)), 0);
+  for (let i = N; i >= 1; i--) {
+    const tt = i / N;
+    const w = R * spread * tt * (1 + 0.15 * Math.sin(t * 11 + tt * 5.2 + seed + 2.3));
+    ctx.lineTo(R * tt * (0.96 + 0.03 * Math.sin(t * 13 + tt * 3.1)), w);
+  }
+  ctx.closePath();
+  ctx.fill();
+
+  // ② 顺流火舌：一簇簇火团沿射流方向往外冲（外层偏红、内层偏白；越往外越淡）
+  for (let li = 0; li < BREATH_TONGUE_LAYERS.length; li++) {
+    const L = BREATH_TONGUE_LAYERS[li];
+    ctx.fillStyle = L.col;
+    for (let i = 0; i < L.n; i++) {
+      let ph = (t * L.spd + (i + li * 0.37) / L.n + seed) % 1;
+      if (ph < 0) ph += 1;
+      const x = R * (0.05 + 0.78 * ph);
+      const lat = ((i * 0.618 + li * 0.23) % 1) * 2 - 1;
+      const y = R * spread * ph * (lat * L.lat + 0.10 * Math.sin(t * 8 + i * 1.9 + li * 1.3 + seed));
+      const len = R * L.len * (0.65 + 0.35 * ph) * (0.75 + 0.35 * Math.sin(t * 10 + i * 2.3 + li));
+      const w = R * L.w * (0.45 + 0.75 * Math.sin(Math.PI * Math.min(1, ph * 1.05)));
+      ctx.globalAlpha = fade * L.a * Math.max(0, 1 - ph * 0.72);
+      ctx.beginPath();
+      ctx.moveTo(x - len, y);
+      ctx.quadraticCurveTo(x - len * 0.35, y - w, x + len * 0.12, y - w * 0.6);
+      ctx.quadraticCurveTo(x + len * 0.34, y - w * 0.24, x + len * 0.34, y);
+      ctx.quadraticCurveTo(x + len * 0.34, y + w * 0.24, x + len * 0.12, y + w * 0.6);
+      ctx.quadraticCurveTo(x - len * 0.35, y + w, x - len, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // ③ 嘴部白热核心：短促亮锥 + 喷口光球
+  const core = cachedGradient(ctx, `breathCore|${Math.round(R)}`, c => {
+    const g = c.createRadialGradient(0, 0, 2, 0, 0, R * 0.44);
+    g.addColorStop(0, 'rgba(255,255,246,0.95)');
+    g.addColorStop(0.32, 'rgba(255,232,150,0.62)');
+    g.addColorStop(1, 'rgba(255,150,40,0)');
+    return g;
+  });
+  ctx.globalAlpha = fade;
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.ellipse(R * 0.16, 0, R * 0.28, R * 0.06 * (0.85 + 0.2 * Math.sin(t * 26)), 0, 0, Math.PI * 2);
+  ctx.fill();
+  const nozzle = cachedGradient(ctx, 'breathNozzle', c => {
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 22);
+    g.addColorStop(0, 'rgba(255,255,244,0.95)');
+    g.addColorStop(0.45, 'rgba(255,206,110,0.55)');
+    g.addColorStop(1, 'rgba(255,140,40,0)');
+    return g;
+  });
+  ctx.fillStyle = nozzle;
+  ctx.beginPath();
+  ctx.arc(0, 0, 22 * (0.92 + 0.12 * Math.sin(t * 30)), 0, Math.PI * 2);
+  ctx.fill();
+
+  // ④ 前飞火星：顺着射流飞出的亮点
+  for (let i = 0; i < 10; i++) {
+    let ph = (t * (1.9 + (i % 3) * 0.35) + i * 0.173 + seed) % 1;
+    if (ph < 0) ph += 1;
+    const lat = ((i * 0.73) % 1) * 2 - 1;
+    const x = R * (0.12 + 0.92 * ph);
+    const y = R * spread * ph * lat * 0.78 + Math.sin(t * 9 + i * 2.7) * R * 0.025;
+    ctx.globalAlpha = fade * (1 - ph) * 0.9;
+    ctx.fillStyle = i % 3 === 0 ? '#fff6d6' : '#ffb24c';
+    ctx.beginPath();
+    ctx.arc(x, y, 1.3 + (1 - ph) * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
 function drawPetFx(layer) {
   const air = layer !== 'ground';
   for (const f of petFx) {
@@ -7589,53 +7712,7 @@ function drawPetFx(layer) {
     const fa = f.maxLife ? Math.min(1, f.life / f.maxLife) : 1;
     ctx.save();
     if (f.kind === 'cone') {
-      // V1.35 修订：改成**真的在喷火** —— 三层火焰（外橙 / 中橙黄 / 内白热）叠加发光 + 沿轴线的火舌
-      //   + 嘴部高光。原点取宠物「嘴」的位置（宠物外推 13px），所以看起来是宠物在喷，不是玩家在喷。
-      //   抖动全部用 gameTime 的确定性正弦（渲染层不取任何随机流）。
-      const fade = k > 0.25 ? 1 : k / 0.25;
-      const wob = Math.sin(gameTime * 24 + f.x * 0.7);
-      const mx = f.x + Math.cos(f.a) * 13, my = f.y + Math.sin(f.a) * 13;
-      ctx.globalAlpha = fade;
-      ctx.globalCompositeOperation = 'lighter';
-      const layers = [
-        { wk: 1.00, len: 1.00, c0: 'rgba(255,96,26,0.42)', c1: 'rgba(255,74,14,0.26)', c2: 'rgba(255,60,10,0)' },
-        { wk: 0.66, len: 0.95, c0: 'rgba(255,170,58,0.62)', c1: 'rgba(255,132,28,0.34)', c2: 'rgba(255,110,20,0)' },
-        { wk: 0.34, len: 0.88, c0: 'rgba(255,250,222,0.92)', c1: 'rgba(255,214,110,0.42)', c2: 'rgba(255,180,60,0)' },
-      ];
-      for (let i = 0; i < layers.length; i++) {
-        const L = layers[i];
-        const rr = f.r * L.len * (1 + 0.035 * Math.sin(gameTime * 20 + i * 2.3));
-        const g = ctx.createRadialGradient(mx, my, 3, mx, my, rr);
-        g.addColorStop(0, L.c0);
-        g.addColorStop(0.5, L.c1);
-        g.addColorStop(1, L.c2);
-        ctx.fillStyle = g;
-        const hw = (f.arc / 2) * L.wk + 0.05 * (1 + wob * 0.12);
-        ctx.beginPath();
-        ctx.moveTo(mx, my);
-        ctx.arc(mx, my, rr, f.a - hw, f.a + hw);
-        ctx.closePath();
-        ctx.fill();
-      }
-      for (let i = 1; i <= 4; i++) {                     // 火舌：沿轴线的跳动亮斑，看起来是流动的
-        const t = i / 5;
-        const jit = Math.sin(gameTime * 15 + i * 2.7) * 0.16;
-        const bx = mx + Math.cos(f.a + jit) * f.r * t;
-        const by = my + Math.sin(f.a + jit) * f.r * t;
-        const br = 6 + 13 * t + Math.sin(gameTime * 26 + i * 1.9) * 2;
-        const g2 = ctx.createRadialGradient(bx, by, 1, bx, by, br);
-        g2.addColorStop(0, 'rgba(255,238,190,0.7)');
-        g2.addColorStop(0.5, 'rgba(255,150,48,0.4)');
-        g2.addColorStop(1, 'rgba(255,110,30,0)');
-        ctx.fillStyle = g2;
-        ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
-      }
-      const gc = ctx.createRadialGradient(mx, my, 0, mx, my, 9);   // 嘴部高光：明确「火从宠物嘴里出来」
-      gc.addColorStop(0, 'rgba(255,255,244,0.95)');
-      gc.addColorStop(1, 'rgba(255,180,80,0)');
-      ctx.fillStyle = gc;
-      ctx.beginPath(); ctx.arc(mx, my, 9, 0, Math.PI * 2); ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
+      drawFireBreath(f, k);
     } else if (f.kind === 'vortex') {
       ctx.globalAlpha = 0.75 * fa;
       ctx.translate(f.x, f.y);
@@ -12228,7 +12305,7 @@ const BURN_FLAME_LAYERS = [
   { w: 0.32, h: 0.98, sw: 0.7, c0: [255, 178, 60, 0.80], c1: [255, 214, 110, 0.10] },  // 内焰
   { w: 0.16, h: 0.52, sw: 0.5, c0: [255, 248, 216, 0.88], c1: [255, 255, 240, 0.00] },  // 白心
 ];
-const BURN_TONGUES = 6;
+const BURN_TONGUES = 7;
 
 function drawBurning(e) {
   const t = gameTime;
@@ -12237,11 +12314,34 @@ function drawBurning(e) {
   const r = e.r;
   const fx = e.x;
   const fy = e.y + r * 0.7;                         // 脚底（碰撞圆下沿）
+  const pulse = 0.5 + 0.5 * Math.sin(t * 9 + seed);
 
   ctx.save();
   // ① 地面焦痕（不发光，压在最底层）
-  ctx.fillStyle = `rgba(26,12,4,${0.32 * fade})`;
-  ctx.beginPath(); ctx.ellipse(fx, fy, r * 1.02, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = `rgba(26,12,4,${0.34 * fade})`;
+  ctx.beginPath(); ctx.ellipse(fx, fy, r * 1.08, r * 0.44, 0, 0, Math.PI * 2); ctx.fill();
+  // ①-b 地面余烬：焦痕上几颗明灭的炭火（让脚下也像「烧过」）
+  for (let i = 0; i < 3; i++) {
+    const a = seed + i * 2.1;
+    const ex = fx + Math.cos(a) * r * 0.62, ey = fy + Math.sin(a) * r * 0.22;
+    const pp = 0.35 + 0.65 * Math.abs(Math.sin(t * 2.2 + i * 1.7 + seed));
+    ctx.fillStyle = `rgba(255,${Math.round(150 + pp * 60)},${Math.round(52 + pp * 20)},${(0.38 * fade * pp).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(ex, ey, r * 0.11, r * 0.05, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // ①-c 灼热光晕：包住受击者的暖色辉光（随火焰呼吸，让「正在烧」一眼可见）
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = fade * (0.5 + 0.3 * pulse);
+  ctx.fillStyle = cachedGradient(ctx, `burnHalo|${r}`, (c) => {
+    const g = c.createRadialGradient(0, 0, r * 0.15, 0, 0, r * 2.1);
+    g.addColorStop(0, 'rgba(255,152,52,0.28)');
+    g.addColorStop(0.55, 'rgba(255,96,26,0.13)');
+    g.addColorStop(1, 'rgba(255,70,10,0)');
+    return g;
+  });
+  ctx.beginPath(); ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 
   // ② 贴地火池 + ③ 火舌：合并成一次 save / lighter；渐变按局部坐标缓存复用（V1.59 性能）
   ctx.globalCompositeOperation = 'lighter';
@@ -12250,8 +12350,8 @@ function drawBurning(e) {
   ctx.translate(fx, fy);
   ctx.fillStyle = cachedGradient(ctx, `burnPool|${r}`, (c) => {
     const g = c.createRadialGradient(0, 0, 0, 0, 0, r * 1.3);
-    g.addColorStop(0, 'rgba(255,164,52,0.42)');
-    g.addColorStop(0.55, 'rgba(226,80,14,0.22)');
+    g.addColorStop(0, 'rgba(255,164,52,0.46)');
+    g.addColorStop(0.55, 'rgba(226,80,14,0.24)');
     g.addColorStop(1, 'rgba(255,60,0,0)');
     return g;
   });
@@ -12272,9 +12372,10 @@ function drawBurning(e) {
     const a = (Math.PI * 2 / BURN_TONGUES) * i + seed;
     tbx.push(fx + Math.cos(a) * r * 0.86);
     tby.push(fy + Math.sin(a) * r * 0.34);
-    const jitter = 0.7 + 0.55 * (0.5 + 0.5 * Math.sin(t * 8.5 + i * 2.17 + seed));
-    tH.push(r * jitter);
-    tsw.push(Math.sin(t * 4.4 + i * 1.31) * r * 0.3);
+    const jitter = 0.64 + 0.5 * (0.5 + 0.5 * Math.sin(t * 8.5 + i * 2.17 + seed))
+      + 0.2 * Math.sin(t * 15.3 + i * 1.3 + seed);
+    tH.push(r * Math.max(0.35, jitter));
+    tsw.push(Math.sin(t * 4.4 + i * 1.31) * r * 0.34 + Math.sin(t * 9.1 + i * 0.7 + seed) * r * 0.12);
   }
   // 外焰：归一化形状（高度 -1、底宽 W）经 transform 拉伸 / 倾斜，渐变复用缓存
   ctx.fillStyle = outerGrad;
@@ -12313,24 +12414,25 @@ function drawBurning(e) {
   ctx.globalAlpha = 1;
 
   // ④ 火星：大部分顺着火焰往上飘，少量横着甩出去（更像有热气流）
-  for (let i = 0; i < 5; i++) {
-    const lp = (t * 0.95 + i * 0.21 + seed * 0.5) % 1;
+  for (let i = 0; i < 7; i++) {
+    const lp = (t * (0.84 + (i % 3) * 0.14) + i * 0.17 + seed * 0.5) % 1;
     const a = seed + i * 1.9;
-    const drift = Math.sin(t * 2.4 + i * 2.1) * r * 0.5;
-    const px = fx + Math.cos(a) * r * 0.5 + drift * lp;
-    const py = fy - lp * r * 1.9;
-    ctx.fillStyle = `rgba(255,${Math.round(198 - lp * 96)},${Math.round(96 - lp * 70)},${(1 - lp) * 0.9 * fade})`;
-    ctx.beginPath(); ctx.arc(px, py, 2.1 * (1 - lp) + 0.7, 0, Math.PI * 2); ctx.fill();
+    const drift = Math.sin(t * 2.4 + i * 2.1) * r * 0.55;
+    const px = fx + Math.cos(a) * r * 0.55 + drift * lp;
+    const py = fy - lp * r * (1.7 + (i % 2) * 0.5);
+    const fl = 0.65 + 0.35 * Math.sin(t * 13 + i * 2.9);
+    ctx.fillStyle = `rgba(255,${Math.round(206 - lp * 98)},${Math.round(104 - lp * 74)},${((1 - lp) * 0.92 * fade * fl).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(px, py, (2.3 * (1 - lp) + 0.6) * (i % 2 ? 0.8 : 1), 0, Math.PI * 2); ctx.fill();
   }
 
   // ⑤ 余烟：从火焰顶端飘散的暗色烟团（回到 source-over）
   ctx.globalCompositeOperation = 'source-over';
-  for (let i = 0; i < 2; i++) {
-    const lp = (t * 0.55 + i * 0.5 + seed) % 1;
-    const sx = fx + Math.sin(t * 1.6 + i * 2.4) * r * 0.45;
-    const sy = fy - r * (1.1 + lp * 1.9);
-    ctx.fillStyle = `rgba(70,64,60,${(1 - lp) * 0.22 * fade})`;
-    ctx.beginPath(); ctx.arc(sx, sy, r * (0.24 + lp * 0.45), 0, Math.PI * 2); ctx.fill();
+  for (let i = 0; i < 3; i++) {
+    const lp = (t * 0.5 + i * 0.34 + seed) % 1;
+    const sx = fx + Math.sin(t * 1.5 + i * 2.4) * r * 0.5 + (i - 1) * r * 0.18;
+    const sy = fy - r * (1.0 + lp * 2.1);
+    ctx.fillStyle = `rgba(72,62,56,${((1 - lp) * 0.24 * fade).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(sx, sy, r * (0.2 + lp * 0.5), 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }

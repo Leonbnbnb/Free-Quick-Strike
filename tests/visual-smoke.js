@@ -4112,6 +4112,27 @@ async function visualChecks() {
     assert(playerOverheadBars(soldiers[0]).shield === null, 'V1.65 玩家头顶护盾条：没有护盾上限时不画');
     enemySlowT = 0; slowFxT = 0; skills.slow.owned = false;
 
+    // ==================== V1.66：宠物喷火重绘（平滑转向）+ 点燃表现优化 ====================
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; petFx = [];
+    const v166Pet = petPos();
+    spawnEnemy('elite', v166Pet.x, v166Pet.y - 120, { affixes: [] });
+    const v166Cone = { kind: 'cone', x: v166Pet.x, y: v166Pet.y, a: 0, r: 240, arc: 0.62,
+      life: 5, maxLife: 5, dmg: 0, onPet: true, aim: true, color: '#ff9d3b' };
+    petFx.push(v166Cone);
+    updatePetFx(0.1);
+    assert(Math.abs(v166Cone.a - (-PET_BREATH_TURN * 0.1)) < 1e-6,
+      'V1.66 喷火：转向按角速度上限平滑逼近（不瞬转到目标方向）');
+    updatePetFx(0.8);
+    assert(Math.abs(v166Cone.a + Math.PI / 2) < 1e-6, 'V1.66 喷火：平滑转向最终对准目标');
+    spawnEnemy('grunt', squad.x + 80, squad.y, {});
+    const v166Burn = enemies[enemies.length - 1];
+    v166Burn.burnT = 1; v166Burn.burnDps = 2;
+    let v166RenderThrew = false;
+    try { render(); } catch (err) { v166RenderThrew = true; }
+    assert(!v166RenderThrew, 'V1.66 美术：喷火射流 / 点燃光晕与余烬渲染不抛错');
+    petFx = [];
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';
