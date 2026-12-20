@@ -3659,7 +3659,7 @@ function buildUpgradePool() {
     if (poolGate(qi > 0) && poolGate(cardLv('sword-tomb') < 1)) {
       pool.push({
         id: 'sword-tomb', name: '飞剑：剑冢',
-        desc: `带剑印的敌人阵亡时原地落下幻影剑，对 ${TOMB_RADIUS}px 内敌人造成其生命上限 ${Math.round(TOMB_HP * 100)}% 的伤害并重新挂上剑印；有 ${Math.round(SWORD_TOMB.spawnChance * 100)}% 概率在原地留下剑冢（${SWORD_TOMB.life}s，每 ${SWORD_TOMB.shockSec}s 震荡周围 ${SWORD_TOMB.shockR}px 造成飞剑单次伤害 ${Math.round(SWORD_TOMB.shockPct * 100)}%）；相邻 ≤${SWORD_TOMB.linkDist}px 的 ${SWORD_TOMB.minCount} 个剑冢会组成囚笼把敌人关在里面并持续 ${SWORD_TOMB.cageDur}s（无协同持续斩击 / 金雷竹剑持续电击 / 火焰刀持续灼烧）；剑冢可被笼内敌人与首领击碎（仅一次，需先选「剑气」）`,
+        desc: `带剑印的敌人阵亡时原地落下幻影剑，对 ${TOMB_RADIUS}px 内敌人造成其生命上限 ${Math.round(TOMB_HP * 100)}% 的伤害并重新挂上剑印；有 ${Math.round(SWORD_TOMB.spawnChance * 100)}% 概率在原地留下剑冢（${SWORD_TOMB.life}s，每 ${SWORD_TOMB.shockSec}s 震荡周围 ${SWORD_TOMB.shockR}px 造成飞剑单次伤害 ${Math.round(SWORD_TOMB.shockPct * 100)}%）；相邻 ≤${SWORD_TOMB.linkDist}px 的 ${SWORD_TOMB.minCount} 个剑冢会组成囚笼把敌人关在里面并持续 ${SWORD_TOMB.cageDur}s（无协同持续斩击 / 金雷竹剑持续电击 / 火焰刀持续灼烧），第 4 个起每多 1 个囚笼伤害 +${Math.round(SWORD_TOMB.extraDmgMul * 100)}%、持续 +${SWORD_TOMB.extraDur}s；剑冢可被笼内敌人与首领击碎（仅一次，需先选「剑气」）`,
         weight: 0.8, route: 'sword', apply() { markPick('sword-tomb'); },
       });
     }
@@ -7431,7 +7431,8 @@ const SWORD_TOMB = {
   life: 6, max: 6, hp: 120,                  // 剑冢寿命 6s / 同屏上限 6 / 血量 120（笼内敌人与 Boss 可击碎）
   spawnChance: 0.35,                         // 带印敌人阵亡时留下剑冢的概率
   linkDist: 130, minCount: 3, minArea: 300,  // 相邻 ≤130px 链式成簇；≥3 个且凸包面积达标才成笼
-  cageDur: 3, tickSec: 0.5,                  // 组合囚笼持续 3s，每 0.5s 结算一次
+  cageDur: 3, tickSec: 0.5,                  // 组合囚笼基础持续 3s，每 0.5s 结算一次
+  extraDmgMul: 0.10, extraDur: 0.5,          // V1.56b：每多 1 个剑冢（第 4 个起）囚笼伤害 +10%、持续时间 +0.5s
   slashPct: 0.25,                            // 无协同持续斩击 = 飞剑单次伤害 × 25%
   lightningPct: 0.25,                        // 金雷竹剑持续电击 = lightningBoltDamage(25%)
   fireTickDps: BURN_DPS * 2,                 // 火焰刀持续灼烧 = 2 × 基础点燃 dps（吃火焰专精 / 严重灼伤 / 元素乘区）
@@ -7630,6 +7631,9 @@ function tombByTid(tid) {
   for (const t of tombs) if (t.tid === tid && !t.dead) return t;
   return null;
 }
+// 囚笼规模加成：3 个为基准；第 4 个起每多 1 个伤害 +10%、持续时间 +0.5s（同屏上限 6 → 最多 +30% / +1.5s）
+function cageBonusMul(n) { return 1 + Math.max(0, (n || 0) - SWORD_TOMB.minCount) * SWORD_TOMB.extraDmgMul; }
+function cageDurFor(n) { return SWORD_TOMB.cageDur + Math.max(0, (n || 0) - SWORD_TOMB.minCount) * SWORD_TOMB.extraDur; }
 function swordSingleHitDmg() {
   const s = getSummon('sword');
   if (!s) return 0;
@@ -7682,6 +7686,7 @@ function pruneTombsAndCages() {
       const poly = convexHull(kept.map(tid => { const t = tombByTid(tid); return { x: t.x, y: t.y }; }));
       if (poly.length < 3 || polyArea(poly) < SWORD_TOMB.minArea) { c.dead = true; continue; }
       c.poly = poly;
+      c.bonusMul = cageBonusMul(kept.length);   // 被击碎后规模加成按剩余成员回落
     }
   }
   cages = cages.filter(c => !c.dead);
@@ -7694,7 +7699,8 @@ function cageTick(c) {
       const ld = lightningBoltDamage(SWORD_TOMB.lightningPct);
       if (ld > 0) baseDmg = ld;
     }
-    const firePerSec = (SWORD_TOMB.fireTickDps + (stats.fireFlat || 0)) * (1 + (stats.burnDamage || 0)) * stats.elementalDamage;
+    const bonus = c.bonusMul || 1;
+    const firePerSec = (SWORD_TOMB.fireTickDps + (stats.fireFlat || 0)) * (1 + (stats.burnDamage || 0)) * stats.elementalDamage * bonus;
     inTombDmg++;
     try {
       for (const e of enemies.slice()) {
@@ -7702,7 +7708,7 @@ function cageTick(c) {
         if (!pointInPoly(e.x, e.y, c.poly)) continue;
         const dmg = c.kind === 'fire'
           ? firePerSec * SWORD_TOMB.tickSec * (e.type === 'boss' ? 0.5 : 1)
-          : baseDmg;
+          : baseDmg * bonus;
         if (dmg > 0) hitEnemy(e, dmg, 0, 0);
       }
     } finally { inTombDmg--; }
@@ -7740,10 +7746,29 @@ function updateTombs(dt) {
     });
   }
 
-  // 2) 活动囚笼：边界限制 / 笼内敌人攻击剑冢 / 持续伤害
+  // 2) 活动囚笼：边界限制 / 笼内敌人攻击剑冢 / 持续伤害 / 新剑冢并入（4+ 联动）
   for (const c of cages) {
     c.t -= dt;
     if (c.t <= 0) { c.dead = true; continue; }
+    // V1.56b：囚笼存续期间新落下的剑冢，若与任一成员相邻 ≤linkDist 会自动并入：伤害 +10%、剩余时间 +0.5s
+    const memberTombs = c.members.map(tid => tombByTid(tid)).filter(Boolean);
+    for (const t of tombs) {
+      if (t.dead || t.used || t.owner !== c.owner) continue;
+      if (!memberTombs.some(m => Math.hypot(m.x - t.x, m.y - t.y) <= SWORD_TOMB.linkDist)) continue;
+      const newPoly = convexHull(memberTombs.concat([t]).map(m => ({ x: m.x, y: m.y })));
+      if (newPoly.length < 3 || polyArea(newPoly) < SWORD_TOMB.minArea) continue;
+      t.used = true;
+      c.members.push(t.tid);
+      c.poly = newPoly;
+      memberTombs.push(t);
+      const maxDur = cageDurFor(SWORD_TOMB.max);   // 总时长封顶 6 个剑冢的 4.5s，避免持续补冢无限续笼
+      const addDur = Math.max(0, Math.min(SWORD_TOMB.extraDur, maxDur - c.dur));
+      c.dur += addDur;
+      c.t = Math.min(maxDur, c.t + addDur);
+      c.bonusMul = cageBonusMul(c.members.length);
+      spawnParticles(t.x, t.y, '#bfe8ff', 10);
+      spawnFloatText(t.x, t.y - 18, '剑冢归阵', '#bfe8ff');
+    }
     for (const e of enemies) {
       if (e.dead || e.type === 'boss') continue;
       const px = Number.isFinite(e.px) ? e.px : e.x;
@@ -7800,7 +7825,8 @@ function updateTombs(dt) {
     comp.forEach(t => { t.used = true; });
     const owner = comp[0].owner;
     const kind = tombCageKind(owner);
-    cages.push({ owner, members: comp.map(t => t.tid), poly, t: SWORD_TOMB.cageDur, dur: SWORD_TOMB.cageDur, tickT: 0, kind });
+    const dur = cageDurFor(comp.length);
+    cages.push({ owner, members: comp.map(t => t.tid), poly, t: dur, dur, tickT: 0, kind, bonusMul: cageBonusMul(comp.length) });
     spawnParticles(comp[0].x, comp[0].y, kind === 'fire' ? '#ff9d3b' : '#9de0ff', 18);
     if (kind === 'lightning') sfxThunder();
     else if (kind === 'fire') sfxExplode();

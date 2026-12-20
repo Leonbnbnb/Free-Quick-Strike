@@ -2898,8 +2898,10 @@ async function visualChecks() {
 
     // ==================== V1.56：飞剑攻速/范围合并 + 剑冢改版 ====================
     assert(SWORD_TOMB.life === 6 && SWORD_TOMB.max === 6 && SWORD_TOMB.cageDur === 3 && SWORD_TOMB.minCount === 3
-      && SWORD_TOMB.linkDist === 130 && TOMB_RADIUS === 60 && TOMB_HP === 0.05,
-      'V1.56 剑冢参数：寿命 6s / 上限 6 / 成笼 ≥3 个且相邻 ≤130px / 组合持续 3s / 阵亡爆发 60px · 5%');
+      && SWORD_TOMB.linkDist === 130 && TOMB_RADIUS === 60 && TOMB_HP === 0.05
+      && SWORD_TOMB.extraDmgMul === 0.10 && SWORD_TOMB.extraDur === 0.5
+      && Math.abs(cageBonusMul(6) - 1.3) < 1e-9 && Math.abs(cageDurFor(6) - 4.5) < 1e-9,
+      'V1.56 剑冢参数：寿命 6s / 上限 6 / 成笼 ≥3 个且相邻 ≤130px / 组合基础 3s；第 4 个起每多 1 个伤害 +10% 且持续 +0.5s（6 个 = ×1.3 / 4.5s）');
     // 阵亡爆发：60px / 5% 最大生命 + 重挂剑印
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
@@ -3055,6 +3057,65 @@ async function visualChecks() {
     let v156RenderThrew = false;
     try { render(); render(); } catch (err) { v156RenderThrew = true; }
     assert(!v156RenderThrew, 'V1.56 渲染：剑冢（血条 / 震荡波）与斩击 / 电击 / 灼烧囚笼不抛错');
+    // V1.56b：4 个及以上剑冢联动 —— 第 4 个起每多 1 个囚笼伤害 +10%、持续 +0.5s；囚笼存续期间新剑冢会自动并入
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+    spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+    const v156bE = enemies[enemies.length - 1]; v156bE.devStatic = true; v156bE.devPeaceful = true; v156bE.hp = v156bE.maxHp = 1e6;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0);
+    spawnTomb(squad.x + 80, squad.y, 0); spawnTomb(squad.x, squad.y + 60, 0);
+    updateTombs(1 / 60);
+    assert(cages.length === 1 && cages[0].members.length === 4 && Math.abs(cages[0].t - 3.5) < 0.05
+      && Math.abs(cages[0].bonusMul - 1.1) < 1e-9 && Math.abs(cages[0].dur - 3.5) < 1e-9,
+      'V1.56b 4 个相邻剑冢同时成笼：囚笼持续 3.5s、伤害 ×1.1');
+    const v156bHp0 = v156bE.hp;
+    updateTombs(0.6);
+    assert(Math.abs((v156bHp0 - v156bE.hp) - 10 * 0.25 * 1.1) < 0.01,
+      'V1.56b 4 个剑冢的囚笼每跳伤害提高 10%（基础 2.5 → 2.75）');
+    // 实战路径：3 个先成笼，第 4 个在囚笼存续期间落到附近 → 自动并入，+10% 伤害、剩余时间 +0.5s
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+    spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+    const v156bJoinE = enemies[enemies.length - 1]; v156bJoinE.devStatic = true; v156bJoinE.devPeaceful = true; v156bJoinE.hp = v156bJoinE.maxHp = 1e6;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+    updateTombs(1 / 60);
+    const v156bCage = cages[0];
+    const v156bT0 = v156bCage.t, v156bDur0 = v156bCage.dur;
+    spawnTomb(squad.x + 90, squad.y + 40, 0);
+    updateTombs(1 / 60);
+    assert(cages.length === 1 && cages[0].members.length === 4 && tombs[3].used
+      && Math.abs(cages[0].bonusMul - 1.1) < 1e-9
+      && Math.abs((cages[0].t - v156bT0) - (0.5 - 1 / 60)) < 1e-6 && Math.abs((cages[0].dur - v156bDur0) - 0.5) < 1e-9,
+      'V1.56b 囚笼存续时新落下的相邻剑冢会自动并入（4 个：伤害 ×1.1、持续时间 +0.5s）');
+    // 第 5 / 6 个继续叠加；总时长封顶 4.5s
+    spawnTomb(squad.x - 90, squad.y + 40, 0); updateTombs(1 / 60);
+    spawnTomb(squad.x, squad.y + 70, 0); updateTombs(1 / 60);
+    assert(cages[0].members.length === 6 && Math.abs(cages[0].bonusMul - 1.3) < 1e-9
+      && cages[0].dur <= 4.5 + 1e-9 && cages[0].t <= 4.5 + 1e-9,
+      'V1.56b 5 / 6 个剑冢继续叠加（6 个时伤害 ×1.3、时长封顶 4.5s）');
+    // 成员被击碎后规模加成回落（4 → 3，伤害加成回到 ×1.0）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
+    inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+    addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+    spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+    const v156bBrE = enemies[enemies.length - 1]; v156bBrE.devStatic = true; v156bBrE.devPeaceful = true; v156bBrE.hp = v156bBrE.maxHp = 1e6;
+    spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0);
+    spawnTomb(squad.x + 80, squad.y, 0); spawnTomb(squad.x, squad.y + 60, 0);
+    updateTombs(1 / 60);
+    let v156bNear = null, v156bNd = Infinity;
+    for (const t of tombs) {
+      const dd = Math.hypot(t.x - squad.x, t.y - (squad.y - 30));
+      if (dd < v156bNd) { v156bNd = dd; v156bNear = t; }
+    }
+    v156bNear.hp = 1;   // 只把「离敌人最近、会被笼内敌人攻击」的那个剑冢打残
+    updateTombs(0.6);
+    assert(cages.length === 1 && cages[0].members.length === 3 && Math.abs(cages[0].bonusMul - 1.0) < 1e-9,
+      'V1.56b 4 个剑冢的囚笼被打碎 1 个后仍保留（3 个继续），伤害加成回落到 ×1.0');
 
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
