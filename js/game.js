@@ -3660,7 +3660,7 @@ function buildUpgradePool() {
     if (poolGate(qi > 0) && poolGate(cardLv('sword-tomb') < 1)) {
       pool.push({
         id: 'sword-tomb', name: '飞剑：剑冢',
-        desc: `带剑印的敌人阵亡时原地落下幻影剑，对 ${TOMB_RADIUS}px 内敌人造成其生命上限 ${Math.round(TOMB_HP * 100)}% 的伤害并重新挂上剑印；有 ${Math.round(SWORD_TOMB.spawnChance * 100)}% 概率在原地留下剑冢（${SWORD_TOMB.life}s，每 ${SWORD_TOMB.shockSec}s 震荡周围 ${SWORD_TOMB.shockR}px 造成飞剑单次伤害 ${Math.round(SWORD_TOMB.shockPct * 100)}%）；相邻 ≤${SWORD_TOMB.linkDist}px 的 ${SWORD_TOMB.minCount} 个剑冢会组成囚笼把敌人关在里面并持续 ${SWORD_TOMB.cageDur}s（无协同向笼内发射可反弹的剑气，每次反弹伤害 ×${SWORD_TOMB.qiBounceMul} / 金雷竹剑持续落雷（吃闪电范围伤害）/ 火焰刀持续挂上可与点燃叠加的焰伤害），第 4 个起每多 1 个囚笼伤害 +${Math.round(SWORD_TOMB.extraDmgMul * 100)}%、持续 +${SWORD_TOMB.extraDur}s；剑冢可被笼内敌人与首领击碎（仅一次，需先选「剑气」）`,
+        desc: `带剑印的敌人阵亡时原地落下幻影剑，对 ${TOMB_RADIUS}px 内敌人造成其生命上限 ${Math.round(TOMB_HP * 100)}% 的伤害并重新挂上剑印；有 ${Math.round(SWORD_TOMB.spawnChance * 100)}% 概率在原地留下剑冢（${SWORD_TOMB.life}s，每 ${SWORD_TOMB.shockSec}s 震荡周围 ${SWORD_TOMB.shockR}px 造成飞剑单次伤害 ${Math.round(SWORD_TOMB.shockPct * 100)}%）；相邻 ≤${SWORD_TOMB.linkDist}px 的 ${SWORD_TOMB.minCount} 个剑冢会组成囚笼把敌人关在里面并持续 ${SWORD_TOMB.cageDur}s（无协同向笼内发射可反弹的剑气，每次反弹伤害 ×${SWORD_TOMB.qiBounceMul} / 金雷竹剑持续落雷（吃闪电范围伤害）/ 火焰刀持续挂上可与点燃叠加的焰伤害），囚笼持续伤害也会按剑印概率附带剑印；第 4 个起每多 1 个囚笼伤害 +${Math.round(SWORD_TOMB.extraDmgMul * 100)}%、持续 +${SWORD_TOMB.extraDur}s；剑冢可被笼内敌人与首领击碎（仅一次，需先选「剑气」）`,
         weight: 0.8, route: 'sword', apply() { markPick('sword-tomb'); },
       });
     }
@@ -7779,7 +7779,7 @@ function updateCageQis(dt) {
           if (Math.hypot(e.x - q.x, e.y - q.y) > SWORD_TOMB.qiR + e.r) continue;
           q.hit.add(e);
           inTombDmg++;
-          try { hitEnemy(e, cageQiHitDmg(q.dmg, q.bounces), 0, 0); } finally { inTombDmg--; }
+          try { hitEnemy(e, cageQiHitDmg(q.dmg, q.bounces), 0, 0); rollSwordMark(e); } finally { inTombDmg--; }
           if (q.dead) break;
         }
       }
@@ -7802,7 +7802,7 @@ function cageTick(c) {
         if (e.dead || e.hp <= 0) continue;
         if (!pointInPoly(e.x, e.y, c.poly)) continue;
         inTombDmg++;
-        try { strikeEnemy(e, dmg, hit); } finally { inTombDmg--; }
+        try { strikeEnemy(e, dmg, hit); rollSwordMark(e); } finally { inTombDmg--; }
       }
       return;
     }
@@ -7814,6 +7814,7 @@ function cageTick(c) {
         if (e.dead || e.hp <= 0) continue;
         if (!pointInPoly(e.x, e.y, c.poly)) continue;
         applyCageBurn(e, dps * (e.type === 'boss' ? 0.5 : 1), SWORD_TOMB.cageBurnTime);
+        rollSwordMark(e);   // 焰伤害每 0.5s 判定一次剑印（不随 DoT 每帧判定）
       }
     }
   });

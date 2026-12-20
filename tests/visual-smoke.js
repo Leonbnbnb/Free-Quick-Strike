@@ -2635,11 +2635,12 @@ async function visualChecks() {
     const evoRifleW = getWeapon('rifle'), evoSniperW = getWeapon('sniper');
     const evoRDmg0 = evoRifleW.dmgMul, evoSDmg0 = evoSniperW.dmgMul;
     const evoRSpd0 = evoRifleW.speedMul, evoSSpd0 = evoSniperW.speedMul;
+    const evoRPierce0 = evoRifleW.pierce || 0, evoSPierce0 = evoSniperW.pierce || 0;   // 初始可能带随机武器词条（穿透 / 弹速），按增量断言
     evoRifle153.apply(); evoSniper153.apply();
     assert(!/弹速/.test(evoRifle153.desc) && !/弹速/.test(evoSniper153.desc)
       && evoRifleW.speedMul === evoRSpd0 && evoSniperW.speedMul === evoSSpd0
       && Math.abs(evoRifleW.dmgMul / evoRDmg0 - 1.5) < 1e-9 && Math.abs(evoSniperW.dmgMul / evoSDmg0 - 1.7) < 1e-9
-      && evoRifleW.pierce === 3 && evoSniperW.pierce === 4,
+      && evoRifleW.pierce === evoRPierce0 + 3 && evoSniperW.pierce === evoSPierce0 + 3,
       'V1.53 步枪 / 狙击进化去除弹速加成（穿透 +3、伤害 +50% / +70% 不变）');
     // V1.53：武器专属卡牌用独立颜色区分（card.weapon + 「武器专属」标签；通用武器卡不加）
     visualSetup(); reset(); state = 'playing';
@@ -3083,6 +3084,57 @@ async function visualChecks() {
     let v156QRenderThrew = false;
     try { render(); } catch (err) { v156QRenderThrew = true; }
     assert(!v156QRenderThrew, 'V1.56 剑气渲染不抛错');
+    // 囚笼持续伤害也按剑印概率附带剑印（剑气 / 落雷 / 焰伤害三种分支）
+    {
+      const v156mSpawn = () => {
+        const pts = [[-30, -30], [0, -30], [30, -30], [-20, -50], [20, -50], [0, -60]];
+        for (const p of pts) {
+          spawnEnemy('grunt', squad.x + p[0], squad.y + p[1], { affixes: [] });
+          const e = enemies[enemies.length - 1];
+          e.devStatic = true; e.devPeaceful = true; e.hp = e.maxHp = 1e6; e.markT = 0;
+        }
+      };
+      // 火焰刀：每 0.5s 判定一次
+      visualSetup(); reset(20261220); state = 'playing';
+      enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; cageQis = []; tombSeq = 0;
+      inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+      addSummon('sword'); stats.swordLightning = false; stats.swordFire = true;
+      for (let i = 0; i < 4; i++) markPick('sword-mark');
+      v156mSpawn();
+      spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+      updateTombs(1 / 60);
+      updateTombs(0.6);
+      assert(cages.length === 1 && enemies.filter(e => e.markT > 0).length > 0,
+        'V1.56 火焰刀：牢笼焰伤害每 0.5s 按剑印概率附带剑印（4 个敌人被标记）');
+      // 金雷竹剑：每发落雷命中判定
+      visualSetup(); reset(20261220); state = 'playing';
+      enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; cageQis = []; tombSeq = 0;
+      inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+      addSummon('sword'); addSummon('lightning'); stats.swordLightning = true; stats.swordFire = false;
+      for (let i = 0; i < 4; i++) markPick('sword-mark');
+      v156mSpawn();
+      spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+      updateTombs(1 / 60);
+      updateTombs(0.6);
+      assert(cages.length === 1 && enemies.filter(e => e.markT > 0).length > 0,
+        'V1.56 金雷竹剑：牢笼落雷命中时按剑印概率附带剑印');
+      // 无协同：每枚剑气命中判定（连发 3 轮确保样本）
+      visualSetup(); reset(20261220); state = 'playing';
+      enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; cageQis = []; tombSeq = 0;
+      inTombDmg = 0; obstacles = []; weapons = []; vines = [];
+      addSummon('sword'); stats.swordLightning = false; stats.swordFire = false;
+      for (let i = 0; i < 4; i++) markPick('sword-mark');
+      spawnEnemy('grunt', squad.x - 30, squad.y - 30, { affixes: [] });
+      spawnEnemy('grunt', squad.x, squad.y - 30, { affixes: [] });
+      spawnEnemy('grunt', squad.x + 30, squad.y - 30, { affixes: [] });
+      for (const e of enemies) { e.devStatic = true; e.devPeaceful = true; e.hp = e.maxHp = 1e6; e.markT = 0; }
+      spawnTomb(squad.x - 80, squad.y, 0); spawnTomb(squad.x, squad.y - 90, 0); spawnTomb(squad.x + 80, squad.y, 0);
+      updateTombs(1 / 60);
+      spawnCageQis(cages[0]); spawnCageQis(cages[0]); spawnCageQis(cages[0]);
+      updateCageQis(0.5);
+      assert(enemies.filter(e => e.markT > 0).length > 0,
+        'V1.56 无协同：牢笼剑气命中时按剑印概率附带剑印');
+    }
     // 快照 / 读档 / 渲染
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
