@@ -3219,6 +3219,163 @@ async function visualChecks() {
     assert(cages.length === 1 && cages[0].members.length === 3 && Math.abs(cages[0].bonusMul - 1.0) < 1e-9,
       'V1.56b 4 个剑冢的囚笼被打碎 1 个后仍保留（3 个继续），伤害加成回落到 ×1.0');
 
+    // ==================== V1.56c：镰刀协同（紫电雷镰 / 烈焰镰）+ 初始环绕扩大 + 死神镰刀秒杀 + 处决线 ====================
+    // 1) 初始环绕半径 52 → 70；70px 处命中、150px 处打不到
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; obstacles = []; weapons = [];
+    addSummon('scythe');
+    const v156cSc = getSummon('scythe'); v156cSc.orbitAngle = 0;
+    const v156cAn = scytheAnchor();
+    spawnEnemy('grunt', v156cAn.x + 70, v156cAn.y, { affixes: [] });
+    const v156cG70 = enemies[enemies.length - 1];
+    v156cG70.devStatic = true; v156cG70.devPeaceful = true; v156cG70.hp = v156cG70.maxHp = 1000;
+    updateScythe(v156cSc, 0);
+    spawnEnemy('grunt', v156cAn.x + 150, v156cAn.y, { affixes: [] });
+    const v156cG150 = enemies[enemies.length - 1];
+    v156cG150.devStatic = true; v156cG150.devPeaceful = true; v156cG150.hp = v156cG150.maxHp = 1000;
+    updateScythe(v156cSc, 0);
+    assert(SUMMON_DEFS.scythe.orbitRadius === 70 && v156cG70.hp < 1000 && v156cG150.hp === 1000,
+      'V1.56 镰刀初始环绕范围扩大：半径 52 → 70（70px 处命中、150px 处仍打不到）');
+    // 2) 协同卡：紫电雷镰 / 烈焰镰（前置、二选一、生效）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; weapons = [];
+    const v156cTh = BOSS_BUFFS.find(b => b.id === 'syn-thunder-scythe');
+    const v156cFi = BOSS_BUFFS.find(b => b.id === 'syn-fire-scythe');
+    assert(!!v156cTh && !!v156cFi && v156cTh.name === '紫电雷镰' && v156cFi.name === '烈焰镰'
+      && v156cTh.synergy && v156cFi.synergy && v156cTh.once && v156cFi.once
+      && v156cTh.exclusive === 'scythe-enchant' && v156cFi.exclusive === 'scythe-enchant',
+      'V1.56 镰刀协同卡：紫电雷镰 / 烈焰镰（首领奖励、一次性、二选一）');
+    assert(!v156cTh.req() && !v156cFi.req(), 'V1.56 镰刀协同卡：没有镰刀时前置不成立');
+    addSummon('scythe');
+    assert(!v156cTh.req() && !v156cFi.req(), 'V1.56 镰刀协同卡：缺雷电 / 火焰附魔时前置不成立');
+    addSummon('lightning');
+    assert(v156cTh.req() && !v156cFi.req(), 'V1.56 紫电雷镰：镰刀 + 雷电后前置成立');
+    markPick('enchant-fire');
+    assert(v156cFi.req(), 'V1.56 烈焰镰：镰刀 + 火焰附魔后前置成立');
+    v156cTh.apply(); appliedIds.add('syn-thunder-scythe');
+    assert(stats.scytheLightning === true && stats.scytheFire === false && getSummon('scythe').enchant === 'lightning'
+      && hasExclusivePicked('scythe-enchant') && !hasExclusivePicked('sword-enchant'),
+      'V1.56 紫电雷镰生效：scytheLightning + 刀刃闪电特效 + 锁定镰刀协同二选一（不影响飞剑二选一）');
+    // 3) 紫电雷镰：命中时 40% 概率追加雷击（雷击的 70% = 12.6）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; lightningBolts = [];
+    addSummon('scythe'); addSummon('lightning');
+    stats.scytheLightning = true; stats.scytheFire = false;
+    const v156cSc2 = getSummon('scythe'); v156cSc2.orbitAngle = 0; v156cSc2.enchant = 'lightning';
+    const v156cAn2 = scytheAnchor();
+    spawnEnemy('grunt', v156cAn2.x + 70, v156cAn2.y, { affixes: [] });
+    const v156cThE = enemies[enemies.length - 1];
+    v156cThE.devStatic = true; v156cThE.devPeaceful = true; v156cThE.hp = v156cThE.maxHp = 1000;
+    const v156cRngA = rng.combat;
+    rng.combat = () => 0.1;   // < 40% → 必触发
+    updateScythe(v156cSc2, 0);
+    rng.combat = v156cRngA;
+    assert(lightningBolts.length === 1 && Math.abs((1000 - v156cThE.hp) - (10 + 18 * 0.7)) < 1e-6,
+      'V1.56 紫电雷镰：镰刀命中时 40% 概率追加一次雷击（伤害 = 雷击的 70% = 12.6，本次合计 10 + 12.6）');
+    // 4) 烈焰镰：命中时 40% 概率点燃
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; lightningBolts = [];
+    addSummon('scythe');
+    stats.scytheLightning = false; stats.scytheFire = true;
+    const v156cSc3 = getSummon('scythe'); v156cSc3.orbitAngle = 0; v156cSc3.enchant = 'fire';
+    const v156cAn3 = scytheAnchor();
+    spawnEnemy('grunt', v156cAn3.x + 70, v156cAn3.y, { affixes: [] });
+    const v156cFiE = enemies[enemies.length - 1];
+    v156cFiE.devStatic = true; v156cFiE.devPeaceful = true; v156cFiE.hp = v156cFiE.maxHp = 1000;
+    const v156cRngB = rng.combat;
+    rng.combat = () => 0.1;
+    updateScythe(v156cSc3, 0);
+    rng.combat = v156cRngB;
+    assert(v156cFiE.burnT > 0 && Math.abs(v156cFiE.burnDps - BURN_DPS) < 1e-9 && lightningBolts.length === 0,
+      'V1.56 烈焰镰：镰刀命中时 40% 概率点燃目标（BURN_DPS / BURN_TIME），不触发电系');
+    // 5) 死神镰刀：1% 概率直接秒杀（含精英）；Boss 改为 10% 最大生命
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; lightningBolts = [];
+    addSummon('scythe');
+    const v156cEv = getSummon('scythe'); v156cEv.orbitAngle = 0;
+    const v156cEvo = EVOLUTIONS.find(e => e.id === 'evo-scythe');
+    v156cEv.lifesteal = 0.10; v156cEv.blockChance = 0.25;
+    assert(v156cEvo.req() && v156cEvo.desc.includes('1%') && v156cEvo.desc.includes('10%'),
+      'V1.56 死神镰刀进化卡面写明：1% 概率秒杀（含精英）/ Boss 受到 10% 最大生命伤害');
+    v156cEvo.apply();
+    assert(v156cEv.evolved === true && v156cEv.extraCount === 2, 'V1.56 死神镰刀进化写入 evolved 标记（外观切换为粉紫配色）');
+    const v156cAn4 = scytheAnchor();
+    spawnEnemy('grunt', v156cAn4.x + 70, v156cAn4.y, { affixes: [] });
+    const v156cG1 = enemies[enemies.length - 1];
+    v156cG1.devStatic = true; v156cG1.devPeaceful = true; v156cG1.hp = v156cG1.maxHp = 1000;
+    v156cEv.evolved = false;   // 先验证未进化不会触发
+    const v156cRngC = rng.combat;
+    rng.combat = () => 0.001;
+    updateScythe(v156cEv, 0);
+    assert(!v156cG1.dead, 'V1.56 未进化镰刀不会触发 1% 秒杀');
+    v156cEv.evolved = true;
+    v156cG1.scytheT = 0;
+    updateScythe(v156cEv, 0);
+    rng.combat = v156cRngC;
+    assert(v156cG1.dead, 'V1.56 死神镰刀：每次攻击 1% 概率直接秒杀普通敌人');
+    spawnEnemy('elite', v156cAn4.x + 70, v156cAn4.y, { affixes: [] });
+    const v156cEl1 = enemies[enemies.length - 1];
+    v156cEl1.devStatic = true; v156cEl1.devPeaceful = true; v156cEl1.hp = v156cEl1.maxHp = 5000;
+    rng.combat = () => 0.005;
+    const v156cElReaped = tryEvoScytheReap(v156cEl1);
+    rng.combat = v156cRngC;
+    assert(v156cElReaped === true && v156cEl1.dead === true, 'V1.56 死神镰刀秒杀包含精英怪');
+    spawnEnemy('grunt', v156cAn4.x + 70, v156cAn4.y, { affixes: [] });
+    const v156cGNo = enemies[enemies.length - 1];
+    v156cGNo.devStatic = true; v156cGNo.devPeaceful = true; v156cGNo.hp = v156cGNo.maxHp = 1000;
+    rng.combat = () => 0.02;
+    const v156cNoReap = tryEvoScytheReap(v156cGNo);
+    rng.combat = v156cRngC;
+    assert(v156cNoReap === false && v156cGNo.hp === 1000 && !v156cGNo.dead, 'V1.56 死神镰刀秒杀按 1% 判定：概率未命中时敌人不受伤');
+    spawnEnemy('boss', v156cAn4.x + 70, v156cAn4.y, { noDrop: true });
+    const v156cBoss1 = enemies[enemies.length - 1];
+    v156cBoss1.devStatic = true; v156cBoss1.devPeaceful = true;
+    v156cBoss1.x = v156cAn4.x + 70; v156cBoss1.y = v156cAn4.y;
+    const v156cBossHp = v156cBoss1.maxHp;
+    v156cBoss1.hp = v156cBossHp;
+    rng.combat = () => 0.005;
+    const v156cBossReap = tryEvoScytheReap(v156cBoss1);
+    rng.combat = v156cRngC;
+    assert(v156cBossReap && !v156cBoss1.dead && Math.abs((v156cBossHp - v156cBoss1.hp) - v156cBossHp * 0.10) < 1e-6,
+      'V1.56 死神镰刀面对 Boss：不秒杀，改为扣除最大生命 10%');
+    // 6) 镰刀「死神降临」处决线：血条上按 15% 标出红色竖线（获得后显示）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; weapons = [];
+    const v156cMk = scytheExecuteMarkGeom({ x: 300, y: 300, r: 20 }, 200);
+    assert(!hasScytheExecute() && Math.abs(v156cMk.x - (300 - 20 + 40 * 0.15)) < 1e-9 && v156cMk.y === 200,
+      'V1.56 镰刀处决线几何：按 15% 比例画在血条上；未获得「死神降临」时不显示');
+    markPick('scythe-execute');
+    assert(hasScytheExecute(), 'V1.56 获得镰刀「死神降临」后显示红色处决线');
+    // 7) 渲染：雷 / 火刀刃特效、死神镰刀配色、处决线同时存在不抛错
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = [];
+    addSummon('scythe'); addSummon('lightning');
+    markPick('scythe-execute');
+    markPick('enchant-fire');
+    const v156cRSc = getSummon('scythe');
+    v156cRSc.lifesteal = 0.10; v156cRSc.blockChance = 0.25;
+    EVOLUTIONS.find(e => e.id === 'evo-scythe').apply();
+    BOSS_BUFFS.find(b => b.id === 'syn-thunder-scythe').apply();
+    spawnEnemy('grunt', squad.x + 90, squad.y, { affixes: [] });
+    let v156cRenderThrew = false;
+    try {
+      render(); render();
+      v156cRSc.enchant = 'fire'; render();
+      delete v156cRSc.enchant; render();
+    } catch (err) { v156cRenderThrew = true; }
+    assert(!v156cRenderThrew, 'V1.56 渲染：紫电雷镰 / 烈焰镰刀刃特效、死神镰刀配色与红色处决线不抛错');
+    // 8) 读档：镰刀 evolved / enchant 按已获得状态恢复（兼容旧快照）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; weapons = []; addSummon('scythe');
+    stats.scytheLightning = true; stats.scytheFire = false;
+    appliedIds.add('evo-scythe');
+    const v156cSnap = snapshotRun();
+    delete v156cSnap.summons[0].evolved;
+    delete v156cSnap.summons[0].enchant;
+    assert(restoreRun(v156cSnap) && getSummon('scythe').evolved === true && getSummon('scythe').enchant === 'lightning'
+      && stats.scytheLightning === true && stats.scytheFire === false,
+      'V1.56 读档：镰刀进化 evolved 与协同刀刃特效按已获得状态恢复（兼容旧快照）');
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';

@@ -1372,7 +1372,7 @@ const ELEMENT_DEFS = {
 // 召唤物（局内获得，走「召唤物伤害」乘区）
 const SUMMON_DEFS = {
   scythe: {
-    cls: 'summon', name: '镰刀', dmg: 10, orbitSpeed: 3.5, orbitRadius: 52, size: 15, hitR: 30, hitCd: 0.16, color: '#e8e8e8', baseCount: 1,   // V1.54：初始体积 12 → 15、判定半径 24 → 30
+    cls: 'summon', name: '镰刀', dmg: 10, orbitSpeed: 3.5, orbitRadius: 70, size: 15, hitR: 30, hitCd: 0.16, color: '#e8e8e8', baseCount: 1,   // V1.54：初始体积 12 → 15、判定半径 24 → 30；V1.56：环绕半径 52 → 70（初始距离角色更远）
     init: { orbitAngle: 0, sizeMul: 1, blockChance: 0.10, knockback: false, lifesteal: 0 },
   },
   sword: {
@@ -1808,6 +1808,8 @@ const OVERLOAD_DMG = 25;                             // 过载：闪电击中燃
 const OVERLOAD_RADIUS = 60;                          // 过载：爆炸半径
 const SYNERGY_SWORD_CHANCE = 0.4;                    // 金雷竹剑 / 火焰刀：飞剑命中时的触发概率
 const SYNERGY_LIGHTNING_PCT = 0.7;                   // 金雷竹剑：追加雷击 = 雷击伤害的 70%
+const SYNERGY_SCYTHE_CHANCE = 0.4;                   // 紫电雷镰 / 烈焰镰：镰刀命中时的触发概率（V1.56）
+const SYNERGY_SCYTHE_LIGHTNING_PCT = 0.7;            // 紫电雷镰：追加雷击 = 雷击伤害的 70%（V1.56）
 
 const BOSS_BUFFS = [
   // V1.44：子弹系 Boss 奖励修正「净 DPS 为负」的问题（狂暴旧 1.66×0.5=0.83、力量权柄旧 1.5×0.8=1.20），
@@ -1850,6 +1852,18 @@ const BOSS_BUFFS = [
     apply() { stats.swordFire = true; },
   },
   {
+    id: 'syn-thunder-scythe', name: '紫电雷镰', synergy: true, once: true, exclusive: 'scythe-enchant',
+    desc: `镰刀攻击敌人时 ${Math.round(SYNERGY_SCYTHE_CHANCE * 100)}% 概率追加一次雷击（伤害为雷击的 ${Math.round(SYNERGY_SCYTHE_LIGHTNING_PCT * 100)}%），刀刃附带闪电特效（需「召唤：镰刀」+「元素：雷电」，与「烈焰镰」二选一）`,
+    req: () => hasSummon('scythe') && hasSummon('lightning'),
+    apply() { stats.scytheLightning = true; const s = getSummon('scythe'); if (s) s.enchant = 'lightning'; },
+  },
+  {
+    id: 'syn-fire-scythe', name: '烈焰镰', synergy: true, once: true, exclusive: 'scythe-enchant',
+    desc: `镰刀攻击敌人时 ${Math.round(SYNERGY_SCYTHE_CHANCE * 100)}% 概率点燃目标，刀刃附带火焰特效（需「召唤：镰刀」+「火焰附魔」，与「紫电雷镰」二选一）`,
+    req: () => hasSummon('scythe') && cardLv('enchant-fire') > 0,
+    apply() { stats.scytheFire = true; const s = getSummon('scythe'); if (s) s.enchant = 'fire'; },
+  },
+  {
     id: 'syn-all-in', name: '我摊牌了不装了', synergy: true, once: true,
     desc: '移速清零（原地不动）、免伤 +40%（受伤 ×0.6）、拾取范围 +200%、子弹伤害 +200%、元素伤害 +50%、每秒回复清零（需已有元素伤害来源与武器）（仅一次）',
     req: () => hasElementalSource() && weapons.length > 0,
@@ -1879,6 +1893,10 @@ const BOSS_BUFFS = [
 function hasExclusivePicked(group) {
   return BOSS_BUFFS.some(b => b.exclusive === group && appliedIds.has(b.id));
 }
+
+// 进化 · 死神镰刀（V1.56）：每次攻击 1% 概率直接秒杀敌人（精英同样秒杀）；Boss 改为受到生命上限 10% 的伤害
+const EVO_SCYTHE_KILL_CHANCE = 0.01;
+const EVO_SCYTHE_BOSS_HP = 0.10;
 
 // 进化（终极形态）：需要本路线强化达到一定次数 + 满足专属前置，之后以低权重随机出现
 const EVOLUTIONS = [
@@ -1919,10 +1937,10 @@ const EVOLUTIONS = [
     apply() { const s = getSummon('lightning'); s.chainLv = Math.min(4, (s.chainLv || 0) + 2); summonMul('lightning', 1.3); },
   },
   {
-    id: 'evo-scythe', name: '进化 · 死神镰刀', desc: '镰刀：数量 +2、伤害 +40%、吸血 30%、子弹碰到刀刃即被斩落',
+    id: 'evo-scythe', name: '进化 · 死神镰刀', desc: `镰刀：数量 +2、伤害 +40%、吸血 30%、子弹碰到刀刃即被斩落；每次攻击 ${Math.round(EVO_SCYTHE_KILL_CHANCE * 100)}% 概率直接秒杀敌人（精英也会被秒杀；Boss 改为受到最大生命 ${Math.round(EVO_SCYTHE_BOSS_HP * 100)}% 的伤害）`,
     route: 'scythe', need: 3,
     req: () => { const s = getSummon('scythe'); return !!s && (s.lifesteal || 0) >= 0.10 && (s.blockChance || 0.10) > 0.10; },
-    apply() { const s = getSummon('scythe'); s.extraCount += 2; summonMore('scythe', 1.4); s.blockChance = 1; s.lifesteal = 0.30; },
+    apply() { const s = getSummon('scythe'); s.extraCount += 2; summonMore('scythe', 1.4); s.blockChance = 1; s.lifesteal = 0.30; s.evolved = true; },
   },
   {
     id: 'evo-sword', name: '进化 · 万剑归宗', desc: '飞剑：数量 +2、连斩 +2、伤害 +40%',
@@ -2206,6 +2224,8 @@ let stats = {
   overload: false,         // 协同「过载」
   swordLightning: false,   // 协同「金雷竹剑」
   swordFire: false,        // 协同「火焰刀」
+  scytheLightning: false,  // 协同「紫电雷镰」（V1.56）
+  scytheFire: false,       // 协同「烈焰镰」（V1.56）
   atomicGuard: false,      // 协同「原子守护」
 };
 
@@ -5037,6 +5057,8 @@ function restoreRun(s) {
     stats.overload = !!stats.overload;
     stats.swordLightning = !!stats.swordLightning;
     stats.swordFire = !!stats.swordFire;
+    stats.scytheLightning = !!stats.scytheLightning;
+    stats.scytheFire = !!stats.scytheFire;
     stats.atomicGuard = !!stats.atomicGuard;
     refreshGearGlobals();                      // 倍率不进快照：按当前装备重算
     rngRestore({ seed: s.seed, counts: s.rngCounts });   // 随机流推回存档时的位置（旧档没有 seed 则保持当前流）
@@ -5122,6 +5144,12 @@ function restoreRun(s) {
       Object.entries(def.init || {}).forEach(([k, v]) => { if (s[k] === undefined) s[k] = v; });
       // 旧版雷电用 chain（链式反应，最多 3）描述额外闪电，迁移到新的 chainLv（1~4 道）
       if (s.type === 'lightning' && s.chain !== undefined && !s.chainLv) s.chainLv = Math.min(4, s.chain);
+      // V1.56：镰刀进化 / 协同的视觉标记按已获得状态补齐（旧快照没有 evolved / enchant）
+      if (s.type === 'scythe') {
+        if (appliedIds.has('evo-scythe')) s.evolved = true;
+        if (stats.scytheLightning) s.enchant = 'lightning';
+        else if (stats.scytheFire) s.enchant = 'fire';
+      }
       refreshSummonMul(s);          // 旧快照的 dmgMul 里带着旧下限，统一重算
     });
     if (pet && pet.baseMul) pet.dmgMul = pet.baseMul * (1 + (pet.dmgAdd || 0));   // 同上
@@ -5171,7 +5199,7 @@ function defaultStats() {
     // 守护线 / 巨人线 / 协同技（V1.35）
     guardianShieldAdd: 0, guardianMove: 0, shieldThornsPct: 0, shieldBurstPct: 0, shieldRegenCut: 0,
     bodyMul: 1,
-    frostfire: false, overload: false, swordLightning: false, swordFire: false, atomicGuard: false,
+    frostfire: false, overload: false, swordLightning: false, swordFire: false, scytheLightning: false, scytheFire: false, atomicGuard: false,
   };
 }
 
@@ -6091,13 +6119,23 @@ function updateScythe(s, prevAngle) {
         hitEnemy(e, dealt, 0, 0);
         if (s.lifesteal > 0) leechHeal(dmg * s.lifesteal);       // 吸血（饮血卡 / 进化 · 死神镰刀）
         if (reapLv > 0) leechHeal(dealt * SCYTHE_REAP_LEECH[reapLv - 1], '#ff8f9a');   // 噬魂：割裂目标额外回血
-        tryExecute(e);                                          // 死神降临：处决线以下直接斩落
-        if (s.knockback && e.kbT <= 0 && e.type !== 'boss') {   // Boss 免疫击退
-          const kx = e.x - nx, ky = e.y - ny;
-          const kl = Math.hypot(kx, ky) || 1;
-          e.kbx = (kx / kl) * 240;
-          e.kby = (ky / kl) * 240;
-          e.kbT = 1; // 1 秒击退抗性
+        // 协同「紫电雷镰」/「烈焰镰」（V1.56）：镰刀命中时按概率追加雷击 / 点燃（二选一，见 exclusive）
+        if (e.hp > 0 && stats.scytheLightning && rngCombat() < SYNERGY_SCYTHE_CHANCE) {
+          strikeEnemy(e, lightningBoltDamage(SYNERGY_SCYTHE_LIGHTNING_PCT), new Set());
+        }
+        if (e.hp > 0 && stats.scytheFire && rngCombat() < SYNERGY_SCYTHE_CHANCE) {
+          applyBurn(e, BURN_DPS, BURN_TIME);
+        }
+        const reaped = !!(s.evolved && tryEvoScytheReap(e));     // 进化 · 死神镰刀：1% 概率直接秒杀（Boss 改为 10% 最大生命）
+        if (!reaped) {
+          tryExecute(e);                                        // 死神降临：处决线以下直接斩落
+          if (s.knockback && !e.dead && e.kbT <= 0 && e.type !== 'boss') {   // Boss 免疫击退
+            const kx = e.x - nx, ky = e.y - ny;
+            const kl = Math.hypot(kx, ky) || 1;
+            e.kbx = (kx / kl) * 240;
+            e.kby = (ky / kl) * 240;
+            e.kbT = 1; // 1 秒击退抗性
+          }
         }
         e.scytheT = gameTime;
       }
@@ -7551,6 +7589,28 @@ function tryExecute(e) {
     creditPlayer(idOfActive(), e.hp, false);     // 处决普通怪：把它剩下的血量记进战绩
     spawnFloatText(e.x, e.y - e.r - 16, '处决', '#ff6b6b');
     spawnParticles(e.x, e.y, '#ff6b6b', 12);
+    e.hp = 0;
+    killEnemy(e);
+  }
+  return true;
+}
+
+// 进化 · 死神镰刀（V1.56）：每次攻击 1% 概率直接秒杀敌人（精英同样秒杀），Boss 改为受到生命上限 10% 的伤害。
+// 秒杀 / Boss 伤害均不进任何伤害乘区（与「死神降临」同一口径），并记入当前生效玩家的战绩。
+function tryEvoScytheReap(e) {
+  if (!e || e.dead || e.hp <= 0) return false;
+  if (rngCombat() >= EVO_SCYTHE_KILL_CHANCE) return false;
+  if (e.type === 'boss') {
+    const dmg = e.maxHp * EVO_SCYTHE_BOSS_HP;
+    e.hp -= dmg;
+    creditPlayer(idOfActive(), dmg, false);
+    spawnDamageNumber(e.x, e.y - e.r - 10, dmg, '#efb4d6');
+    spawnFloatText(e.x, e.y - e.r - 26, '死神收割', '#efb4d6');
+    if (e.hp <= 0) killEnemy(e);
+  } else {
+    creditPlayer(idOfActive(), e.hp, false);     // 秒杀：把剩余血量记进战绩
+    spawnFloatText(e.x, e.y - e.r - 16, '死神收割', '#efb4d6');
+    spawnParticles(e.x, e.y, '#efb4d6', 14);
     e.hp = 0;
     killEnemy(e);
   }
@@ -10855,6 +10915,12 @@ function executeMarkGeom(e, barY) {
   const bw = (e.r || 0) * 2;
   return { x: e.x - bw / 2 + bw * executeLineOf(e), y: barY };
 }
+//   V1.56 镰刀「死神降临」处决线 = 血条上按 EXECUTE_HP（15%）标出的红色竖线（与狙击白线并存）
+function hasScytheExecute() { return cardLv('scythe-execute') > 0; }
+function scytheExecuteMarkGeom(e, barY) {
+  const bw = (e.r || 0) * 2;
+  return { x: e.x - bw / 2 + bw * EXECUTE_HP, y: barY };
+}
 
 // 首领竞技场：地面红环 + 呼吸脉冲，明确「能走到哪里」
 function drawBossArena() {
@@ -11917,31 +11983,34 @@ function drawSummons() {
     const size = def.size * (s.sizeMul || 1);
     const rad = def.orbitRadius;                    // 与伤害判定一致：环半径固定
     const anchor = scytheAnchor();
+    const enchant = s.enchant || null;              // V1.56：协同「紫电雷镰 / 烈焰镰」的刀刃特效
     for (let i = 0; i < cnt; i++) {
       const a = (s.orbitAngle || 0) + (Math.PI * 2 / cnt) * i;
       const bx = anchor.x + Math.cos(a) * rad;
       const by = anchor.y + Math.sin(a) * rad;
       ctx.save();
       // 挥砍残影：贴着轨道的一小段弧
-      ctx.strokeStyle = s.evolved ? '#efb4d655' : '#a0dac455'; ctx.lineWidth = 9;
+      ctx.strokeStyle = enchant === 'lightning' ? '#9de0ff66' : enchant === 'fire' ? '#ff9d5c66' : (s.evolved ? '#efb4d655' : '#a0dac455'); ctx.lineWidth = 9;
       ctx.beginPath(); ctx.arc(anchor.x, anchor.y, rad, a - .7, a); ctx.stroke();
       // 刀杆：从轨道内侧指向刀刃（辐条式），末端有金属箍
       ctx.strokeStyle = s.evolved ? '#6d3f5c' : '#3f5f58'; ctx.lineWidth = 4;
       ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(bx - Math.cos(a) * 14, by - Math.sin(a) * 14); ctx.lineTo(bx + Math.cos(a) * 4, by + Math.sin(a) * 4); ctx.stroke();
       ctx.restore();
-      drawScytheBlade(bx, by, a, size, s.evolved);
+      drawScytheBlade(bx, by, a, size, s.evolved, enchant);
     }
   });
 }
 
 // 镰刀刀刃（V1.35 重画）：月牙形刀身（金属渐变 + 外刃高光 + 收尖），沿轨道切线展开，
 // 看上去像在「横扫」。旧版只是「一个粗圆弧 + 一个灰圆」，更像甜甜圈而不是刀。
-function drawScytheBlade(bx, by, a, size, evolved) {
-  const steelHi = evolved ? '#ffe6f6' : '#f2fffa';
-  const steelMid = evolved ? '#e39ac9' : '#9bdcc4';
-  const steelLo = evolved ? '#7d3f68' : '#2f5c52';
-  const edge = evolved ? 'rgba(120,40,95,0.75)' : 'rgba(22,52,48,0.75)';
+function drawScytheBlade(bx, by, a, size, evolved, enchant) {
+  let steelHi = evolved ? '#ffe6f6' : '#f2fffa';
+  let steelMid = evolved ? '#e39ac9' : '#9bdcc4';
+  let steelLo = evolved ? '#7d3f68' : '#2f5c52';
+  let edge = evolved ? 'rgba(120,40,95,0.75)' : 'rgba(22,52,48,0.75)';
+  if (enchant === 'lightning') { steelHi = '#f4fbff'; steelMid = '#9fdcff'; steelLo = '#2f6f9c'; edge = 'rgba(30,80,130,0.8)'; }
+  else if (enchant === 'fire') { steelHi = '#fff3d6'; steelMid = '#ffab5e'; steelLo = '#a23a1f'; edge = 'rgba(110,35,15,0.8)'; }
   ctx.save();
   ctx.translate(bx, by);
   ctx.rotate(a + Math.PI / 2);                     // +x 指向刀刃展开方向（轨道切线）
@@ -13185,6 +13254,7 @@ function drawEnemyWarnings(e) {
 
 function drawEnemies() {
   const showExecLine = hasExecuteWeapon();   // V1.55：只有拿到狙击「斩首」后才标斩杀线
+  const showScytheExecLine = hasScytheExecute();   // V1.56：拿到镰刀「死神降临」后标 15% 处决线
   enemies.forEach(e => {
     if (e.dead) return;
     const def = ENEMY_TYPES[e.type];
@@ -13363,6 +13433,14 @@ function drawEnemies() {
       ctx.fillStyle = 'rgba(15,25,30,0.9)';
       ctx.fillRect(mk.x - 1.5, mk.y - 2, 3, 8);
       ctx.fillStyle = '#ffffff';
+      ctx.fillRect(mk.x - 0.75, mk.y - 1.5, 1.5, 7);
+    }
+    // V1.56：拥有镰刀「死神降临」时，在血条上标出 15% 处决线（红色，与狙击白色斩首线并存）
+    if (showScytheExecLine) {
+      const mk = scytheExecuteMarkGeom(e, barY);
+      ctx.fillStyle = 'rgba(30,10,15,0.9)';
+      ctx.fillRect(mk.x - 1.5, mk.y - 2, 3, 8);
+      ctx.fillStyle = '#ff6b6b';
       ctx.fillRect(mk.x - 0.75, mk.y - 1.5, 1.5, 7);
     }
     // V1.45 机枪过热层数：血条下方 6 格橙色小条（满层转亮橙红）
