@@ -1906,8 +1906,8 @@ async function visualChecks() {
       'V1.45 机枪「过热膛线」：敌人最多 6 层、每层 +2.5%、满层穿透 +2，只写 weapon.overheat');
     pk = perkV145('sniper', 'sniper-execute');
     assert(pk.w.execute === true && pk.w.dmgMul === pk.before.dmgMul && pk.w.rateMul === pk.before.rate
-      && pk.c.desc.includes('25%') && pk.c.desc.includes('15%') && pk.c.desc.includes('10%') && pk.c.desc.includes('999'),
-      'V1.49 狙击「斩首」：回调为普通 25% / 精英 15% / 首领 10%，处决显示 999，只写 weapon.execute');
+      && pk.c.desc.includes('25%') && pk.c.desc.includes('15%') && pk.c.desc.includes('10%') && pk.c.desc.includes('9999'),
+      'V1.49 狙击「斩首」：回调为普通 25% / 精英 15% / 首领 10%，处决显示 9999，只写 weapon.execute');
     // 步枪弱点：强制触发时 ×2 且伤害数字为金色暴击样式
     visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; damageNumbers = []; weapons = [];
     addWeapon('rifle');
@@ -2004,7 +2004,7 @@ async function visualChecks() {
     ohE.heat = 3; ohE.heatT = gameTime - (LASER_OVERHEAT.decaySec + 0.1);
     updateEnemies(1 / 60);
     assert(ohE.heat === 2, 'V1.45 机枪过热：3 秒未命中掉 1 层（3 → 2）');
-    // 狙击斩首：按怪档斩杀线（普通 25% / 精英 15% / 树怪 15% / 首领 10%），处决显示白色 999
+    // 狙击斩首：按怪档斩杀线（普通 25% / 精英 15% / 树怪 15% / 首领 10%），处决显示白色 9999
     visualSetup(); reset(); state = 'playing'; enemies = []; enemyBullets = []; damageNumbers = []; weapons = [];
     addWeapon('sniper');
     spawnEnemy('grunt', squad.x + 60, squad.y, { affixes: [] });
@@ -2015,8 +2015,8 @@ async function visualChecks() {
     const bExec = { x: exGrunt.x, y: exGrunt.y, vx: 0, vy: 0, dmg: 1, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, exec: true };
     stepBullet(bExec, 1 / 60);
     assert(exGrunt.dead === true && exGrunt.hp <= 0
-      && damageNumbers.some(d => d.crit && d.value === 999 && d.color === '#ffffff'),
-      'V1.45 狙击斩首：19% 血的普通怪被直接处决（1 伤子弹即击杀），显示白色 999 暴击样式');
+      && damageNumbers.some(d => d.crit && d.value === 9999 && d.color === '#ffffff'),
+      'V1.45 狙击斩首：19% 血的普通怪被直接处决（1 伤子弹即击杀），显示白色 9999 暴击样式');
     enemies = []; spawnEnemy('elite', squad.x + 60, squad.y, { affixes: [] });
     const exElite = enemies[0]; exElite.hp = exElite.maxHp * 0.18; exElite.devStatic = true; exElite.devPeaceful = true;
     const bExec2 = { x: exElite.x, y: exElite.y, vx: 0, vy: 0, dmg: 1, r: 3, aoe: 0, burnDps: 0, burnTime: 0, color: '#fff', pierce: 0, hit: null, exec: true };

@@ -3481,7 +3481,7 @@ function buildUpgradePool() {
     if (!appliedIds.has('sniper-execute')) {
       pool.push({
         id: 'sniper-execute', name: '狙击：斩首',
-        desc: `狙击命中时若目标生命已低于斩杀线则直接处决：普通 ${Math.round(SNIPER_EXECUTE.normal * 100)}% / 精英 ${Math.round(SNIPER_EXECUTE.elite * 100)}% / 首领 ${Math.round(SNIPER_EXECUTE.boss * 100)}%（显示白色 999，仅一次）`,
+        desc: `狙击命中时若目标生命已低于斩杀线则直接处决：普通 ${Math.round(SNIPER_EXECUTE.normal * 100)}% / 精英 ${Math.round(SNIPER_EXECUTE.elite * 100)}% / 首领 ${Math.round(SNIPER_EXECUTE.boss * 100)}%（显示白色 9999，仅一次）`,
         weight: 0.4, route: 'sniper', weaponCard: true,
         apply() { const w = getWeapon('sniper'); if (w) w.execute = true; },
       });
@@ -8285,8 +8285,8 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
     if (e.shield <= 0) spawnParticles(e.x, e.y, '#7fd8ff', 10);
     if (dmg <= 0) return;
   }
-  // V1.45：斩首显示白色「999」暴击样式；弱点显示金色加粗暴击
-  const shown = exec ? 999 : dmg;
+  // V1.45：斩首显示白色「9999」暴击样式；弱点显示金色加粗暴击
+  const shown = exec ? 9999 : dmg;
   const dmgColor = exec ? '#ffffff' : (crit ? '#ffb02e' : '#ffe066');
   const big = exec || crit;
   // 调试：怪物无敌 —— 伤害数字与打击反馈照常，但不掉血也不破盾（用来核对数值）
