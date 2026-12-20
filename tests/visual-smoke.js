@@ -2169,24 +2169,42 @@ async function visualChecks() {
     assert(!wakeFixEarly && wakeFixWaiting && hiddenBossState && hiddenBossState.phase === 'gather'
       && enemies.filter(e => e.type === 'treant' && e.conv).length === 5 && obstacles.filter(o => o.type === 'tree' && !o.dead).length === 0,
       'V1.53 修复：苏醒倒计时会等到所有树长成再统一苏醒，且倒计时期间靠近不会提前苏醒');
-    // V1.53 修复：多树场景只按参与汇聚的树怪质量判定失败，灰化从属不影响
+    // V1.62：多树场景（11 棵）汇聚中打死一只但场上仍有 ≥5 只树怪 → 补位重新汇聚读秒；
+    //   再被打到 <5 只 → 诞生失败，发放首领奖励并获得「树灵祝福」
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
     vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
-    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false; treeSpiritBless = false;
     for (let i = 0; i < 11; i++) obstacles.push({ x: squad.x + 150 + (i % 6) * 40, y: squad.y + 90 + Math.floor(i / 6) * 40, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
     maybeTriggerHiddenBoss();
+    confirmAnnounce();
     for (let i = 0; i < 60 * 5 && hiddenBossState && hiddenBossState.phase !== 'gather'; i++) updateHiddenConverge(1 / 60);
     const manyConv = enemies.filter(e => e.type === 'treant' && e.conv);
     const manyRest = enemies.filter(e => e.type === 'treant' && !e.conv);
-    assert(manyConv.length === 5 && manyRest.length === 6,
-      'V1.51 多树汇聚：11 棵树中 5 只参与汇聚、6 只原地灰化');
-    manyConv.forEach(e => { e.dead = true; });
+    assert(manyConv.length === 5 && manyRest.length === 6 && hiddenBossState.treeLock === 11,
+      'V1.51 / V1.62 多树汇聚：11 棵树中 5 只参与汇聚、6 只原地灰化，树木数量锁定为 11');
+    manyConv[0].dead = true;   // 打死一只参与汇聚的树怪
     enemies = enemies.filter(e => !e.dead);
     updateHiddenConverge(1 / 60);
-    const manyMindless = enemies.find(e => e.type === 'boss' && e.kind === 'ruin' && e.mindless) || null;
-    assert(hiddenBossState === null && manyMindless,
-      'V1.53 修复：多树场景下只按参与汇聚的树怪质量判定失败（6 只灰化从属存在时也能正确触发失智体）');
+    const regConv = enemies.filter(e => !e.dead && e.type === 'treant' && e.conv);
+    const regRest = enemies.filter(e => !e.dead && e.type === 'treant' && !e.conv);
+    assert(hiddenBossState && hiddenBossState.phase === 'gather' && hiddenBossState.regathers === 1
+      && regConv.length === 5 && regRest.length === 5 && regConv.every(e => e.mergeMass === 1)
+      && !treeSpiritBless && !enemies.some(e => e.type === 'boss'),
+      'V1.62 汇聚中被打死一只未达阈值：场上仍有 ≥5 只树怪 → 补位重新汇聚读秒（不失败）');
+    // 再打到不足 5 只 → 失败：发放奖励 + 树灵祝福
+    enemies.filter(e => !e.dead && e.type === 'treant').slice(0, 6).forEach(e => { e.dead = true; });
+    enemies = enemies.filter(e => !e.dead);
+    updateHiddenConverge(1 / 60);
+    assert(hiddenBossState === null && treeSpiritBless && !forestBlessing
+      && state === 'announce'
+      && document.getElementById('announce-title').textContent.includes('树怪汇聚失败')
+      && document.getElementById('announce-buff').textContent.includes('树灵祝福')
+      && !enemies.some(e => e.type === 'boss' && e.kind === 'ruin'),
+      'V1.62 树怪 <5 只 → 诞生失败：发放奖励并获得「树灵祝福」（不再生成失智的毁灭树人）');
+    confirmAnnounce();
+    assert(state === 'bossreward' && bossRewardOptions.length > 0 && treeSpiritBless,
+      'V1.62 汇聚失败确认后直接进入首领奖励');
     // V1.54：隐藏 BOSS 击杀同样触发「首领奖励 → Boss 额外升级多选」，但先弹出胜利 Buff 说明（不设倒计时）
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
@@ -2215,23 +2233,27 @@ async function visualChecks() {
     assert(state === 'upgrade' && level === 6 && P1.pickLeft === 2 && P1.pendingPick && P1.pendingPick.length === 3,
       'V1.53 隐藏 BOSS 击杀升级：首领奖励选完后进入 Boss 额外升级多选（3 选 2）');
     while (state === 'upgrade' && P1.pendingPick) applyUpgrade(P1.pendingPick[0].id);
-    // 汇聚失败：汇聚期间场上树怪总质量被打到 5 以下 → 不出完整 BOSS，改为出现「失智的毁灭树人」
+    // V1.62 汇聚失败：5 棵树里打死 2 只（场上树怪 <5）→ 失败，发放奖励 + 树灵祝福
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
     vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
-    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false; treeSpiritBless = false;
     for (let i = 0; i < 5; i++) obstacles.push({ x: squad.x + 150 + i * 30, y: squad.y + 100, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
     maybeTriggerHiddenBoss();
+    confirmAnnounce();
     for (let i = 0; i < 60 * 5 && hiddenBossState && hiddenBossState.phase !== 'gather'; i++) updateHiddenConverge(1 / 60);
+    assert(hiddenBossState && hiddenBossState.phase === 'gather' && hiddenBossState.treeLock === 5,
+      'V1.62 场上有 5 棵树：数量锁定为 5 并进入汇聚');
     enemies.filter(e => e.type === 'treant').slice(0, 2).forEach(e => { e.dead = true; });
     enemies = enemies.filter(e => !e.dead);
     updateHiddenConverge(1 / 60);
-    const mindless0 = enemies.find(e => e.type === 'boss' && e.kind === 'ruin' && e.mindless) || null;
-    const expMindHp = BOSS_KINDS.ruin.hp * bossHpScale() * ENEMY_HP_MUL * HIDDEN_BOSS.mindlessHpMul * coopHpMul();
-    assert(hiddenBossState === null && mindless0 && Math.abs(mindless0.maxHp - expMindHp) < 1e-6
-      && mindless0.dmg < ENEMY_TYPES.boss.dmg * enemyDmgScale() * earlyDmgMul()
-      && mindless0.speed > BOSS_KINDS.ruin.speed * enemySpeedScale() * earlySpeedMul() * ENEMY_SPEED_MUL * 2,
-      'V1.51 汇聚失败：树怪被打到 5 只以下 → 不生成完整 BOSS，改为出现失智的毁灭树人（血少 / 伤害低 / 移速快）');
+    assert(hiddenBossState === null && treeSpiritBless && forestBlessing === false
+      && state === 'announce'
+      && document.getElementById('announce-buff').textContent.includes('树灵祝福')
+      && !enemies.some(e => e.type === 'boss' && e.kind === 'ruin'),
+      'V1.62 汇聚失败（场上树怪 <5）：不生成 BOSS，发放首领奖励并给予「树灵祝福」');
+    confirmAnnounce();
+    assert(state === 'bossreward' && bossRewardOptions.length > 0, 'V1.62 汇聚失败后确认说明 → 进入首领奖励');
     // 机制一：拔树（未苏醒）→ 红圈预警 → 命中禁锢 + 持续掉血；踢树（已苏醒）→ 击退 + 伤害且树怪扣等量血
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
@@ -3737,23 +3759,29 @@ async function visualChecks() {
     squad.shieldMax = 10; squad.shield = 5; squadHp = squadMaxHp;
     closeKillReward();
     assert(squad.shield === 6, 'V1.61 铁壁霰弹：近距离击杀回盾 +2 → +1');
-    // 4) 散弹额外弹丸 & 分裂碎片单独标记，可正常渲染
+    // 4) 散弹多组弹丸：不是把额外弹丸单独标色 / 拉成一条线，而是按组错开成更宽的散弹云（V1.62 重做）
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; bullets = []; weapons = [];
     addWeapon('shotgun');
     const v161Shot = getWeapon('shotgun');
-    v161Shot.extraCount = 6;
+    v161Shot.extraCount = 24;   // 5 组 = 30 发
+    const v161RngShot = rng.combat; rng.combat = () => 0.5;   // 固定散布 / 抖动，便于精确测量
     fireWeapon(v161Shot, squad.x, squad.y, { x: squad.x + 100, y: squad.y }, { spent: false });
-    assert(bullets.length === 12 && bullets.filter(b => b.extra).length === 6
-      && bullets.slice(0, 6).every(b => !b.extra) && bullets.slice(6).every(b => b.extra),
-      'V1.61 散弹弹丸 +6：12 发中后 6 发标记为 extra（绘制与基础弹区分）');
-    const v161RngShot = rng.combat; rng.combat = () => 0;
-    tryShotgunSplit({ x: squad.x, y: squad.y, type: 'grunt', dead: true }, { x: squad.x, y: squad.y, vx: 0, vy: 1, dmg: 5, split: 1, splitCount: 2 });
     rng.combat = v161RngShot;
-    assert(bullets.length === 14 && bullets.slice(12).every(b => b.frag), 'V1.61 散弹击杀分裂碎片标记 frag');
+    const v161Angs = bullets.map(b => Math.atan2(b.vy, b.vx));
+    const v161Span = Math.max(...v161Angs) - Math.min(...v161Angs);
+    const v161MuzzleMax = Math.max(...bullets.map(b => Math.abs(b.y - squad.y)));
+    assert(bullets.length === 30 && bullets.every(b => b.wtype === 'shotgun' && b.extra === undefined)
+      && v161Span > 0.45 && v161Span < 0.52
+      && v161MuzzleMax <= 17,
+      'V1.62 散弹多组弹丸：30 发按 5 组错开成约 27° 的散弹云（实测 ' + (v161Span * 180 / Math.PI).toFixed(1) + '°），枪口错位仅 ±' + v161MuzzleMax.toFixed(1) + 'px（旧版会被拉成 ±72.5px 长线）');
+    const v161RngSplit = rng.combat; rng.combat = () => 0;
+    tryShotgunSplit({ x: squad.x, y: squad.y, type: 'grunt', dead: true }, { x: squad.x, y: squad.y, vx: 0, vy: 1, dmg: 5, split: 1, splitCount: 2 });
+    rng.combat = v161RngSplit;
+    assert(bullets.length === 32 && bullets.slice(30).every(b => b.frag === undefined && b.wtype === 'shotgun'), 'V1.62 散弹击杀分裂碎片回到统一的散弹弹丸造型');
     let v161RenderThrew = false;
     try { render(); } catch (err) { v161RenderThrew = true; }
-    assert(!v161RenderThrew, 'V1.61 散弹额外弹丸 / 分裂碎片渲染不抛错');
+    assert(!v161RenderThrew, 'V1.62 散弹多组弹丸 / 分裂碎片渲染不抛错');
     // 5) 镰刀画在角色下层 + 巨大化透明度收敛（渲染不抛错）
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; bullets = []; enemyBullets = []; weapons = []; summons = [];
@@ -3780,6 +3808,160 @@ async function visualChecks() {
     assert(Math.abs((10000 - v161A.hp) - (10 + 18 * 0.7)) < 1e-6 && v161B.hp === 10000
       && lightningBolts.length >= 1 && lightningBolts[lightningBolts.length - 1].radius === 0,
       'V1.61 紫电雷镰局部落雷：命中目标吃 10 + 12.6，圈外 200px 目标不吃溅射（闪电专精不扩散）');
+
+    // ==================== V1.62：隐藏 BOSS 诞生机制 + 树模型放大 + 树灵祝福 + 内置冷却 + 散弹分组弹道 ====================
+    // 1) 树模型放大（r 24 → 32）
+    assert(FLORA_CFG.tree.r === 32, 'V1.62 树木模型放大：碰撞 / 绘制半径 24 → 32（约 ×1.33）');
+    // 2) 触发隐藏 BOSS：锁定场上树木数量；诞生期间不再长出新树、不会自行消失；无树则刷一批并锁定
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false; treeSpiritBless = false;
+    for (let i = 0; i < 4; i++) obstacles.push({ x: squad.x + 160 + i * 40, y: squad.y + 90, r: FLORA_CFG.tree.r, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
+    maybeTriggerHiddenBoss();
+    assert(hiddenBossState && hiddenBossState.phase === 'wake' && hiddenBossState.treeLock === 4
+      && obstacles.filter(o => o.type === 'tree' && !o.dead).length === 4,
+      'V1.62 触发隐藏 BOSS：已有 4 棵树 → 数量锁定为 4 并进入苏醒倒计时');
+    confirmAnnounce();
+    spawnFlora(10, 0);   // 尝试补种：锁定期间不应新增
+    for (let i = 0; i < 60; i++) { updateObstacles(1 / 60); updateHiddenConverge(1 / 60); }
+    assert(obstacles.filter(o => o.type === 'tree' && !o.dead).length === 4 && hiddenBossState && hiddenBossState.phase === 'wake',
+      'V1.62 树木锁定：诞生期间不再长出新树，倒计时中的树不会提前消失 / 苏醒');
+    // 倒计时结束：4 棵树全部苏醒 → 场上树怪只有 4 只 <5 → 直接失败（发放奖励 + 树灵祝福）
+    for (let i = 0; i < 60 * 5 && hiddenBossState && hiddenBossState.phase !== 'gather'; i++) updateHiddenConverge(1 / 60);
+    assert(hiddenBossState === null && treeSpiritBless && state === 'announce'
+      && document.getElementById('announce-buff').textContent.includes('树灵祝福'),
+      'V1.62 锁定树木不足 5 棵（4 棵）：苏醒后树怪 <5 → 诞生失败 + 树灵祝福');
+    confirmAnnounce();
+    assert(state === 'bossreward' && bossRewardOptions.length > 0, 'V1.62 不足 5 棵失败后进入首领奖励');
+    // 无树触发：刷一批（5 棵）并锁定
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false; treeSpiritBless = false;
+    maybeTriggerHiddenBoss();
+    assert(hiddenBossState && hiddenBossState.phase === 'grow' && hiddenBossState.treeLock === 5
+      && obstacles.filter(o => o.type === 'tree').length === 5,
+      'V1.62 场上无树触发：刷一批 5 棵树并锁定数量');
+    confirmAnnounce();
+    spawnFlora(10, 0);
+    const v162LockCount = obstacles.filter(o => o.type === 'tree').length;
+    for (let i = 0; i < 60 * 2; i++) { updateObstacles(1 / 60); updateHiddenConverge(1 / 60); }
+    assert(v162LockCount === 5 && obstacles.filter(o => o.type === 'tree' && !o.dead).length === 5,
+      'V1.62 无树补种同样锁定：生长期间不新增、不消失');
+    // 3) 汇聚移速：树怪主动跑向汇聚点（不瞬移），移速较快（mergeSpeed 230）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; weapons = [];
+    vines = []; forestAllies = []; ruinShots = []; ruinSeeds = []; netEliteKills = HIDDEN_BOSS.killsNeed;
+    hiddenBossDone = false; hiddenBossState = null; hiddenBossActive = false; treeSpiritBless = false;
+    for (let i = 0; i < 5; i++) obstacles.push({ x: squad.x - 200 + i * 100, y: squad.y - 180, r: FLORA_CFG.tree.r, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 });
+    maybeTriggerHiddenBoss();
+    confirmAnnounce();
+    for (let i = 0; i < 60 * 5 && hiddenBossState && hiddenBossState.phase !== 'gather'; i++) updateHiddenConverge(1 / 60);
+    const v162Conv = enemies.filter(e => !e.dead && e.type === 'treant' && e.conv);
+    const v162Far = v162Conv.slice().sort((a, b) => Math.hypot(b.x - hiddenBossState.x, b.y - hiddenBossState.y) - Math.hypot(a.x - hiddenBossState.x, a.y - hiddenBossState.y))[0];
+    const v162From = Math.hypot(v162Far.x - hiddenBossState.x, v162Far.y - hiddenBossState.y);
+    updateHiddenConverge(0.1);
+    const v162To = Math.hypot(v162Far.x - hiddenBossState.x, v162Far.y - hiddenBossState.y);
+    const v162Step = v162From - v162To;
+    assert(HIDDEN_BOSS.mergeSpeed === 230 && v162Step > 230 * 0.1 * 0.85 && v162Step <= 230 * 0.1 * 1.1
+      && v162To > HIDDEN_BOSS.mergeStop,
+      'V1.62 汇聚移动：树怪每 0.1s 主动移动约 ' + v162Step.toFixed(1) + 'px（移速 190 → 230，非瞬移）');
+    // 4) 树灵祝福：树旁伤害 +5%（特殊乘区）；树旁光环减速 + 每 0.5s 5 点伤害；树不再读条变身
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; weapons = []; vines = []; forestAllies = [];
+    treeSpiritBless = true;
+    obstacles = [{ x: squad.x + 40, y: squad.y, r: FLORA_CFG.tree.r, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 }];
+    spawnEnemy('grunt', squad.x + 120, squad.y, { affixes: [] });
+    const v162T = enemies[enemies.length - 1];
+    v162T.devStatic = true; v162T.devPeaceful = true; v162T.hp = v162T.maxHp = 1000; v162T.shieldMax = 0; v162T.shield = 0; v162T.markT = 0; v162T.aweT = 0; v162T.heat = 0;
+    stats.vuln = 0; stats.vulnGear = 0;
+    hitEnemy(v162T, 100, 0, 0);
+    const v162DmgNear = 1000 - v162T.hp;
+    stats.vuln = 0.3;
+    hitEnemy(v162T, 100, 0, 0);
+    const v162DmgVuln = 1000 - v162T.hp - v162DmgNear;
+    stats.vuln = 0;
+    const v162SaveX = squad.x;
+    squad.x += 400;
+    hitEnemy(v162T, 100, 0, 0);
+    const v162DmgFar = 1000 - v162T.hp - v162DmgNear - v162DmgVuln;
+    squad.x = v162SaveX;
+    assert(Math.abs(v162DmgNear - 105) < 1e-6 && Math.abs(v162DmgVuln - 136.5) < 1e-6 && Math.abs(v162DmgFar - 100) < 1e-6,
+      'V1.62 树灵祝福：树旁伤害 +5%（100 → 105；与易伤 +30% 相乘为 136.5，属独立特殊乘区）；离树不加成');
+    // 光环：树旁时，以树为中心的敌人减速并每 0.5s 受 5 点伤害（未站树下不触发）
+    const v162AuraNear = v162T;   // 距树 80px，在 140px 光环内
+    spawnEnemy('grunt', squad.x + 400, squad.y, { affixes: [] });
+    const v162AuraFar = enemies[enemies.length - 1];
+    v162AuraFar.devStatic = true; v162AuraFar.devPeaceful = true; v162AuraFar.hp = v162AuraFar.maxHp = 1000; v162AuraFar.treeSlowT = 0;
+    v162AuraNear.treeSlowT = 0;
+    const v162NearHp0 = v162AuraNear.hp;
+    updateTreeSpiritAura(0.5);
+    assert(Math.abs((v162NearHp0 - v162AuraNear.hp) - 5) < 1e-6 && v162AuraNear.treeSlowT > 0
+      && Math.abs(treeSlowMul(v162AuraNear) - 0.65) < 1e-9
+      && v162AuraFar.hp === 1000 && !(v162AuraFar.treeSlowT > 0),
+      'V1.62 树灵祝福光环：树旁 140px 内敌人减速（移速 ×0.65）且每 0.5s 受 5 点伤害；圈外不受影响');
+    const v162HpBeforeAway = v162AuraNear.hp; v162AuraNear.treeSlowT = 0;
+    squad.x += 400;
+    updateTreeSpiritAura(0.5);
+    assert(v162AuraNear.hp === v162HpBeforeAway && !(v162AuraNear.treeSlowT > 0),
+      'V1.62 树灵祝福：玩家站在树下才触发光环（离开树旁后不减速、不扣血）');
+    squad.x = v162SaveX;
+    // 树不再读条变身
+    enemies = []; obstacles = [{ x: squad.x + 30, y: squad.y, r: FLORA_CFG.tree.r, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 4.9, grow: 1 }];
+    for (let i = 0; i < 60 * 8; i++) updateObstacles(1 / 60);
+    assert(obstacles.filter(o => o.type === 'tree' && !o.dead).length === 1 && obstacles[0].aggro === 0
+      && enemies.every(e => e.type !== 'treant'),
+      'V1.62 树灵祝福：树木不再读条变身（靠近 8s 也不会苏醒为树怪）');
+    // Buff 图标 / 存档
+    lastBuffSig = ''; buffDetailId = ''; syncBuffBar();
+    const v162BuffBar = document.getElementById('buff-bar');
+    const v162BuffBtn = v162BuffBar.querySelector('.buff-btn');
+    assert(!v162BuffBar.classList.contains('hidden') && v162BuffBtn && v162BuffBtn.dataset.buff === 'tree-spirit-bless',
+      'V1.62 树灵祝福 Buff 图标显示在屏幕上方');
+    v162BuffBtn.click();
+    const v162BuffDetail = document.getElementById('buff-detail');
+    assert(!v162BuffDetail.classList.contains('hidden') && v162BuffDetail.textContent.includes('树灵祝福')
+      && v162BuffDetail.textContent.includes('+5%') && v162BuffDetail.textContent.includes('不再读条'),
+      'V1.62 树灵祝福 Buff 图标：点击可查看具体效果');
+    const v162Snap = snapshotRun();
+    treeSpiritBless = false; reset(); restoreRun(v162Snap);
+    assert(treeSpiritBless === true, 'V1.62 树灵祝福写入对局快照并在读档后恢复');
+    let v162RenderThrew = false;
+    try { render(); } catch (err) { v162RenderThrew = true; }
+    assert(!v162RenderThrew, 'V1.62 树灵祝福光环渲染不抛错');
+    // 5) 铁壁霰弹 / 宠物「守护」内置冷却（1s）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; weapons = []; bullets = []; obstacles = [];
+    squad.shieldMax = 10; squad.shield = 0; squad.shieldRegenTimer = 999;
+    squadHp = squadMaxHp - 20;
+    const v162Hp0 = squadHp;
+    closeKillReward();
+    assert(squad.shield === 1 && Math.abs((squadHp - v162Hp0) - 3) < 1e-6 && squad.ironGuardCd === IRON_GUARD_CD && IRON_GUARD_CD === 1.0,
+      'V1.62 铁壁霰弹：近距离击杀回 3 血 + 1 盾并进入 1s 冷却');
+    closeKillReward();
+    assert(squad.shield === 1 && Math.abs((squadHp - v162Hp0) - 3) < 1e-6,
+      'V1.62 铁壁霰弹冷却期间再次击杀不重复回血回盾');
+    squadHp = squadMaxHp - 20; squad.shield = 0;
+    updatePlayerCombat(P1, 0.6);
+    closeKillReward();
+    assert(squad.shield === 0 && squad.ironGuardCd > 0, 'V1.62 铁壁霰弹冷却 0.6s 时仍不触发');
+    updatePlayerCombat(P1, 0.5);
+    closeKillReward();
+    assert(squad.shield === 1 && squad.ironGuardCd === IRON_GUARD_CD, 'V1.62 铁壁霰弹冷却结束后可再次触发（约 1s 一次）');
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; weapons = []; bullets = []; obstacles = [];
+    pet = { type: 'dragon', killShield: 1, hitHeal: 0, skillPick: null, energy: 0, igniteSpread: false, dmgMul: 1, burnMul: 1, burnTimeMul: 1, extraShots: 0 };
+    squad.shieldMax = 10; squad.shield = 0; squad.shieldRegenTimer = 999; squad.petGuardCd = 0;
+    const v162Dead = { dead: true };
+    petOnHit({}, v162Dead, 1, false);
+    assert(squad.shield === 1 && squad.petGuardCd === PET_GUARD_CD && PET_GUARD_CD === 1.0,
+      'V1.62 宠物「守护」：击杀回 1 盾并进入 1s 冷却');
+    petOnHit({}, v162Dead, 1, false);
+    assert(squad.shield === 1, 'V1.62 宠物「守护」冷却期间再次击杀不重复回盾');
+    updatePlayerCombat(P1, 1.0);
+    petOnHit({}, v162Dead, 1, false);
+    assert(squad.shield === 2 && squad.petGuardCd === PET_GUARD_CD, 'V1.62 宠物「守护」冷却结束后可再次触发（约 1s 一次）');
 
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
