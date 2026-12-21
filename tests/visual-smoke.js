@@ -71,8 +71,8 @@ async function visualChecks() {
     gameOver(); assert(state === 'gameover', '结算页');
     // V1.34：好友与头像
     // 存档结构 v2 → v3：老档自动补上头像，默认「用角色外观」
-    assert(META_SCHEMA === 4 && migrateMeta({ schemaVersion: 2 }).avatar.kind === 'char',
-      'v2 老档迁移到 v3 时补上头像，默认「用角色外观」');
+    assert(META_SCHEMA === 5 && migrateMeta({ schemaVersion: 2 }).avatar.kind === 'char',
+      'V1.73 存档结构 v5；v2 老档迁移到 v3 时补上头像，默认「用角色外观」');
     assert(normalizeMeta({ avatar: { kind: 'monster', type: '不存在' } }).avatar.kind === 'char'
       && normalizeMeta({ avatar: 'oops' }).avatar.kind === 'char'
       && normalizeMeta({ avatar: { kind: 'monster', type: 'treant' } }).avatar.kind === 'char',
@@ -1201,10 +1201,12 @@ async function visualChecks() {
     enemies = []; enemyBullets = []; bombs = [];
     spawnEnemy('boss');                                   // 自然刷出（不给坐标）→ 触发演出
     assert(bossDrop && !enemies.some(e => e.type === 'boss'), '首王先读秒预警，暂不入场');
+    assert(bossArena === null, 'V1.73 首王落地前不提前框场地圈');
     assert(Math.hypot(bossDrop.x - squad.x, bossDrop.y - squad.y) < 70, '预警圈落在玩家脚底附近');
     const dropKind = bossDrop.pending.kind;
     updateBossDrop(BOSS_DROP.wind);                       // 把读秒走完
     assert(!bossDrop && enemies.some(e => e.type === 'boss' && e.kind === dropKind), '读秒结束后首领从空中砸落入场');
+    assert(bossArena && bossArena.r === BOSS_ARENA_R, 'V1.73 首王落地出现后再框场地圈');
     assert(bossDropDone, '首王出场演出每局只播一次');
     // V1.31：自动攻击目标优先级（最近 / 最强 / 首领优先 / 精英优先）
     enemies = []; enemyBullets = []; bossArena = null;
@@ -1283,7 +1285,8 @@ async function visualChecks() {
     const leechOf = () => damageNumbers.filter(n => typeof n.text === 'string' && n.text.startsWith('吸血'));
     damageNumbers.length = 0; gameTime = 10; lastLeechText = 0; squadHp = squadMaxHp * 0.5;
     leechHeal(20);
-    assert(leechOf().length === 1 && leechOf()[0].color === LEECH_COLOR, '吸血提示统一为红色');
+    assert(leechOf().length === 1 && leechOf()[0].color === LEECH_COLOR && HEAL_COLOR === LEECH_COLOR && HEAL_COLOR === '#7ff0a0',
+      'V1.73 恢复提示统一为治疗绿（吸血不再标红）');
     assert(leechOf()[0].text === '吸血 +20', '吸血提示数值与实际回血一致');
     damageNumbers.length = 0; gameTime = 20; lastLeechText = 0; squadHp = squadMaxHp - 5;
     leechHeal(20);
@@ -1529,13 +1532,15 @@ async function visualChecks() {
       '一局实战里世界 / 战斗 / 表现三条流都被取用（+'
       + (rngCount.world - rng0.world) + ' / +' + (rngCount.combat - rng0.combat) + ' / +' + (rngCount.fx - rng0.fx) + '）');
     // V1.32：存档结构版本 + 迁移流程（旧档自动迁移，不需要用户做任何事）
-    assert(META_SCHEMA === 4 && schemaVersionOf({}) === 1 && schemaVersionOf({ schemaVersion: 3 }) === 3,
+    assert(META_SCHEMA === 5 && schemaVersionOf({}) === 1 && schemaVersionOf({ schemaVersion: 3 }) === 3,
       '存档结构版本：没有版本号的老档按 v1 处理');
     const oldSave = migrateMeta({ coins: 5, run: { v: 1, squad: {}, stats: {} } });
     assert(!!oldSave && oldSave.schemaVersion === META_SCHEMA, '旧档读入时自动盖上当前结构版本号');
-    assert(oldSave.run.seed === null && oldSave.run.rngCounts === null,
+    assert(oldSave.runs && oldSave.runs.standard && oldSave.run === undefined,
+      'V1.73 v4 → v5 迁移：旧单份 run 按 mode 归入 runs.standard（旧字段清除）');
+    assert(oldSave.runs.standard.seed === null && oldSave.runs.standard.rngCounts === null,
       'v1 → v2 迁移：旧对局快照补上随机流字段（没有种子就记 null，不假装可复现）');
-    assert(oldSave.run.stats.shieldDamageTaken === 1, 'v1 → v2 迁移：旧快照补上「有护盾时受伤」字段');
+    assert(oldSave.runs.standard.stats.shieldDamageTaken === 1, 'v1 → v2 迁移：旧快照补上「有护盾时受伤」字段');
     assert(oldSave.unlocked.weapons.includes('rifle') && oldSave.equipped.weapon === 'rifle'
       && oldSave.equipped.trinket2 === 'none', '迁移之后仍会补齐缺失字段（老档不会因为缺字段读不出来）');
     // V1.32：存档校验
@@ -2755,9 +2760,9 @@ async function visualChecks() {
     const scSizeCard = buildUpgradePool().find(u => u.id === 'scythe-size');
     const scSize0 = getSummon('scythe').sizeMul || 1;
     scSizeCard.apply();
-    assert(SUMMON_DEFS.scythe.size === 15 && SUMMON_DEFS.scythe.hitR === 30
+    assert(SUMMON_DEFS.scythe.size === 15 && Math.abs(SUMMON_DEFS.scythe.hitR - 20.4) < 1e-9
       && Math.abs((getSummon('scythe').sizeMul || 1) / scSize0 - 1.4) < 1e-9 && scSizeCard.desc.includes('+40%'),
-      'V1.54 镰刀加强：初始体积 15 / 判定半径 30、「镰刀变大」+30% → +40%');
+      'V1.73 镰刀判定半径 30 → 20.4（= 刀身绘制半径 size×1.36，范围与模型一致）；「镰刀变大」+40% 保留');
     // 增益者：金色光环 +30% 移速 / 伤害（对精英与 Boss 同样生效），血量 <10% 翻倍为 +60%，不叠加
     visualSetup(); reset(); state = 'playing';
     enemies = []; enemyBullets = []; obstacles = [];
@@ -2921,11 +2926,12 @@ async function visualChecks() {
 
     // ==================== V1.56：飞剑攻速/范围合并 + 剑冢改版 ====================
     assert(SWORD_TOMB.life === 6 && SWORD_TOMB.max === 6 && SWORD_TOMB.cageDur === 3 && SWORD_TOMB.minCount === 3
-      && SWORD_TOMB.linkDist === 130 && TOMB_RADIUS === 60 && TOMB_HP === 0.05
+      && SWORD_TOMB.linkDist === 180 && SWORD_TOMB.mergeDist === 58 && SWORD_TOMB.mergeShockAdd === 0.80
+      && TOMB_RADIUS === 60 && TOMB_HP === 0.05
       && SWORD_TOMB.extraDmgMul === 0.10 && SWORD_TOMB.extraDur === 0.5
       && SWORD_TOMB.qiMaxBounce === 2 && SWORD_TOMB.qiBounceMul === 0.6 && SWORD_TOMB.qiMaxSpawn === 3 && SWORD_TOMB.cageBurnTime === 1
       && Math.abs(cageBonusMul(6) - 1.3) < 1e-9 && Math.abs(cageDurFor(6) - 4.5) < 1e-9,
-      'V1.56 剑冢参数：寿命 6s / 上限 6 / 成笼 ≥3 个且相邻 ≤130px / 组合基础 3s；第 4 个起每多 1 个伤害 +10% 且持续 +0.5s（6 个 = ×1.3 / 4.5s）；剑气反弹 ×0.6（最多 2 次）');
+      'V1.73 剑冢参数：寿命 6s / 上限 6 / 成笼 ≥3 个且相邻 ≤180px / 扎堆 58px 内合体（每融合震荡 +80%）/ 组合基础 3s；第 4 个起每多 1 个伤害 +10% 且持续 +0.5s；剑气反弹 ×0.6（最多 2 次）');
     // 阵亡爆发：60px / 5% 最大生命 + 重挂剑印
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
@@ -2947,8 +2953,24 @@ async function visualChecks() {
     }
     assert(v156Spawns > 0 && v156Spawns < 60, 'V1.56 带印敌人阵亡按 35% 概率原地留下剑冢（60 次里留下 ' + v156Spawns + ' 个）');
     tombs = []; tombSeq = 0;
-    for (let i = 0; i < 8; i++) spawnTomb(squad.x + i * 5, squad.y, 0);
+    for (let i = 0; i < 8; i++) spawnTomb(squad.x + (i % 4) * 80, squad.y + Math.floor(i / 4) * 80, 0);
     assert(tombs.length === SWORD_TOMB.max && tombs.every(t => t.tid > 1), 'V1.56 剑冢同屏上限 6 个（新的顶掉最旧的）');
+    // V1.73：扎堆合体 —— 多个剑冢距离较近合体成更大的剑冢，每融合 1 个震荡伤害 +80%
+    tombs = []; tombSeq = 0;
+    const v173Host = spawnTomb(squad.x, squad.y, 0);
+    spawnTomb(squad.x + 20, squad.y, 0); spawnTomb(squad.x, squad.y + 30, 0);
+    assert(tombs.length === 1 && v173Host.stack === 3 && Math.abs(v173Host.r - 21) < 1e-9
+      && Math.abs(tombShockMul(v173Host) - 2.6) < 1e-9 && Math.abs(tombShockRadius(v173Host) - 70) < 1e-9,
+      'V1.73 剑冢合体：58px 内 3 个剑冢合为 1 个（层数 3 / 半径 13→21 / 震荡伤害 ×2.6 + 半径 50→70）');
+    spawnTomb(squad.x + 75, squad.y, 0);
+    assert(tombs.length === 2, 'V1.73 距离 75px（> 58）不合体');
+    // 合体剑冢也能与大范围相邻剑冢一起成笼（权重计入囚笼规模）
+    tombs = []; cages = []; tombSeq = 0;
+    spawnTomb(squad.x, squad.y, 0); spawnTomb(squad.x + 20, squad.y, 0);   // 合体成 1 个（层数 2）
+    spawnTomb(squad.x - 110, squad.y + 70, 0); spawnTomb(squad.x + 110, squad.y + 70, 0);
+    updateTombs(1 / 60);
+    assert(tombs.length === 3 && cages.length === 1 && cages[0].weight === 4 && Math.abs(cages[0].bonusMul - 1.1) < 1e-9,
+      'V1.73 大剑冢（层数 2）+ 两个小剑冢在 180px 成笼范围内组合，按层数 4 计规模（伤害 ×1.1）');
     // 组合成笼：距离限制 / 无协同=持续斩击 / 囚笼关人 / Boss 不受限
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
@@ -3209,14 +3231,14 @@ async function visualChecks() {
     updateTombs(1 / 60);
     const v156bCage = cages[0];
     const v156bT0 = v156bCage.t, v156bDur0 = v156bCage.dur;
-    spawnTomb(squad.x + 90, squad.y + 40, 0);
+    spawnTomb(squad.x + 120, squad.y + 60, 0);
     updateTombs(1 / 60);
     assert(cages.length === 1 && cages[0].members.length === 4 && tombs[3].used
       && Math.abs(cages[0].bonusMul - 1.1) < 1e-9
       && Math.abs((cages[0].t - v156bT0) - (0.5 - 1 / 60)) < 1e-6 && Math.abs((cages[0].dur - v156bDur0) - 0.5) < 1e-9,
       'V1.56b 囚笼存续时新落下的相邻剑冢会自动并入（4 个：伤害 ×1.1、持续时间 +0.5s）');
     // 第 5 / 6 个继续叠加；总时长封顶 4.5s
-    spawnTomb(squad.x - 90, squad.y + 40, 0); updateTombs(1 / 60);
+    spawnTomb(squad.x - 120, squad.y + 60, 0); updateTombs(1 / 60);
     spawnTomb(squad.x, squad.y + 70, 0); updateTombs(1 / 60);
     assert(cages[0].members.length === 6 && Math.abs(cages[0].bonusMul - 1.3) < 1e-9
       && cages[0].dur <= 4.5 + 1e-9 && cages[0].t <= 4.5 + 1e-9,
@@ -3613,7 +3635,7 @@ async function visualChecks() {
     assert(particles === v159PArr && particles.length === 0, 'V1.59 粒子更新原地压缩（不换数组引用）');
     // 5) 伤害数字上限 & 原地压缩更新
     damageNumbers.length = 0;
-    for (let i = 0; i < DAMAGE_NUMBER_MAX + 50; i++) spawnDamageNumber(10, 10, i, '#fff', false);
+    for (let i = 0; i < DAMAGE_NUMBER_MAX + 50; i++) spawnDamageNumber(10 + i * 40, 10, i, '#fff', false);
     assert(damageNumbers.length === DAMAGE_NUMBER_MAX
       && damageNumbers[damageNumbers.length - 1].value === DAMAGE_NUMBER_MAX + 49,
       'V1.59 伤害数字上限：超过 ' + DAMAGE_NUMBER_MAX + ' 条时丢弃最旧的、保留最新');
@@ -4366,13 +4388,13 @@ async function visualChecks() {
     const v169Q = sel => document.querySelector('#merchant-items ' + sel);
     assert(v169Q('[data-mact="card"]').textContent.includes(String(merchantCardCost()))
       && v169Q('[data-mact="hire"]').textContent.includes(String(merchantHireCost()))
-      && merchantHireCost() >= 300 && merchantCardCost() === SITE_EVENT.cardBase,
-      'V1.69 商人：出售三选一卡牌 / 补给 / 雇佣，雇佣 300 金币起');
+      && merchantHireCost() === 150 && merchantCardCost() === SITE_EVENT.cardBase && SITE_EVENT.cardBase === 90,
+      'V1.73 商人降基础价：第 4 波卡 90 / 雇佣 150 / 骰子 60 / 治疗 40 / 护盾 70');
     const v169Wave0 = wave, v169Boss0 = bossKills;
     wave = 20; bossKills = 2;
-    assert(merchantCardCost() === 180 + 90 * 2 + 40 * 4 && merchantHireCost() === 300 + 140 * 2 + 70 * 4
-      && merchantRerollCost() === 160 + 60 * 2 + 30 * 4,
-      'V1.70 商人调价：卡 180+90×Boss+40×波次/5、雇佣 300+140×Boss+70×波次/5、骰子 160+60×Boss+30×波次/5（第 20 波 2 Boss：520 / 860 / 400）');
+    assert(merchantCardCost() === 90 + 90 * 2 + 40 * 4 && merchantHireCost() === 150 + 140 * 2 + 70 * 4
+      && merchantRerollCost() === 60 + 60 * 2 + 30 * 4,
+      'V1.73 商人调价：卡 90+90×Boss+40×波次/5、雇佣 150+140×Boss+70×波次/5、骰子 60+60×Boss+30×波次/5（第 20 波 2 Boss：430 / 710 / 300）');
     wave = v169Wave0; bossKills = v169Boss0;
     squadHp = squadMaxHp = 100;
     damageSoldier(soldiers[0], 40);
@@ -4387,7 +4409,7 @@ async function visualChecks() {
     const v169Rr0 = rerollLeft, v169RerollCoins0 = runCoins;
     v169Q('[data-mact="reroll"]').click();
     assert(rerollLeft === v169Rr0 + 1 && runCoins === v169RerollCoins0 - merchantRerollCost() && merchantRerollCost() === SITE_EVENT.rerollBase,
-      'V1.70 商人：奥术骰子使重掷次数 +1（基础价翻倍至 160）');
+      'V1.73 商人：奥术骰子使重掷次数 +1（基础价 60）');
     const v169Coins0 = runCoins;
     v169Q('[data-mact="card"]').click();
     assert(runCoins === v169Coins0 - merchantCardCost() && document.querySelectorAll('#merchant-items .card').length === 3,
@@ -4439,7 +4461,7 @@ async function visualChecks() {
       && appliedIds.size === v169AppliedA && siteEvent.pickMode && siteEvent.offerId
       && ALTAR_PACTS.some(p => p.id === siteEvent.offerId),
       'V1.72 鲜血祭坛：献祭 20% 当前最大生命上限（100 → 80，当前生命 100 → 80）并只亮出 1 张血契（不再给首领奖励）');
-    assert(ALTAR_PACTS.length === 5 && document.querySelectorAll('#merchant-items .card.pact-card').length === 1
+    assert(ALTAR_PACTS.length === 6 && ALTAR_PACTS.some(p => p.id === 'bloodbond') && document.querySelectorAll('#merchant-items .card.pact-card').length === 1
       && document.querySelectorAll('#merchant-items .pact-btn').length === 3
       && document.querySelector('#merchant-items [data-mact="pickpact"]')
       && document.querySelector('#merchant-items [data-mact="rerollpact"]')
@@ -4483,9 +4505,9 @@ async function visualChecks() {
       'V1.71 血契状态：背水一战发动后图标置灰、角标变为「已用」、详情写明已发动');
     squad.lastStandUsed = false; squad.lastStandT = 0.6;
     syncBuffBar();
-    assert(v170LsBtn.classList.contains('live') && v170LsBtn.querySelector('.buff-badge').textContent === '0.6s'
+    assert(v170LsBtn.classList.contains('live') && v170LsBtn.querySelector('.buff-badge').textContent === '1s'
       && document.getElementById('buff-detail').textContent.includes('锁血中'),
-      'V1.70 血契状态：背水一战锁血期间图标高亮、角标显示剩余时间');
+      'V1.73 血契状态：背水一战锁血期间图标高亮、角标显示剩余整秒（0.6s → 1s）');
     squad.lastStandT = 0; buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
 
     // 3.2) 地形减益状态（V1.72）：站进泥沼 / 毒雾时进入 Buff 图标条，离开即消失，暂停可查看
@@ -4639,11 +4661,11 @@ async function visualChecks() {
     closeSiteEvent();
     lastBuffSig = ''; syncBuffBar();
     assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-glasscannon"] .buff-badge').textContent === '+80%'
-      && buffLiveStatus('pact-glasscannon').line.includes('枪械伤害 ×1.80'),
-      'V1.70 血契状态：玻璃大炮角标 +80%、详情显示枪械伤害 ×1.80');
+      && buffLiveStatus('pact-glasscannon').line.includes('枪械伤害 +80%'),
+      'V1.73 血契状态：玻璃大炮角标 +80%、详情显示枪械伤害 +80%（去掉小数）');
     enemies = []; enemyBullets = []; bullets = [];
 
-    // 3.5b) 血契「愈战愈勇」：满血 -20% 全局伤害、血越少伤害越高；护盾值 -20% / 回复等待 +20% / 生命恢复 -60%
+    // 3.5b) 血契「愈战愈勇」（V1.73 重做）：移除满血 -20%；血越少伤害越高；代价改为易伤 +20% / 无法获得护盾 / 无敌
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
     squadHp = squadMaxHp = 100;
@@ -4652,51 +4674,66 @@ async function visualChecks() {
     document.querySelector('#merchant-items [data-mact="altar"]').click();
     siteEvent.offerId = 'grit'; renderSiteEventPanel();
     squad.shieldMax = 50; squad.shield = 40;
-    const v170GritDelay0 = stats.shieldRegenDelayMul, v170GritHeal0 = stats.healMul;
+    stats.invulnDuration = 0.5; squad.invulnT = 0.3;
+    const v173Dt0 = stats.damageTaken, v173Heal0 = stats.healMul, v173Delay0 = stats.shieldRegenDelayMul;
     document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     assert(squad.altarPacts.grit === true && activeForestBuffs().includes('pact-grit')
-      && Math.abs(stats.shieldMaxMul - 0.8) < 1e-9 && Math.abs(squad.shieldMax - 40) < 1e-6 && Math.abs(squad.shield - 32) < 1e-6
-      && Math.abs(stats.shieldRegenDelayMul - v170GritDelay0 * 1.2) < 1e-9 && Math.abs(shieldRegenDelay() - 6) < 1e-9
-      && Math.abs(stats.healMul - v170GritHeal0 * 0.4) < 1e-9,
-      'V1.70 血契「愈战愈勇」副作用：护盾值 -20%（50/40 → 40/32，后续护盾获取同样 -20%）/ 护盾回复等待 +20%（5s → 6s）/ 生命恢复 -60%');
-    squadMaxHp = 80;   // 祭坛先扣了 20% 上限（100 → 80）
-    squadHp = 80;
-    assert(Math.abs(altarDamageMul() - 0.8) < 1e-9, 'V1.70 愈战愈勇：满血时全局伤害 -20%（×0.8）');
+      && Math.abs(stats.damageTaken - v173Dt0 * 1.2) < 1e-9
+      && stats.shieldMaxMul === 0 && squad.shieldMax === 0 && squad.shield === 0
+      && stats.invulnDuration === 0 && squad.invulnT === 0
+      && Math.abs(stats.healMul - v173Heal0) < 1e-9 && Math.abs(stats.shieldRegenDelayMul - v173Delay0) < 1e-9,
+      'V1.73 愈战愈勇副作用：易伤体质（受伤 +20%）、护盾上限 -100%（清空且无法再获得）、无法获得无敌时间；不再扣治疗 / 回盾等待');
+    assert(Math.abs(squadMaxHp - 80) < 1e-6 && Math.abs(squadHp - 80) < 1e-6, '祭坛先扣 20% 上限（100 → 80）');
+    assert(Math.abs(altarDamageMul() - 1.0) < 1e-9, 'V1.73 愈战愈勇：移除满血 -20%，满血时全局伤害 ×1.0');
     squadHp = 40;
-    assert(Math.abs(altarDamageMul() - 1.4) < 1e-9, 'V1.70 愈战愈勇：半血时全局伤害 ×1.4（0.8 + 1.2×0.5）');
+    assert(Math.abs(altarDamageMul() - 1.6) < 1e-9, 'V1.73 愈战愈勇：半血时全局伤害 ×1.6（1.0 + 1.2×0.5）');
     squadHp = 8;
-    assert(Math.abs(altarDamageMul() - 1.88) < 1e-9, 'V1.70 愈战愈勇：10% 生命时全局伤害 ×1.88（0.8 + 1.2×0.9）');
+    assert(Math.abs(altarDamageMul() - 2.08) < 1e-9, 'V1.73 愈战愈勇：10% 生命时全局伤害 ×2.08（1.0 + 1.2×0.9）');
     spawnEnemy('grunt', squad.x + 80, squad.y);
     const v170GritDummy = enemies[enemies.length - 1];
     v170GritDummy.hp = v170GritDummy.maxHp = 10000; v170GritDummy.shield = 0; v170GritDummy.shieldMax = 0;
     squadHp = 80; hitEnemy(v170GritDummy, 100, 0, 0);
-    assert(Math.abs((10000 - v170GritDummy.hp) - 80) < 1e-6, 'V1.70 愈战愈勇：满血 hitEnemy 100 点伤害实扣 80（-20% 同样生效）');
+    assert(Math.abs((10000 - v170GritDummy.hp) - 100) < 1e-6, 'V1.73 愈战愈勇：满血 hitEnemy 100 点伤害实扣 100（不再 -20%）');
     squadHp = 8; hitEnemy(v170GritDummy, 100, 0, 0);
-    assert(Math.abs((10000 - v170GritDummy.hp) - 80 - 188) < 1e-6, 'V1.70 愈战愈勇：10% 生命时 hitEnemy 100 点伤害实扣 188');
+    assert(Math.abs((10000 - v170GritDummy.hp) - 100 - 208) < 1e-6, 'V1.73 愈战愈勇：10% 生命时 hitEnemy 100 点伤害实扣 208');
     squadHp = 10; healSquad(20);
-    assert(Math.abs(squadHp - 18) < 1e-6, 'V1.70 愈战愈勇副作用：治疗效果 -60%（20 点治疗实回 8）');
+    assert(Math.abs(squadHp - 30) < 1e-6, 'V1.73 愈战愈勇：不再有治疗效果 -60%（20 点治疗实回 20）');
+    squadHp = 80;
+    damageSoldier(soldiers[0], 10);
+    assert(Math.abs((80 - squadHp) - 12) < 1e-6, 'V1.73 愈战愈勇：易伤体质使受到的伤害 +20%（10 → 12）');
+    squadHp = 80;
+    squad.invulnT = 0.5;   // 即使外部给到无敌也会被清（无法获得无敌时间）
+    squad.invulnT = 0;
+    damageSoldier(soldiers[0], 10); damageSoldier(soldiers[0], 10);
+    assert(Math.abs((80 - squadHp) - 24) < 1e-6, 'V1.73 愈战愈勇：无法获得无敌时间，连续受击不触发受伤免疫');
     enemies = []; enemyBullets = []; bullets = [];
     closeSiteEvent();
-    // 后续护盾获取同样 -20%：守护线 / 护盾卡走 shieldMaxMul
-    const v170GritSh0 = squad.shieldMax;
-    applyUpgradeCard(buildUpgradePool().find(c => c.id === 'shield'));
-    assert(Math.abs((squad.shieldMax - v170GritSh0) - 16) < 1e-6, 'V1.70 愈战愈勇：后续护盾 +20 卡实加 16（×0.8）');
-    // 状态显示：满血 ×0.80 / 10% 血 ×1.88，角标与详情实时同步
+    // 后续不再出现护盾 / 受伤无敌相关卡牌，商人也不卖护盾，原子守护不可选
+    const v173Force0 = devForcePool;
+    devForcePool = true;
+    const v173Pool = buildUpgradePool().map(c => c.id);
+    devForcePool = v173Force0;
+    assert(!v173Pool.includes('shield') && !v173Pool.includes('guardian') && !v173Pool.includes('shield-thorns')
+      && !v173Pool.includes('guardian-steady') && !v173Pool.includes('invuln')
+      && BOSS_BUFFS.find(b => b.id === 'syn-atomic-guard').req() === false,
+      'V1.73 愈战愈勇：后续卡池不再出现护盾 / 受伤免疫类卡牌，原子守护也不可再选');
+    // 状态显示：满血 +0% / 10% 血 +108%，角标与详情实时同步
     lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null;
     squadMaxHp = 80; squadHp = 80;
     syncBuffBar();
     const v170GritBtn = document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-grit"]');
-    assert(v170GritBtn && v170GritBtn.classList.contains('pact') && v170GritBtn.querySelector('.buff-badge').textContent === '×0.80',
-      'V1.70 血契状态：愈战愈勇满血时 Buff 角标显示 ×0.80');
+    assert(v170GritBtn && v170GritBtn.classList.contains('pact') && v170GritBtn.querySelector('.buff-badge').textContent === '+0%',
+      'V1.73 血契状态：愈战愈勇满血时 Buff 角标显示 +0%');
     buffDetailId = 'pact-grit'; syncBuffBar();
     assert(document.getElementById('buff-detail').textContent.includes('当前生命 100%')
-      && document.getElementById('buff-detail').textContent.includes('×0.80'),
-      'V1.70 血契状态：愈战愈勇详情实时显示当前生命与全局伤害倍率');
+      && document.getElementById('buff-detail').textContent.includes('+0%')
+      && document.getElementById('buff-detail').textContent.includes('易伤'),
+      'V1.73 血契状态：愈战愈勇详情实时显示当前生命与全局伤害加成');
     squadHp = 8; syncBuffBar();
-    assert(v170GritBtn.querySelector('.buff-badge').textContent === '×1.88'
+    assert(v170GritBtn.querySelector('.buff-badge').textContent === '+108%'
       && document.getElementById('buff-detail').textContent.includes('当前生命 10%')
-      && document.getElementById('buff-detail').textContent.includes('+88%'),
-      'V1.70 血契状态：生命降到 10% 时角标实时变为 ×1.88、详情同步（+88%）');
+      && document.getElementById('buff-detail').textContent.includes('+108%'),
+      'V1.73 血契状态：生命降到 10% 时角标实时变为 +108%、详情同步');
     buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
 
     // 3.6) 血契「背水一战」：致命伤害触发（本局仅一次）0.8s 锁血 / 击退周围敌人（Boss 受抗性）/ 期间伤害 +60%
@@ -4827,12 +4864,14 @@ async function visualChecks() {
       && CHEST_CFG.coinSmall[0] === 6 && CHEST_CFG.coinSmall[1] === 12 && CHEST_CFG.coinLarge[0] === 24 && CHEST_CFG.coinLarge[1] === 48,
       'V1.71 金币产出下调：杂兵掉币概率 0.5 → 0.42、Boss 25 → 22、宝箱金币 8~16/30~60 → 6~12/24~48');
     const v171RngOrig = rngCombat;
+    const v171Wave = wave;
     try {
+      wave = 6;   // V1.73：前 5 波掉币率 0.55，第 6 波起仍为 0.42，这里测第 6 波
       rngCombat = () => 0.45;
       assert(coinDrop('grunt') === 0, 'V1.71 金币产出：杂兵掉币概率 0.42（0.45 判定为不掉）');
       rngCombat = () => 0.40;
       assert(coinDrop('grunt') === 1, 'V1.71 金币产出：0.40 仍在 0.42 内（掉 1 金币）');
-    } finally { rngCombat = v171RngOrig; }
+    } finally { rngCombat = v171RngOrig; wave = v171Wave; }
     // 入账统一走 gainCoins：余额与「累计获得」同步；花掉不影响累计
     gainCoins(100);
     assert(runCoins === 100 && runCoinsEarned === 100, 'V1.71 累计金币：gainCoins 同时累计 runCoins 与 runCoinsEarned');
@@ -4876,11 +4915,11 @@ async function visualChecks() {
       && document.getElementById('buff-detail').textContent.includes('受到伤害 +1%'),
       'V1.71 赏金猎人状态：详情实时显示累计金币 / 增伤 / 易伤');
     buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
-    // 商人优惠 -20%（卡 180 → 144、骰子 160 → 128、雇佣 300 → 240、治疗 100 → 80、护盾 150 → 120）
+    // 商人优惠 -20%（V1.73 基础价：卡 90 → 72、骰子 60 → 48、雇佣 150 → 120、治疗 40 → 32、护盾 70 → 56）
     wave = 4; bossKills = 0;
-    assert(merchantCardCost() === 144 && merchantRerollCost() === 128 && merchantHireCost() === 240
-      && merchantPrice(SITE_EVENT.healCost) === 80 && merchantPrice(SITE_EVENT.shieldCost) === 120,
-      'V1.71 赏金猎人：与商人交易 -20%（180→144 / 160→128 / 300→240 / 100→80 / 150→120）');
+    assert(merchantCardCost() === 72 && merchantRerollCost() === 48 && merchantHireCost() === 120
+      && merchantPrice(SITE_EVENT.healCost) === 32 && merchantPrice(SITE_EVENT.shieldCost) === 56,
+      'V1.71 赏金猎人：与商人交易 -20%（90→72 / 60→48 / 150→120 / 40→32 / 70→56）');
     // 障碍物：掉落金币 ×2（再吃金币 +20%）且宝箱概率 +15%（20% → 35%）
     obstacles = []; chests = []; runCoinsEarned = 0; runCoins = 0;
     const v171Crate0 = { x: squad.x + 40, y: squad.y + 40, r: 17, type: 'crate', hp: 10, maxHp: 10, dead: false, hitT: 0 };
@@ -5074,22 +5113,362 @@ async function visualChecks() {
     assert(Math.abs(b11.dmg - 30 * 1.43) < 1e-9, 'V1.39 / V1.60 首领接触伤害也走同一条伤害成长曲线');
 
     // ==================== V1.40：退出 / 切后台自动保存对局 ====================
-    visualSetup(); reset(); state = 'playing'; meta.run = null; lastRunAutosaveAt = -1e9;
+    visualSetup(); reset(); state = 'playing'; meta.runs = { standard: null, endless: null }; lastRunAutosaveAt = -1e9;
     window.dispatchEvent(new Event('pagehide'));
-    assert(!!meta.run && meta.run.wave === wave && Array.isArray(meta.run.enemies) && meta.run.soldiers.length > 0,
-      'V1.40 pagehide（关闭 / 刷新 / 离开页面）自动把当前对局写进 meta.run');
-    meta.run = null; state = 'upgrade'; lastRunAutosaveAt = -1e9;
+    const v140Saved = savedRun('standard');
+    assert(!!v140Saved && v140Saved.wave === wave && Array.isArray(v140Saved.enemies) && v140Saved.soldiers.length > 0,
+      'V1.40 pagehide（关闭 / 刷新 / 离开页面）自动把当前对局写进当前模式存档 meta.runs.standard');
+    meta.runs.standard = null; state = 'upgrade'; lastRunAutosaveAt = -1e9;
     autosaveRun(true);
-    assert(!meta.run, '升级选卡等冻结状态不保存半截快照');
-    meta.run = null; state = 'playing'; lastRunAutosaveAt = performance.now();
-    assert(autosaveRun(false) === false && !meta.run, '周期性自动保存 20 秒内被节流');
+    assert(!savedRun('standard'), '升级选卡等冻结状态不保存半截快照');
+    meta.runs.standard = null; state = 'playing'; lastRunAutosaveAt = performance.now();
+    assert(autosaveRun(false) === false && !savedRun('standard'), '周期性自动保存 20 秒内被节流');
     lastRunAutosaveAt = performance.now() - RUN_AUTOSAVE_MS - 1;
-    assert(autosaveRun(false) === true && !!meta.run && meta.run.soldiers.length > 0,
-      '对局进行中每 20 秒自动保存一次（离开后可从 meta.run 继续）');
-    const savedWave = meta.run.wave;
+    assert(autosaveRun(false) === true && !!savedRun('standard') && savedRun('standard').soldiers.length > 0,
+      '对局进行中每 20 秒自动保存一次（离开后可从当前模式存档继续）');
+    const savedWave = savedRun('standard').wave;
     wave = 999;
-    assert(restoreRun(meta.run) && wave === savedWave, '自动保存的 meta.run 能读回同一波进度');
-    meta.run = null; state = 'playing';
+    assert(restoreRun(savedRun('standard')) && wave === savedWave, '自动保存的当前模式存档能读回同一波进度');
+    meta.runs = { standard: null, endless: null }; state = 'playing';
+
+    // ==================== V1.73：饮血体质 / 祭坛换武器与专属武器 / 存档分离 / 索敌统一 / 宠物范围 / 去小数等 ====================
+    // 1) 血契「饮血体质」：最大生命 -33%，额外吸血 +8%；<20% 渴血 10s（吸血翻倍）；未回 80% → 虚弱 10s（禁疗 + 易伤）；60s 冷却
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0; weapons = [];
+    squadHp = squadMaxHp = 100;
+    siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
+    updateSiteEvent(1 / 60);
+    document.querySelector('#merchant-items [data-mact="altar"]').click();
+    siteEvent.offerId = 'bloodbond'; renderSiteEventPanel();
+    document.querySelector('#merchant-items [data-mact="pickpact"]').click();
+    assert(squad.altarPacts.bloodbond === true && activeForestBuffs().includes('pact-bloodbond')
+      && Math.abs(stats.maxHp - 0.536) < 1e-9 && Math.abs(squadMaxHp - 53.6) < 1e-6
+      && Math.abs(stats.lifesteal - 0.08) < 1e-9 && Math.abs(lifestealOf() - 0.08) < 1e-9,
+      'V1.73 饮血体质：祭坛扣 20% 后再 -33% 最大生命（100 → 80 → 53.6），攻击额外 +8% 吸血');
+    closeSiteEvent();
+    squadHp = squadMaxHp * 0.15;
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 1 / 60));
+    assert(squad.thirstT > 9.9 && Math.abs(squad.thirstCd - 60) < 0.02 && Math.abs(lifestealOf() - 0.16) < 1e-9,
+      'V1.73 饮血体质渴血：生命低于 20% 触发 10 秒渴血（吸血 +8% → +16%），冷却 60 秒');
+    lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
+    assert(document.querySelector('#buff-bar .buff-btn[data-buff="pact-bloodbond"] .buff-badge').textContent === '+16%'
+      && buffLiveStatus('pact-bloodbond').state === 'active',
+      'V1.73 饮血体质状态：渴血期间 Buff 角标 +16%（吸血翻倍）');
+    squadHp = squadMaxHp * 0.85;
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 0.1));
+    assert(squad.thirstT === 0 && squad.weakT === 0 && Math.abs(lifestealOf() - 0.08) < 1e-9,
+      'V1.73 饮血体质：渴血期间生命回到 80% 以上则平息（不虚弱、吸血回到 +8%）');
+    squad.thirstCd = 0; squadHp = squadMaxHp * 0.15;
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 1 / 60));
+    assert(squad.thirstT > 0, 'V1.73 饮血体质：冷却结束后可再次进入渴血');
+    squadHp = squadMaxHp * 0.4;
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 10.1));
+    assert(squad.thirstT === 0 && Math.abs(squad.weakT - 10) < 0.05 && squad.thirstCd > 40,
+      'V1.73 饮血体质虚弱：渴血 10 秒内未回到 80% 生命 → 进入 10 秒虚弱（冷却仍在走）');
+    const v173bHp0 = squadHp;
+    healSquad(20);
+    assert(Math.abs(squadHp - v173bHp0) < 1e-9, 'V1.73 饮血体质虚弱：禁疗（治疗不生效）');
+    damageSoldier(soldiers[0], 10);
+    assert(Math.abs((v173bHp0 - squadHp) - 12) < 1e-6, 'V1.73 饮血体质虚弱：受到伤害 +20%（10 → 12）');
+    syncBuffBar();
+    assert(buffLiveStatus('pact-bloodbond').state === 'debuff' && buffLiveStatus('pact-bloodbond').badge === '虚弱'
+      && document.querySelector('#buff-bar .buff-btn[data-buff="pact-bloodbond"] .buff-badge').textContent === '虚弱',
+      'V1.73 饮血体质状态：虚弱期间 Buff 图标切换为 debuff 并显示「虚弱」');
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 10.05));
+    squadHp = squadMaxHp * 0.1;
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 1 / 60));
+    assert(squad.weakT === 0 && squad.thirstT === 0 && squad.thirstCd > 0,
+      'V1.73 饮血体质：虚弱 10 秒后结束；冷却期间再次低于 20% 不会立刻再触发渴血');
+    enemies = [];
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    const v173bDummy = enemies[0];
+    v173bDummy.hp = v173bDummy.maxHp = 10000; v173bDummy.shield = 0; v173bDummy.shieldMax = 0;
+    squad.thirstT = 0; squad.thirstCd = 0; squad.weakT = 0; squadHp = squadMaxHp * 0.3;
+    const v173bHeal0 = squadHp;
+    hitEnemy(v173bDummy, 100, 0, 0);
+    assert(Math.abs((squadHp - v173bHeal0) - 8) < 1e-6,
+      'V1.73 饮血体质：攻击命中按伤害的 +8% 吸血回血（100 伤害回 8）');
+    buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
+
+    // 2) 祭坛更换武器 / 祭坛专属武器（V1.73）：同样扣 20% 上限；只保留子弹伤害加成，清空原武器专属强化
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    squadHp = squadMaxHp = 100;
+    weapons = [makeWeapon('rifle')];
+    dmgBonus.bullet = 0.6;
+    pickCount['rifle-weakspot'] = 2;
+    appliedIds.add('rifle-weakspot');
+    appliedIds.add('evo-rifle');
+    routePicks.rifle = 5;
+    affinity.rifle = 1.2;
+    weapons[0].weakspot = true; weapons[0].dmgMul = 1.5; weapons[0].rateMul = 1.3;
+    siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
+    updateSiteEvent(1 / 60);
+    assert(document.querySelector('#merchant-items [data-mact="swapmenu"]') && document.querySelector('#merchant-items [data-mact="craftmenu"]'),
+      'V1.73 祭坛：主菜单提供「更换武器」「换取祭坛武器」两个入口');
+    document.querySelector('#merchant-items [data-mact="swapmenu"]').click();
+    const v173bSwapBtns = [...document.querySelectorAll('#merchant-items [data-mact="pickweapon"]')];
+    assert(siteEvent.altarMode === 'swap' && v173bSwapBtns.length === 3
+      && !v173bSwapBtns.some(b => b.dataset.w === 'rifle' || b.dataset.w === 'bloodbow' || b.dataset.w === 'pyre'),
+      'V1.73 祭坛换武器：列出其余 3 把常规武器（排除当前武器与祭坛专属武器）');
+    v173bSwapBtns.find(b => b.dataset.w === 'shotgun').click();
+    assert(weapons.length === 1 && weapons[0].type === 'shotgun'
+      && Math.abs(stats.maxHp - 0.8) < 1e-9 && Math.abs(squadMaxHp - 80) < 1e-6 && Math.abs(squadHp - 80) < 1e-6
+      && pickCount['rifle-weakspot'] === undefined && !appliedIds.has('rifle-weakspot') && !appliedIds.has('evo-rifle')
+      && routePicks.rifle === undefined && affinity.rifle === undefined
+      && Math.abs(dmgBonus.bullet - 0.6) < 1e-9 && Math.abs(weapons[0].dmgMul - 1) < 1e-9 && !weapons[0].weakspot
+      && siteEvent.bought.swap === true && !siteEvent.altarMode,
+      'V1.73 祭坛更换武器：扣 20% 上限（100 → 80）、换成散弹、清空旧武器专属强化，只保留子弹伤害加成（+60%）');
+    document.querySelector('#merchant-items [data-mact="craftmenu"]').click();
+    const v173bCraftBtns = [...document.querySelectorAll('#merchant-items [data-mact="pickweapon"]')];
+    assert(siteEvent.altarMode === 'craft' && v173bCraftBtns.length === 2
+      && v173bCraftBtns.some(b => b.dataset.w === 'bloodbow') && v173bCraftBtns.some(b => b.dataset.w === 'pyre')
+      && WEAPON_DEFS.bloodbow.altarOnly === true && WEAPON_DEFS.pyre.altarOnly === true,
+      'V1.73 祭坛专属武器：菜单只列血月弩 / 祭焰炮（altarOnly，仅祭坛可获得）');
+    v173bCraftBtns.find(b => b.dataset.w === 'pyre').click();
+    assert(weapons.length === 1 && weapons[0].type === 'pyre'
+      && Math.abs(stats.maxHp - 0.64) < 1e-9 && Math.abs(squadMaxHp - 64) < 1e-6
+      && siteEvent.bought.craft === true && Math.abs(dmgBonus.bullet - 0.6) < 1e-9
+      && document.querySelector('#merchant-items [data-mact="swapmenu"]').disabled
+      && document.querySelector('#merchant-items [data-mact="craftmenu"]').disabled,
+      'V1.73 献祭换取祭坛专属武器：再扣 20% 上限（80 → 64），换成祭焰炮，仍保留子弹加成；两项各自限一次');
+    closeSiteEvent();
+    // 武器数值与开火：血月弩双发穿透 / 祭焰炮爆裂 60px + 点燃 4/s×1.5s
+    assert(WEAPON_DEFS.bloodbow.baseCount === 2 && WEAPON_DEFS.bloodbow.pierce === 1
+      && WEAPON_DEFS.pyre.aoe === 60 && WEAPON_DEFS.pyre.burnDps === 4 && WEAPON_DEFS.pyre.burnTime === 1.5,
+      'V1.73 祭坛专属武器数值：血月弩双发穿透、祭焰炮爆裂 60px + 点燃 4/s×1.5s');
+    bullets = []; weapons = [makeWeapon('bloodbow')];
+    fireWeapon(weapons[0], squad.x, squad.y, { x: squad.x + 120, y: squad.y }, { spent: false });
+    assert(bullets.length === 2 && bullets.every(b => b.wtype === 'bloodbow' && b.pierce === 1),
+      'V1.73 血月弩：一轮 2 发穿透弩矢');
+    bullets = []; weapons = [makeWeapon('pyre')];
+    fireWeapon(weapons[0], squad.x, squad.y, { x: squad.x + 120, y: squad.y }, { spent: false });
+    assert(bullets.length === 1 && bullets[0].aoe === 60 && bullets[0].burnDps === 4 && bullets[0].burnTime === 1.5,
+      'V1.73 祭焰炮：子弹带 60px 爆裂范围与 4/s×1.5s 点燃');
+    let v173bArtThrew = false;
+    try { render(); } catch (err) { v173bArtThrew = true; }
+    assert(!v173bArtThrew, 'V1.73 渲染：祭坛专属武器（血月弩 / 祭焰炮）握持模型不抛错');
+    // 祭坛专属武器不进装备页 / 调试卡池 / 解锁表
+    meta.unlocked.weapons = ['rifle'];
+    equipSelSlot = 'weapon'; equipLv = 'list'; equipSelId = '';
+    renderEquipPage();
+    const v173bGearTxt = document.getElementById('equip-body').textContent;
+    assert(!v173bGearTxt.includes('血月弩') && !v173bGearTxt.includes('祭焰炮') && v173bGearTxt.includes('步枪'),
+      'V1.73 祭坛专属武器不出现在装备页 / 商店列表');
+    equipLv = 'stage'; equipSelId = '';
+    const v173bForce0 = devForcePool;
+    weapons = [makeWeapon('rifle')];
+    devForcePool = true;
+    const v173bDevPool = buildUpgradePool();
+    devForcePool = v173bForce0;
+    assert(!v173bDevPool.some(c => /^(bloodbow|pyre)-/.test(c.id)),
+      'V1.73 祭坛专属武器不进调试卡池（不生成专属武器强化卡）');
+    const v173bMeta = normalizeMeta({ unlocked: { weapons: ['rifle', 'bloodbow', 'pyre'] }, equipped: { weapon: 'bloodbow' } });
+    assert(!v173bMeta.unlocked.weapons.includes('bloodbow') && !v173bMeta.unlocked.weapons.includes('pyre')
+      && v173bMeta.equipped.weapon === 'rifle',
+      'V1.73 手改存档带入祭坛专属武器也会被剔除（解锁表 / 装备槽退回步枪）');
+
+    // 3) 装备「守誓盾铠」削弱：有护盾时受伤 ×0.6 → ×0.75（-40% → -25%）
+    visualSetup(); meta.unlocked.armor = ['none', 'aegis']; meta.equipped.armor = 'aegis';
+    startGame(); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = [];
+    assert(ARMOR_DEFS.aegis.shieldDamageTaken === 0.75 && ARMOR_DEFS.aegis.desc.includes('-25%')
+      && Math.abs(stats.shieldDamageTaken - 0.75) < 1e-9,
+      'V1.73 守誓盾铠削弱：有护盾时受伤 ×0.6 → ×0.75（-40% → -25%）');
+    squad.shieldMax = 60; squad.shield = 60; squadHp = squadMaxHp = 100; squad.invulnT = 0;
+    damageSoldier(soldiers[0], 20);
+    assert(Math.abs(squadHp - 100) < 1e-6 && Math.abs(squad.shield - 45) < 1e-6,
+      'V1.73 守誓盾铠实战：有盾受伤 20 → 15 由护盾吸收（护盾 60 → 45），生命不掉');
+
+    // 4) 商人基础价下调 & 前 5 波掉币率上调
+    visualSetup(); reset(20261220); state = 'playing'; wave = 4; bossKills = 0;
+    assert(SITE_EVENT.cardBase === 90 && SITE_EVENT.hireBase === 150 && SITE_EVENT.healCost === 40
+      && SITE_EVENT.shieldCost === 70 && SITE_EVENT.rerollBase === 60
+      && merchantCardCost() === 90 && merchantRerollCost() === 60 && merchantHireCost() === 150,
+      'V1.73 商人降价：基础价 卡 180→90 / 骰子 160→60 / 雇佣 300→150 / 治疗 100→40 / 护盾 150→70');
+    const v173bWave0 = wave, v173bRngCoin = rngCombat;
+    try {
+      wave = 3; rngCombat = () => 0.50;
+      assert(mobCoinChance() === 0.55 && coinDrop('grunt') === 1,
+        'V1.73 前期掉币：前 5 波杂兵掉币概率 0.42 → 0.55（0.50 判定为掉）');
+      wave = 6;
+      assert(mobCoinChance() === 0.42 && coinDrop('grunt') === 0,
+        'V1.73 前期掉币：第 6 波起回到 0.42（0.50 判定为不掉）');
+    } finally { rngCombat = v173bRngCoin; wave = v173bWave0; }
+
+    // 5) 重叠伤害合并：0.18s 内同点同色数字相加为一条；不同色 / 暴击 / 过期不合并
+    visualSetup(); reset(20261220); state = 'playing'; damageNumbers.length = 0;
+    spawnDamageNumber(100, 100, 6, '#ffe066', false);
+    spawnDamageNumber(104, 103, 7, '#ffe066', false);
+    assert(damageNumbers.length === 1 && damageNumbers[0].value === 13 && damageNumbers[0].merged === 2,
+      'V1.73 重叠伤害合并：0.18s 内同点同色数字相加为一条（6 + 7 → 13）');
+    spawnDamageNumber(100, 100, 9, '#7fd8ff', false);
+    assert(damageNumbers.length === 2, 'V1.73 伤害合并：不同颜色不合并');
+    spawnDamageNumber(100, 100, 5, '#ffe066', true);
+    assert(damageNumbers.length === 3, 'V1.73 伤害合并：暴击与普通数字分开');
+    spawnDamageNumber(100, 100, 4, '#ffe066', false);
+    assert(damageNumbers.length === 3 && damageNumbers[0].value === 17,
+      'V1.73 伤害合并：同色普通继续累加（13 + 4 → 17）');
+    damageNumbers[0].life = 0;
+    spawnDamageNumber(100, 100, 3, '#ffe066', false);
+    assert(damageNumbers.length === 4 && damageNumbers[3].value === 3,
+      'V1.73 伤害合并：超过 0.18s 窗口不再合并');
+    damageNumbers.length = 0;
+
+    // 6) 索敌统一：飞剑 / 连锁弹跳 / 分裂弹也跟随瞄准按键（最近 / 最强 / 首领优先 / 精英优先）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = [];
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    spawnEnemy('boss', squad.x + 420, squad.y, { noDrop: true });
+    const v173bAimGrunt = enemies[0], v173bAimBoss = enemies[1];
+    v173bAimGrunt.hp = v173bAimGrunt.maxHp = 100; v173bAimBoss.hp = v173bAimBoss.maxHp = 5000;
+    aimMode = 'boss';
+    assert(pickSwordTarget(squad.x, squad.y, 600, null) === v173bAimBoss
+      && nearestEnemyExcept(squad.x, squad.y, 600, new Set()) === v173bAimBoss,
+      'V1.73 索敌统一：飞剑 / 连锁弹跳 / 分裂弹也跟随瞄准按键（「首领优先」越过近处小怪打首领）');
+    assert(nearestEnemyExcept(squad.x, squad.y, 600, new Set([v173bAimBoss])) === v173bAimGrunt,
+      'V1.73 索敌统一：弹跳 / 分裂的 exclude 名单仍然生效（已命中的首领被跳过）');
+    aimMode = 'nearest';
+
+    // 7) 飞剑卡死看门狗：连续 0.35s 几乎没有位移 → 清目标 / 惯性并归位环绕轨道
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; weapons = [];
+    addSummon('sword');
+    const v173bSw = getSummon('sword');
+    withCtx(activePlayer, () => updateSword(v173bSw, 1 / 60));   // 先初始化出环绕 blades
+    const v173bSwSpd0 = SUMMON_DEFS.sword.speed;
+    SUMMON_DEFS.sword.speed = 0;   // 人为制造「飞剑原地不动」
+    v173bSw.blades[0].x = squad.x + 300; v173bSw.blades[0].y = squad.y;
+    v173bSw.blades[0].tgt = null; v173bSw.blades[0].last = null;
+    try {
+      for (let i = 0; i < 30; i++) withCtx(activePlayer, () => updateSword(v173bSw, 1 / 60));
+    } finally { SUMMON_DEFS.sword.speed = v173bSwSpd0; }
+    const v173bOrb = Math.hypot(v173bSw.blades[0].x - squad.x, v173bSw.blades[0].y - squad.y);
+    assert(Math.abs(v173bOrb - SUMMON_DEFS.sword.orbitRadius) < 8 && v173bSw.blades[0].tgt === null,
+      'V1.73 飞剑卡死看门狗：0.35s 原地不动后归位环绕轨道重新索敌');
+
+    // 8) 织网者（灌木怪）：玩家贴近射程内时先起手施法，不再一靠近就永远后退；冷却中才后撤
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; obstacles = []; terrains = []; weapons = [];
+    squadRootedT = 0; squad.netT = 0; squad.rootImmuneT = 0;
+    spawnEnemy('elite', squad.x + 120, squad.y, { eliteKind: 'net', affixes: [] });
+    const v173bNet = enemies[0];
+    v173bNet.hp = v173bNet.maxHp = 1e5; v173bNet.netCd = 0; v173bNet.rockCd = 5;
+    const v173bNetD0 = Math.hypot(v173bNet.x - squad.x, v173bNet.y - squad.y);
+    update(1 / 60);
+    assert(v173bNet.warnT > 0 && v173bNet.castKind === 'net'
+      && Math.hypot(v173bNet.x - squad.x, v173bNet.y - squad.y) <= v173bNetD0 + 1,
+      'V1.73 织网者：玩家贴近射程内时优先起手补网而不是后退');
+    v173bNet.warnT = 1e-6; update(1 / 60);   // 结束读条（进入网冷却）后再观察后撤
+    v173bNet.warnT = 0; v173bNet.netCd = 4; v173bNet.rockCd = 4;
+    const v173bNetD1 = Math.hypot(v173bNet.x - squad.x, v173bNet.y - squad.y);
+    update(1 / 60);
+    assert(Math.hypot(v173bNet.x - squad.x, v173bNet.y - squad.y) > v173bNetD1,
+      'V1.73 织网者：补网 / 落石都在冷却时才后撤保持距离');
+
+    // 9) 宠物技能专精：带范围的技能每点范围 +10%；无范围技能（连锁闪电）每点伤害补偿 +10%
+    visualSetup(); state = 'playing';
+    meta.unlocked.pets = ['none', 'dragon', 'thunder', 'frost', 'fairy'];
+    meta.equipped.pet = 'dragon';
+    meta.petDev.dragon = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { atk: 0, breath: 3, cyclone: 0, awe: 0 }, skillPick: 'breath' };
+    startGame(); state = 'playing';
+    assert(pet && Math.abs(pet.skills.breath.lv - 3) < 1e-9
+      && Math.abs(petBonus('dragon').skills.breath.rangeMul - 1.3) < 1e-9
+      && Math.abs(petPowerOf(PET_SKILLS.dragon[0], pet.skills.breath) - pet.skills.breath.power) < 1e-9
+      && Math.abs(pet.skills.breath.power - 1.45) < 1e-9,
+      'V1.73 宠物专精：带范围的技能范围倍率 1 + 0.10×点数（3 点 → ×1.3），伤害仍为 ×1.45');
+    enemies = []; enemyBullets = []; bullets = []; petFx = [];
+    spawnEnemy('elite', squad.x + 200, squad.y, { affixes: [] });
+    const v173bBreathOk = castPetSkill(PET_SKILLS.dragon[0], pet.skills.breath);
+    const v173bCone = petFx.find(f => f.kind === 'cone');
+    assert(v173bBreathOk && v173bCone
+      && Math.abs(v173bCone.r - PET_SKILLS.dragon[0].range * (pet.rangeMul || 1) * 1.3) < 1e-9,
+      'V1.73 宠物技能范围：喷火扇形距离随专精放大（240 × 1.3 = 312）');
+    meta.equipped.pet = 'frost';
+    meta.petDev.frost = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { nova: 2 }, skillPick: 'nova' };
+    startGame(); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; petFx = [];
+    spawnEnemy('elite', squad.x + 60, squad.y, { affixes: [] });
+    const v173bNovaOk = castPetSkill(PET_SKILLS.frost[0], pet.skills.nova);
+    assert(v173bNovaOk && petFx.some(f => f.kind === 'nova' && Math.abs(f.r - PET_SKILLS.frost[0].r * 1.2) < 1e-9),
+      'V1.73 宠物技能范围：霜冻新星半径随专精放大（2 点 ×1.2）');
+    meta.equipped.pet = 'thunder';
+    meta.petDev.thunder = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { chain: 3 }, skillPick: 'chain' };
+    startGame(); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = [];
+    const v173bChainSt = pet.skills.chain;
+    assert(petSkillAreaMul(PET_SKILLS.thunder[0], v173bChainSt) === 1
+      && Math.abs(petPowerOf(PET_SKILLS.thunder[0], v173bChainSt) - v173bChainSt.power * 1.3) < 1e-9,
+      'V1.73 无范围技能补偿：连锁闪电不吃范围，改为每点额外伤害 +10%（3 点：1.45 × 1.3）');
+
+    // 10) 渲染：雷电虫新模型 / 弹幕者新弹幕 / 剑气溅射（无剑冢时也能画）
+    visualSetup(); state = 'playing';
+    meta.unlocked.pets = ['none', 'dragon', 'thunder', 'frost', 'fairy']; meta.equipped.pet = 'thunder';
+    meta.petDev.thunder = { lv: 20, exp: 0, energy: 0, star: 5, affixes: [], talents: {} };
+    startGame(); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; tombs = []; cages = [];
+    spawnEnemy('boss', squad.x + 90, squad.y - 40, { bossKind: 'barrage', noDrop: true });
+    for (let i = 0; i < 8; i++) {
+      enemyBullets.push({ x: squad.x + 40 + i * 14, y: squad.y + 30, vx: 60, vy: 20, r: 5,
+        barrage: true, shard: i % 2 === 0 });
+    }
+    markPick('sword-qi');
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    spawnEnemy('grunt', squad.x + 110, squad.y, { affixes: [] });
+    swordQiFx = [];
+    swordQi(enemies[enemies.length - 2], 100);
+    gameTime += 0.4;
+    let v173bRenderThrew = false;
+    try { render(); render(); } catch (err) { v173bRenderThrew = true; }
+    assert(swordQiFx.length === 1 && !v173bRenderThrew,
+      'V1.73 渲染：雷电虫新模型 / 弹幕者新弹幕 / 无剑冢时的剑气溅射表现都不抛错');
+    updateSwordQiFx(performance.now() + 400);
+    assert(swordQiFx.length === 0, 'V1.73 剑气表现 240ms 后自动清除');
+
+    // 11) 存档分离：标准 / 无尽各自独立；开新局只清当前模式；已有存档点新游戏要确认
+    visualSetup(); state = 'playing';
+    meta.mode = 'standard';
+    setSavedRun('standard', null); setSavedRun('endless', null);
+    reset(11); runMode = 'standard'; saveRun();
+    reset(22); runMode = 'endless'; saveRun();
+    assert(savedRun('standard') && savedRun('standard').seed === 11
+      && savedRun('endless') && savedRun('endless').seed === 22,
+      'V1.73 标准 / 无尽存档独立：两套进度分别保存在 meta.runs.standard / runs.endless，互不覆盖');
+    meta.mode = 'standard';
+    startGame(); state = 'playing';
+    assert(savedRun('standard') === null && savedRun('endless') && savedRun('endless').seed === 22,
+      'V1.73 开新局只清当前模式存档（标准开新局不影响无尽存档）');
+    setSavedRun('standard', snapshotRun());
+    renderMenu();
+    const v173bModeTag = document.querySelector('#mode-pick [data-mode="standard"] .mode-tag');
+    assert(v173bModeTag && v173bModeTag.textContent.includes('有存档')
+      && document.getElementById('btn-play').textContent === '继续冒险',
+      'V1.73 模式选择：有存档的模式显示「有存档」标签，开始按钮改为「继续冒险」');
+    let v173bConfirmMsg = '';
+    const v173bRealConfirm = window.confirm;
+    try {
+      window.confirm = msg => { v173bConfirmMsg = String(msg); return false; };
+      document.getElementById('btn-newgame').click();
+      assert(v173bConfirmMsg.includes('旧存档') && v173bConfirmMsg.includes('丢失')
+        && savedRun('standard') && savedRun('endless'),
+        'V1.73 新游戏确认：已有存档时点击新游戏先提示旧存档会丢失，取消则不开始新局');
+      window.confirm = msg => { v173bConfirmMsg = String(msg); return true; };
+      document.getElementById('btn-newgame').click();
+    } finally { window.confirm = v173bRealConfirm; }
+    assert(savedRun('standard') === null && savedRun('endless') && savedRun('endless').seed === 22 && state === 'playing',
+      'V1.73 新游戏确认：确认后只清除当前模式存档并开始新局（无尽存档保留）');
+
+    // 12) 愈战愈勇：商人处也无法购买护盾（不扣金币）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; weapons = [];
+    squad.altarPacts = { grit: true }; stats.shieldMaxMul = 0; squad.shieldMax = 0; squad.shield = 0;
+    state = 'merchant';
+    siteEvent = { type: 'merchant', bought: {}, result: '' };
+    runCoins = 500;
+    assert(buyMerchantItem('shield') === false && siteEvent.bought.shield !== true
+      && runCoins === 500 && squad.shieldMax === 0,
+      'V1.73 愈战愈勇：无法获得护盾，商人处购买护盾被拒绝（不扣金币）');
+    state = 'playing'; siteEvent = null;
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
