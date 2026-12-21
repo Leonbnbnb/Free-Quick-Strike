@@ -2058,6 +2058,20 @@ const CHEST_CFG = {
   cardCounts: [[1, 55], [2, 30], [3, 15]],
 };
 
+// ==================== V1.69 局内随机事件：行脚商人 / 鲜血祭坛 ====================
+// 每 4 波（避开 10 的倍数首领波）在玩家附近随机刷一个事件点：商人 / 祭坛交替出现。
+// 走近自动打开面板，打开期间 setState('merchant') 冻结世界与刷怪；关闭后事件点消耗掉。
+// 联机暂不生成（只做单人）。位置用本局种子派生的独立随机序列，不消耗 world / combat 流。
+const SITE_EVENT = {
+  every: 4, r: 44, minDist: 260, maxDist: 420, ttl: 28,
+  hireWaves: 2, hirePulse: 8, hireFirst: 5,
+  healPct: 0.4, shieldAdd: 20, rerollAdd: 1,
+  cardBase: 160, cardPerBoss: 40,
+  hireBase: 200, hirePerBoss: 50, hirePerWave5: 20,
+  altarCut: 0.15,
+  supplyHeal: 0.12, supplyShield: 15, supplyXpBase: 10, supplyCoin: 6,
+};
+
 // 商店 / 局外解锁配置（V1.21：价格统一 ×3，配合局内金币减半，拉长局外养成周期）
 // V1.31：装备四槽位 —— 武器 / 护甲 / 饰品 ×2（「物品」槽取消，并入饰品池）
 const SHOP = {
@@ -2239,6 +2253,9 @@ let ruinShots = [];          // 毁灭树人投掷物（拔起的树 / 踢出的
 let ruinSeeds = [];          // 毁灭树人播撒的种子：{ x, y, t, maxT, kind:'treant'|'shrub' }
 let drops = [];      // 经验光球
 let chests = [];     // V1.55：障碍物爆出的宝箱（走近自动开启）
+let siteEvent = null;    // V1.69：局内事件点 { type:'merchant'|'altar', x, y, r, ttl, bought, cards, pickMode, result }
+let siteSeq = 0;         // V1.69：已刷出的第几个事件点（偶数 = 商人、奇数 = 鲜血祭坛）
+let merchantHire = null; // V1.69：雇佣商人随行状态 { t, next, pulse, x, y }
 let tombs = [];      // V1.56：剑冢 { tid, x, y, r, hp, maxHp, life, shockT, shockFx, used, owner }
 let cages = [];      // V1.56：剑冢组合囚笼 { owner, members:[tid], poly, t, dur, tickT, kind }
 let tombSeq = 0;
@@ -5446,6 +5463,10 @@ function snapshotRun() {
     enemies: enemies.map(e => Object.assign({}, e, { skillHit: null })),
     bullets: bullets.map(b => Object.assign({}, b, { hit: null, target: null })),
     enemyBullets, enemyStrikes, drops, chests, tombs, cages, tombSeq, obstacles, vines, terrains,
+    // V1.69：事件点 / 雇佣商人（事件点只存纯数据字段；打开面板时的临时卡牌不写入快照）
+    siteEvent: siteEvent ? { type: siteEvent.type, x: siteEvent.x, y: siteEvent.y, r: siteEvent.r, ttl: siteEvent.ttl } : null,
+    siteSeq,
+    merchantHire: merchantHire ? { t: merchantHire.t, next: merchantHire.next, pulse: merchantHire.pulse, x: merchantHire.x, y: merchantHire.y } : null,
     netEliteKills, hiddenBossState, hiddenBossActive, hiddenBossDone, hiddenReviveUsed,
     hiddenGrowT, forestBlessing, treeSpiritBless, forestBlessed, forestAllies, ruinSeeds, seeds: ruinSeeds,
     ruinShots: ruinShots.map(s => ({ kind: s.kind, sx: s.sx, sy: s.sy, tx: s.tx, ty: s.ty, r: s.r, dmg: s.dmg, t: s.t, dur: s.dur })),
@@ -5530,6 +5551,17 @@ function restoreRun(s) {
     ruinSeeds = s.ruinSeeds || s.seeds || [];
     drops = s.drops || [];
     chests = s.chests || [];
+    // V1.69：旧档没有事件点 / 雇佣商人 → 置空
+    siteEvent = (s.siteEvent && (s.siteEvent.type === 'merchant' || s.siteEvent.type === 'altar')
+      && Number.isFinite(s.siteEvent.x) && Number.isFinite(s.siteEvent.y))
+      ? { type: s.siteEvent.type, x: s.siteEvent.x, y: s.siteEvent.y, r: s.siteEvent.r || SITE_EVENT.r,
+          ttl: s.siteEvent.ttl || SITE_EVENT.ttl, bought: {}, cards: null, pickMode: false, result: '' }
+      : null;
+    siteSeq = s.siteSeq || 0;
+    merchantHire = s.merchantHire && Number.isFinite(s.merchantHire.t)
+      ? { t: s.merchantHire.t, next: s.merchantHire.next || SITE_EVENT.hirePulse, pulse: s.merchantHire.pulse || 0,
+          x: s.merchantHire.x || 0, y: s.merchantHire.y || 0 }
+      : null;
     tombs = s.tombs || [];
     cages = s.cages || [];
     cageQis = [];
@@ -6113,6 +6145,9 @@ function reset(seed) {
   resumeT = 0;             // 新对局不带走上一局的续玩倒计时
   bossDrop = null;
   bossDropDone = false;    // 首王出场演出每局播一次（V1.31）
+  siteEvent = null;        // V1.69：局内商人 / 鲜血祭坛事件点
+  siteSeq = 0;
+  merchantHire = null;
   enemyStrikes = [];
   bombs = [];
   netEliteKills = 0;
@@ -10715,6 +10750,7 @@ function updateSpawning(dt) {
       if (runMode === 'standard' && wave > STANDARD_WAVES) { winRun(); return; }
       if (wave % 10 === 0) spawnEnemy('boss');                 // 第 10 / 20 / 30… 波：开局就上首领
       if (wave % 5 === 0) spawnEliteGroup(eliteGroupSize());   // V1.38：第 5 / 10 / 15 / 20… 波：开局上一群精英（首领波同场）
+      maybeSpawnSiteEvent();                                   // V1.69：第 4 / 8 / 12 / 16… 波（非首领波）刷行脚商人 / 鲜血祭坛
     }
   }
 
@@ -11014,6 +11050,356 @@ function spawnMinionsAround(e, type, n, opts) {
     spawnEnemy(type, e.x + Math.cos(a) * d, e.y + Math.sin(a) * d, opts);
   }
   spawnParticles(e.x, e.y, '#a06cd0', 12);
+}
+
+// ==================== V1.69 局内商人 / 鲜血祭坛 / 雇佣商人 ====================
+function isSiteEventWave(w) { return w % SITE_EVENT.every === 0 && w % 10 !== 0; }
+function maybeSpawnSiteEvent() {
+  if (!isSiteEventWave(wave)) return null;
+  if (players.length > 1 || netRole) return null;   // 联机暂不生成（单人事件）
+  const type = (siteSeq % 2 === 0) ? 'merchant' : 'altar';   // 4 波商人 → 8 波祭坛 → 12 波商人…
+  siteSeq++;
+  return spawnSiteEvent(type);
+}
+function spawnSiteEvent(type, fx, fy) {
+  let x = fx, y = fy;
+  if (x === undefined || y === undefined) {
+    const rnd = mulberry32((((runSeed >>> 0) ^ 0x51a7e5c3) + Math.imul(wave + 3, 2654435761)) >>> 0);
+    let best = null;
+    for (let i = 0; i < 18; i++) {
+      const a = rnd() * Math.PI * 2;
+      const d = SITE_EVENT.minDist + rnd() * (SITE_EVENT.maxDist - SITE_EVENT.minDist);
+      const px = squad.x + Math.cos(a) * d, py = squad.y + Math.sin(a) * d;
+      if (px < 70 || py < 70 || px > WORLD.w - 70 || py > WORLD.h - 70) continue;
+      if (obstacles.some(o => !o.dead && Math.hypot(o.x - px, o.y - py) < o.r + SITE_EVENT.r + 12)) continue;
+      if (terrains.some(t => Math.hypot(t.x - px, t.y - py) < t.r + SITE_EVENT.r)) continue;
+      best = { x: px, y: py };
+      break;
+    }
+    if (!best) best = { x: Math.max(70, Math.min(WORLD.w - 70, squad.x + 140)), y: Math.max(70, Math.min(WORLD.h - 70, squad.y - 140)) };
+    x = best.x; y = best.y;
+  }
+  siteEvent = { type, x, y, r: SITE_EVENT.r, ttl: SITE_EVENT.ttl, bought: {}, cards: null, pickMode: false, result: '', rewardName: '' };
+  showBanner(type === 'merchant' ? '行脚商人出现了 · 靠近交易' : '鲜血祭坛出现了 · 靠近查看', 2.2);
+  return siteEvent;
+}
+function updateSiteEvent(dt) {
+  if (!siteEvent || state !== 'playing') return;
+  if (siteEvent.ttl > 0) {
+    siteEvent.ttl -= dt;
+    if (siteEvent.ttl <= 0) { siteEvent = null; return; }
+  }
+  if (players.length > 1 || netRole) return;
+  for (const p of players) {
+    if (!p.soldiers.length) continue;
+    if (Math.hypot(p.squad.x - siteEvent.x, p.squad.y - siteEvent.y) <= siteEvent.r + 4) {
+      openSiteEvent(siteEvent);
+      return;
+    }
+  }
+}
+function openSiteEvent(site) {
+  if (!site || state !== 'playing') return false;
+  siteEvent = site;
+  site.ttl = 0;
+  renderSiteEventPanel();
+  setState('merchant');
+  sfxPickup();
+  return true;
+}
+function closeSiteEvent() {
+  if (state !== 'merchant') return false;
+  siteEvent = null;
+  setState('playing');
+  last = performance.now();
+  fpsAccum = 0;
+  resumeT = 0;
+  return true;
+}
+function merchantCardCost() { return SITE_EVENT.cardBase + SITE_EVENT.cardPerBoss * bossKills; }
+function merchantHireCost() { return SITE_EVENT.hireBase + SITE_EVENT.hirePerBoss * bossKills + SITE_EVENT.hirePerWave5 * Math.floor(wave / 5); }
+function renderSiteEventPanel() {
+  const site = siteEvent;
+  if (!site) return;
+  const ey = document.getElementById('merchant-eyebrow');
+  const title = document.getElementById('merchant-title');
+  const desc = document.getElementById('merchant-desc');
+  const coins = document.getElementById('merchant-coins');
+  const items = document.getElementById('merchant-items');
+  const result = document.getElementById('merchant-result');
+  const leave = document.getElementById('btn-merchant-leave');
+  if (!title || !items) return;
+  if (result) result.textContent = site.result || '';
+  if (site.type === 'merchant') {
+    if (ey) ey.textContent = 'WANDERING MERCHANT';
+    if (title) title.textContent = '行脚商人';
+    if (desc) desc.textContent = site.pickMode ? '挑一张你需要的卡牌吧。' : '花本局金币换点东西。打开面板时世界暂停，慢慢选。';
+    if (coins) {
+      coins.classList.remove('hidden');
+      coins.innerHTML = '本局金币 <b>' + Math.floor(runCoins) + '</b>';
+    }
+    if (site.pickMode && site.cards && site.cards.length) {
+      items.innerHTML = site.cards.map((u, i) => {
+        const kind = cardKindOf(u);
+        return `<button type="button" class="card${kind ? ' ' + kind : ''}" data-mact="pickcard" data-idx="${i}">${upgradeCardHtml(u, 0)}</button>`;
+      }).join('');
+    } else {
+      const b = site.bought || {};
+      const rows = [];
+      const addRow = (key, name, text, cost, sold, lockLabel) => {
+        const locked = sold || !!lockLabel;
+        const poor = !locked && runCoins < cost;
+        const dis = locked || poor;
+        const priceTxt = locked ? (sold ? '已购买' : lockLabel) : (cost + ' 金币');
+        rows.push(`<button type="button" class="merchant-item${sold ? ' sold' : ''}" data-mact="${key}" ${dis ? 'disabled' : ''}>`
+          + `<span class="mi-main"><span class="mi-name">${name}</span><span class="mi-desc">${text}</span></span>`
+          + `<span class="mi-price">${priceTxt}</span></button>`);
+      };
+      addRow('card', '神秘卡牌 · 三选一', '从当前可出的升级卡里选 1 张', merchantCardCost(), !!b.card);
+      addRow('heal', '治疗包', '回复 40% 最大生命', 60, !!b.heal);
+      addRow('shield', '护盾充能', '护盾上限 +20 并充满', 80, !!b.shield);
+      addRow('reroll', '奥术骰子', '下次升级重掷次数 +1', 50, !!b.reroll);
+      addRow('hire', '雇佣商人', '跟随 2 波（40 秒），每 8 秒丢一次补给', merchantHireCost(), !!b.hire, merchantHire ? '随行中' : '');
+      items.innerHTML = rows.join('');
+    }
+    if (leave) leave.textContent = '离开';
+  } else {
+    if (ey) ey.textContent = 'BLOOD ALTAR';
+    if (title) title.textContent = '鲜血祭坛';
+    if (desc) desc.textContent = '不花金币，用生命换力量（本局仅一次）。';
+    if (coins) {
+      coins.classList.remove('hidden');
+      coins.innerHTML = '当前生命 <b>' + Math.ceil(squadHp) + ' / ' + Math.ceil(squadMaxHp) + '</b>';
+    }
+    const done = !!(site.bought && site.bought.altar);
+    items.innerHTML = `<div class="merchant-altar-note">献出 <b>15% 最大生命上限</b>，换取 1 个随机首领一次性奖励。<br>当前代价：约 <b>${Math.ceil(squadMaxHp * SITE_EVENT.altarCut)}</b> 点生命。</div>`
+      + `<button type="button" class="merchant-item" data-mact="altar" ${done ? 'disabled' : ''}>`
+      + `<span class="mi-main"><span class="mi-name">${done ? '祭坛已响应' : '献祭 15% 最大生命'}</span><span class="mi-desc">${done ? (site.result || '已获得祭坛馈赠') : '随机获得一个尚未拥有的首领一次性奖励'}</span></span>`
+      + `<span class="mi-price">${done ? '已完成' : '献祭'}</span></button>`;
+    if (leave) leave.textContent = done ? '带着馈赠离开' : '离开';
+  }
+}
+function buyMerchantItem(key) {
+  const site = siteEvent;
+  if (!site || site.type !== 'merchant' || site.pickMode || state !== 'merchant') return false;
+  site.bought = site.bought || {};
+  if (site.bought[key]) return false;
+  let cost = 0;
+  if (key === 'card') cost = merchantCardCost();
+  else if (key === 'heal') cost = 60;
+  else if (key === 'shield') cost = 80;
+  else if (key === 'reroll') cost = 50;
+  else if (key === 'hire') cost = merchantHireCost();
+  else return false;
+  if (key === 'hire' && merchantHire) return false;
+  if (runCoins < cost) return false;
+  runCoins -= cost;
+  site.bought[key] = true;
+  if (key === 'card') {
+    site.cards = pickUpgrades(3);
+    site.pickMode = true;
+    site.result = '选择一张卡牌';
+  } else if (key === 'heal') {
+    healAll(SITE_EVENT.healPct);
+    site.result = '生命已回复';
+  } else if (key === 'shield') {
+    squad.shieldMax += SITE_EVENT.shieldAdd;
+    squad.shield = squad.shieldMax;
+    site.result = `护盾上限 +${SITE_EVENT.shieldAdd} 并充满`;
+  } else if (key === 'reroll') {
+    rerollLeft += SITE_EVENT.rerollAdd;
+    site.result = '下次升级重掷次数 +1';
+  } else if (key === 'hire') {
+    merchantHire = { t: WAVE_TIME * SITE_EVENT.hireWaves, next: SITE_EVENT.hireFirst, pulse: 0, x: squad.x - 42, y: squad.y + 12 };
+    site.result = '行脚商人开始随行（2 波 / 40 秒）';
+  }
+  renderSiteEventPanel();
+  sfxPickup();
+  return true;
+}
+function pickMerchantCard(idx) {
+  const site = siteEvent;
+  if (!site || site.type !== 'merchant' || !site.pickMode || !site.cards || state !== 'merchant') return false;
+  const card = site.cards[idx];
+  if (!card) return false;
+  applyUpgradeCard(card);
+  site.pickMode = false;
+  site.cards = null;
+  site.result = '已获得：' + card.name;
+  renderSiteEventPanel();
+  sfxLevelup();
+  return true;
+}
+function grantAltarReward() {
+  let pool = BOSS_BUFFS.filter(b => {
+    if (b.repeat) return false;
+    if (b.synergy && bossKills <= 1) return false;
+    if (b.req && !b.req()) return false;
+    if (b.once && appliedIds.has(b.id)) return false;
+    if (b.exclusive && hasExclusivePicked(b.exclusive)) return false;
+    return true;
+  });
+  if (!pool.length) pool = BOSS_BUFFS.filter(b => b.repeat);
+  if (!pool.length) return null;
+  const reward = pool[Math.floor(rngWorld() * pool.length) % pool.length];
+  reward.apply();
+  appliedIds.add(reward.id);
+  if (reward.route) routePicks[reward.route] = (routePicks[reward.route] || 0) + 1;
+  return reward;
+}
+function altarSacrifice() {
+  const site = siteEvent;
+  if (!site || site.type !== 'altar' || state !== 'merchant') return false;
+  site.bought = site.bought || {};
+  if (site.bought.altar) return false;
+  site.bought.altar = true;
+  const cut = squadMaxHp * SITE_EVENT.altarCut;
+  stats.maxHp *= (1 - SITE_EVENT.altarCut);
+  refreshSquadPool();
+  squadHp = Math.max(1, Math.min(squadMaxHp, squadHp - cut));
+  dropSoldiersToFitPool();
+  const reward = grantAltarReward();
+  site.rewardName = reward ? reward.name : '';
+  site.result = reward ? `获得：${reward.name}` : '生命上限已献祭';
+  if (reward) showBanner(`鲜血祭坛 · 获得「${reward.name}」`, 2.4);
+  renderSiteEventPanel();
+  sfxExplode();
+  return true;
+}
+function onMerchantAction(act, idx) {
+  if (state !== 'merchant') return false;
+  if (act === 'pickcard') return pickMerchantCard(idx);
+  if (act === 'altar') return altarSacrifice();
+  return buyMerchantItem(act);
+}
+function applyMerchantSupply(kind) {
+  const h = merchantHire;
+  if (!h) return;
+  if (kind === 0) {
+    healAll(SITE_EVENT.supplyHeal);
+    spawnFloatText(h.x, h.y - 26, '生命 +' + Math.round(SITE_EVENT.supplyHeal * 100) + '%', '#8fe06a');
+  } else if (kind === 1) {
+    if (squad.shieldMax > 0) {
+      squad.shield = Math.min(squad.shieldMax, squad.shield + SITE_EVENT.supplyShield);
+      spawnFloatText(h.x, h.y - 26, '护盾 +' + SITE_EVENT.supplyShield, '#8fe0ff');
+    } else {
+      healAll(SITE_EVENT.supplyHeal * 0.7);
+      spawnFloatText(h.x, h.y - 26, '生命 +' + Math.round(SITE_EVENT.supplyHeal * 70) + '%', '#8fe06a');
+    }
+  } else if (kind === 2) {
+    const gain = SITE_EVENT.supplyXpBase + level * 2;
+    collectXp(gain);
+    spawnFloatText(h.x, h.y - 26, '经验 +' + gain, '#b5d4ff');
+  } else {
+    runCoins += SITE_EVENT.supplyCoin;
+    spawnFloatText(h.x, h.y - 26, '+' + SITE_EVENT.supplyCoin + ' 金币', '#ffd54f');
+  }
+  spawnParticles(h.x, h.y - 10, '#ffd54f', 6);
+  sfxPickup();
+}
+function updateMerchantHire(dt) {
+  if (!merchantHire) return;
+  const h = merchantHire;
+  h.t -= dt;
+  const tx = squad.x - 40 + Math.sin(gameTime * 2.2) * 4;
+  const ty = squad.y + 12 + Math.cos(gameTime * 2.8) * 4;
+  const k = Math.min(1, dt * 6);
+  h.x += (tx - h.x) * k;
+  h.y += (ty - h.y) * k;
+  h.next -= dt;
+  if (h.next <= 0) {
+    h.next = SITE_EVENT.hirePulse;
+    applyMerchantSupply(h.pulse % 4);
+    h.pulse++;
+  }
+  if (h.t <= 0) {
+    spawnFloatText(h.x, h.y - 26, '行脚商人离开了', '#ffd54f');
+    merchantHire = null;
+  }
+}
+// 地面事件点（行脚商人 / 鲜血祭坛）
+function drawSiteEvent() {
+  if (!siteEvent) return;
+  const s = siteEvent, t = gameTime;
+  const isM = s.type === 'merchant';
+  const main = isM ? '#ffd166' : '#ff6b6b';
+  const glow = isM ? 'rgba(255,209,102,' : 'rgba(255,96,96,';
+  const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.r * 1.9);
+  g.addColorStop(0, glow + (0.20 + 0.08 * pulse).toFixed(3) + ')');
+  g.addColorStop(1, glow + '0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 1.9, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = glow + (0.55 + 0.30 * pulse).toFixed(3) + ')';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.lineDashOffset = -t * 16;
+  ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.globalCompositeOperation = 'source-over';
+  // 地面阴影
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath(); ctx.ellipse(s.x, s.y + 13, 25, 8, 0, 0, Math.PI * 2); ctx.fill();
+  if (isM) {
+    // 小摊位：布篷 + 柜台 + 兜帽商人 + 金币牌
+    ctx.fillStyle = '#d9a441'; ctx.strokeStyle = '#4a3214'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(s.x - 28, s.y - 10); ctx.lineTo(s.x, s.y - 34); ctx.lineTo(s.x + 28, s.y - 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#b23a3a';
+    ctx.beginPath(); ctx.moveTo(s.x - 10, s.y - 23); ctx.lineTo(s.x, s.y - 34); ctx.lineTo(s.x + 10, s.y - 23); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#6b4a26'; ctx.strokeStyle = '#2c1d0d'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(s.x - 22, s.y - 10, 44, 14, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#4a3768';
+    ctx.beginPath(); ctx.arc(s.x, s.y - 12, 7, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffe8b0'; ctx.beginPath(); ctx.arc(s.x, s.y - 9, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(s.x + 15, s.y - 4, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#7a5412'; ctx.lineWidth = 1.2; ctx.stroke();
+  } else {
+    // 鲜血祭坛：石台 + 悬浮血晶
+    ctx.fillStyle = '#3a2a2e'; ctx.strokeStyle = '#1a1013'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(s.x - 18, s.y - 14, 36, 26, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#513238';
+    ctx.beginPath(); ctx.roundRect(s.x - 24, s.y + 2, 48, 10, 4); ctx.fill(); ctx.stroke();
+    const oy = Math.sin(t * 2.4) * 3;
+    ctx.fillStyle = '#ff5a5a'; ctx.strokeStyle = '#ffe0e0'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y - 40 + oy); ctx.lineTo(s.x + 9, s.y - 26 + oy); ctx.lineTo(s.x, s.y - 12 + oy); ctx.lineTo(s.x - 9, s.y - 26 + oy);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,120,120,0.6)'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(s.x, s.y - 26 + oy, 14 + pulse * 3, 0, Math.PI * 2); ctx.stroke();
+  }
+  // 标签
+  ctx.textAlign = 'center'; ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+  const label = isM ? '行脚商人' : '鲜血祭坛';
+  const sub = isM ? '靠近交易' : '靠近查看';
+  ctx.strokeText(label, s.x, s.y - 46); ctx.fillStyle = main; ctx.fillText(label, s.x, s.y - 46);
+  ctx.font = '9px "Microsoft YaHei", sans-serif'; ctx.lineWidth = 2.5;
+  ctx.strokeText(sub, s.x, s.y + 36); ctx.fillStyle = '#e6ead9'; ctx.fillText(sub, s.x, s.y + 36);
+  ctx.restore();
+}
+// 雇佣商人随行（小兜帽 + 金币 + 剩余时间弧）
+function drawMerchantHire() {
+  if (!merchantHire) return;
+  const h = merchantHire;
+  const bob = Math.sin(gameTime * 3) * 2;
+  const x = h.x, y = h.y + bob;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(h.x, h.y + 12, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#4a3768'; ctx.strokeStyle = '#1d1628'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(x, y + 2, 10, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#6d55a3';
+  ctx.beginPath(); ctx.arc(x, y - 8, 7, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffe8b0'; ctx.beginPath(); ctx.arc(x, y - 5, 4.2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(x + 11, y + 1, 4.5, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#7a5412'; ctx.lineWidth = 1.2; ctx.stroke();
+  const total = WAVE_TIME * SITE_EVENT.hireWaves;
+  const k = Math.max(0, Math.min(1, h.t / total));
+  ctx.strokeStyle = 'rgba(255,209,102,0.75)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(h.x, h.y, 19, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke();
+  ctx.restore();
 }
 
 // 特殊敌人随「击败 Boss 数」逐步开放：打完第一个 Boss 开始出现新怪物
@@ -15872,6 +16258,7 @@ function render() {
   ctx.translate(-camera.x + sx, -camera.y + sy);
   drawBackground();
   drawBossArena();
+  drawSiteEvent();                // V1.69：行脚商人 / 鲜血祭坛（地面层）
   drawDrops();
   drawChests();
   drawTombs();
@@ -15886,6 +16273,7 @@ function render() {
   drawVines();
   drawSummons();
   drawPet();
+  drawMerchantHire();             // V1.69：雇佣商人随行
   drawBossTelegraph();
   drawIceSpikes();
   drawEnemies();
@@ -16027,6 +16415,8 @@ function update(dt) {
   updateEnemyStrikes(dt);       // 织网者的落点技能（补网 / 落石，V1.50）
   updateBombs(dt);              // 自爆怪的延迟引信（V1.31）
   updateBossDrop(dt);           // 首王砸落读秒（V1.31）
+  updateSiteEvent(dt);          // V1.69：行脚商人 / 鲜血祭坛（靠近打开面板并冻结世界）
+  updateMerchantHire(dt);       // V1.69：雇佣商人的跟随与周期补给
   updateDps();                  // 实时 DPS 窗口滚动（V1.31 调试）
   crushObstaclesByBosses(dt);   // 首领碾碎挡路的建筑 / 撞醒树木（要赶在下面的推出之前）
   resolveEnemyCollisions();   // 敌人也被障碍物挡住
@@ -18724,6 +19114,16 @@ if (bossBuffsEl) bossBuffsEl.addEventListener('click', e => {
   const btn = e.target.closest && e.target.closest('.boss-buff-btn');
   if (btn) { e.preventDefault(); toggleBossBuffDetail(btn.dataset.bboss); }
 });
+// V1.69：局内商人 / 鲜血祭坛面板交互
+const merchantItemsEl = document.getElementById('merchant-items');
+if (merchantItemsEl) merchantItemsEl.addEventListener('click', e => {
+  const btn = e.target.closest && e.target.closest('[data-mact]');
+  if (!btn || btn.disabled) return;
+  e.preventDefault();
+  onMerchantAction(btn.dataset.mact, Number(btn.dataset.idx));
+});
+const btnMerchantLeave = document.getElementById('btn-merchant-leave');
+if (btnMerchantLeave) btnMerchantLeave.onclick = closeSiteEvent;
 document.getElementById('btn-resume').onclick = resumeGame;
 document.getElementById('btn-newgame').onclick = () => {
   if (netRole) { netLeaveMatch(); return; }    // 联机局：回大厅，不在这儿新开一局单人

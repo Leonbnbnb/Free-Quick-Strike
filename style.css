@@ -2223,6 +2223,74 @@ input[type='checkbox'] {
 .boss-buff-detail strong { color: #ffe4a8; }
 .boss-buff-detail p { color: #d7dee6; }
 
+/* V1.69：局内行脚商人 / 鲜血祭坛面板 */
+.merchant-panel {
+  max-width: 420px;
+  text-align: left;
+}
+.merchant-panel h2, .merchant-panel .eyebrow, .merchant-panel .panel-sub { text-align: center; }
+.merchant-coins {
+  margin: 4px 0 2px;
+  text-align: center;
+  font-size: 12px;
+  color: #ffe08a;
+}
+.merchant-coins b { color: #ffd54f; }
+.merchant-result {
+  min-height: 16px;
+  margin: 2px 0;
+  text-align: center;
+  font-size: 12px;
+  color: #ffd98a;
+}
+.merchant-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 4px;
+  max-height: 50vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.merchant-items::-webkit-scrollbar { display: none; }
+.merchant-item {
+  width: 100%;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid #97bdad3b;
+  background: linear-gradient(115deg, #244443, #193238);
+  color: var(--ink);
+  font-weight: 400;
+}
+.merchant-item:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: #2c4e48;
+  transform: translateX(3px);
+}
+.merchant-item:disabled { opacity: .45; }
+.merchant-item.sold { opacity: .55; }
+.merchant-item .mi-main { flex: 1; min-width: 0; }
+.merchant-item .mi-name { display: block; font-size: 13px; font-weight: 700; color: #e8ecd8; }
+.merchant-item .mi-desc { display: block; margin-top: 2px; font-size: 11px; line-height: 1.55; color: #aec5b7; }
+.merchant-item .mi-price { flex: none; font-size: 12px; font-weight: 700; color: #ffd54f; }
+.merchant-item.sold .mi-price { color: #9fb4a3; }
+.merchant-altar-note {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #ff6b6b44;
+  background: #2a1b20;
+  color: #e7c9c9;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.merchant-altar-note b { color: #ff8f8f; }
+.merchant-panel .btn-primary, .merchant-panel .ghost { width: 100%; }
+
 /* V1.54：隐藏 BOSS 异变 / Buff 说明弹窗 */
 .announce-panel { max-width: 420px; }
 .announce-body p { margin: 0 0 8px; color: #d8e6d7; font-size: 13px; line-height: 1.75; }

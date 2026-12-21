@@ -4322,6 +4322,122 @@ async function visualChecks() {
     syncBossBuffs();
     assert(v168Bar.classList.contains('hidden'), 'V1.68 Boss 词条徽章：没有 Boss 时隐藏');
 
+    // ==================== V1.69：局内行脚商人 / 鲜血祭坛 / 雇佣商人 ====================
+    // 1) 波次触发：第 4 / 8 / 12… 波交替商人 / 祭坛，避开首领波
+    assert(isSiteEventWave(4) && isSiteEventWave(8) && isSiteEventWave(12) && !isSiteEventWave(10) && !isSiteEventWave(20) && !isSiteEventWave(3),
+      'V1.69 事件点：第 4 / 8 / 12… 波触发，第 10 倍首领波不触发');
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    wave = 4; siteEvent = null; siteSeq = 0;
+    const v169M = maybeSpawnSiteEvent();
+    const v169Dist = v169M ? Math.hypot(v169M.x - squad.x, v169M.y - squad.y) : -1;
+    assert(v169M && v169M.type === 'merchant' && siteEvent === v169M
+      && v169Dist >= SITE_EVENT.minDist - 1 && v169Dist <= SITE_EVENT.maxDist + 1,
+      'V1.69 事件点：第 1 个刷新行脚商人（随机位置距玩家 260~420px）');
+    wave = 8;
+    const v169A = maybeSpawnSiteEvent();
+    assert(v169A && v169A.type === 'altar', 'V1.69 事件点：下一次刷新鲜血祭坛（商人 / 祭坛交替）');
+
+    // 2) 商人面板：走近自动打开并冻结世界；买补给 / 三选一 / 雇佣商人
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    wave = 4; siteSeq = 0; runCoins = 1200;
+    siteEvent = spawnSiteEvent('merchant', squad.x + 20, squad.y);
+    updateSiteEvent(1 / 60);
+    assert(state === 'merchant' && !isLive() && !document.getElementById('merchant').classList.contains('hidden')
+      && document.getElementById('merchant-title').textContent === '行脚商人',
+      'V1.69 商人：走近自动打开面板，世界与刷怪冻结');
+    const v169Q = sel => document.querySelector('#merchant-items ' + sel);
+    assert(v169Q('[data-mact="card"]').textContent.includes(String(merchantCardCost()))
+      && v169Q('[data-mact="hire"]').textContent.includes(String(merchantHireCost()))
+      && merchantHireCost() >= 200 && merchantCardCost() === SITE_EVENT.cardBase,
+      'V1.69 商人：出售三选一卡牌 / 补给 / 雇佣，雇佣 200 金币起');
+    squadHp = squadMaxHp = 100;
+    damageSoldier(soldiers[0], 40);
+    const v169Hp0 = squadHp;
+    v169Q('[data-mact="heal"]').click();
+    assert(squadHp > v169Hp0 && v169Q('[data-mact="heal"]').disabled, 'V1.69 商人：治疗包回复 40% 生命（本次已购买）');
+    const v169Sh0 = squad.shieldMax;
+    v169Q('[data-mact="shield"]').click();
+    assert(squad.shieldMax === v169Sh0 + SITE_EVENT.shieldAdd && squad.shield === squad.shieldMax, 'V1.69 商人：护盾充能 +20 上限并充满');
+    const v169Rr0 = rerollLeft;
+    v169Q('[data-mact="reroll"]').click();
+    assert(rerollLeft === v169Rr0 + 1, 'V1.69 商人：奥术骰子使重掷次数 +1');
+    const v169Coins0 = runCoins;
+    v169Q('[data-mact="card"]').click();
+    assert(runCoins === v169Coins0 - merchantCardCost() && document.querySelectorAll('#merchant-items .card').length === 3,
+      'V1.69 商人：购买神秘卡牌进入三选一');
+    const v169AppliedBefore = appliedIds.size;
+    document.querySelector('#merchant-items .card').click();
+    assert(appliedIds.size === v169AppliedBefore + 1 && document.querySelectorAll('#merchant-items .card').length === 0
+      && document.getElementById('merchant-result').textContent.includes('已获得'),
+      'V1.69 商人：三选一选中卡牌后立即生效');
+    const v169HireCost = merchantHireCost();
+    const v169Coins1 = runCoins;
+    v169Q('[data-mact="hire"]').click();
+    assert(merchantHire && Math.abs(merchantHire.t - WAVE_TIME * SITE_EVENT.hireWaves) < 1e-9
+      && runCoins === v169Coins1 - v169HireCost && v169Q('[data-mact="hire"]').disabled,
+      'V1.69 商人：雇佣商人（200 起随波次 / Boss 数上浮）并跟随 2 波（40 秒）');
+    // 雇佣期间每 8 秒一次补给（回血 / 补盾 / 经验 / 金币轮换）
+    squad.shieldMax = 20; squad.shield = 5; squadHp = squadMaxHp = 100; squadHp = 60;
+    xp = 0; xpToNext = 99999;
+    merchantHire.next = 0; merchantHire.pulse = 0; updateMerchantHire(0.01);
+    assert(squadHp > 60, 'V1.69 雇佣商人：周期补给会回血');
+    merchantHire.next = 0; merchantHire.pulse = 1; updateMerchantHire(0.01);
+    assert(squad.shield === 20, 'V1.69 雇佣商人：周期补给会补盾');
+    merchantHire.next = 0; merchantHire.pulse = 2; updateMerchantHire(0.01);
+    assert(xp > 0, 'V1.69 雇佣商人：周期补给会给经验');
+    const v169CoinPulse = runCoins;
+    merchantHire.next = 0; merchantHire.pulse = 3; updateMerchantHire(0.01);
+    assert(runCoins === v169CoinPulse + SITE_EVENT.supplyCoin, 'V1.69 雇佣商人：周期补给会给金币');
+    merchantHire.t = 0.005; merchantHire.next = 99; updateMerchantHire(0.01);
+    assert(merchantHire === null, 'V1.69 雇佣商人：跟随时间结束后离开');
+    document.getElementById('btn-merchant-leave').click();
+    assert(state === 'playing' && siteEvent === null && document.getElementById('merchant').classList.contains('hidden'),
+      'V1.69 商人：离开面板后恢复对局并消耗事件点');
+
+    // 3) 鲜血祭坛：献祭 15% 最大生命换 1 个随机首领一次性奖励（仅一次）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    squadHp = squadMaxHp = 100;
+    siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
+    updateSiteEvent(1 / 60);
+    assert(state === 'merchant' && document.getElementById('merchant-title').textContent === '鲜血祭坛',
+      'V1.69 鲜血祭坛：走近打开祭坛面板（同一冻结状态）');
+    const v169AltarBtn = document.querySelector('#merchant-items [data-mact="altar"]');
+    assert(v169AltarBtn && document.getElementById('merchant-items').textContent.includes('15%'),
+      'V1.69 鲜血祭坛：面板写明 15% 最大生命上限代价');
+    const v169AppliedA = appliedIds.size;
+    v169AltarBtn.click();
+    assert(Math.abs(stats.maxHp - 0.85) < 1e-9 && Math.abs(squadMaxHp - 85) < 1e-6 && squadHp <= 85
+      && appliedIds.size === v169AppliedA + 1,
+      'V1.69 鲜血祭坛：献祭 15% 最大生命并随机获得 1 个首领一次性奖励');
+    const v169AltarAgain = document.querySelector('#merchant-items [data-mact="altar"]');
+    assert(v169AltarAgain && v169AltarAgain.disabled && document.getElementById('merchant-items').textContent.includes('已完成'),
+      'V1.69 鲜血祭坛：同一祭坛本局只能献祭一次');
+    closeSiteEvent();
+
+    // 4) 事件点 / 雇佣商人：渲染、快照写入与旧档兼容
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    const v169Site = spawnSiteEvent('merchant', squad.x + 160, squad.y + 40);
+    siteSeq = 3;
+    merchantHire = { t: 20, next: 3, pulse: 2, x: squad.x - 40, y: squad.y + 10 };
+    let v169SnapJson = '';
+    let v169RenderThrew = false;
+    try { v169SnapJson = JSON.stringify(snapshotRun()); render(); } catch (err) { v169RenderThrew = true; }
+    assert(!v169RenderThrew && v169SnapJson.includes('"merchant"'), 'V1.69 美术：事件点 / 雇佣商人渲染与快照序列化不抛错');
+    const v169Snap = JSON.parse(JSON.stringify(snapshotRun()));
+    siteEvent = null; siteSeq = 0; merchantHire = null;
+    restoreRun(v169Snap);
+    assert(siteEvent && siteEvent.type === 'merchant' && Math.abs(siteEvent.x - v169Site.x) < 1e-6
+      && siteSeq === 3 && merchantHire && Math.abs(merchantHire.t - 20) < 1e-9,
+      'V1.69 存档：事件点 / 事件序号 / 雇佣商人写入快照并在读档后恢复');
+    const v169Old = JSON.parse(JSON.stringify(v169Snap));
+    delete v169Old.siteEvent; delete v169Old.siteSeq; delete v169Old.merchantHire;
+    restoreRun(v169Old);
+    assert(siteEvent === null && siteSeq === 0 && merchantHire === null, 'V1.69 旧存档：缺少事件点 / 雇佣商人字段时安全置空');
+
     // ==================== V1.55：边缘经验 / 障碍物宝箱 / 最强分档 / 血条护盾与斩杀线 ====================
     // 1) 边缘外怪物死亡 → 经验掉落在最近的边缘处（世界内仍掉原坐标）
     visualSetup(); reset(20261220); state = 'playing';
