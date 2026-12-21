@@ -4473,12 +4473,12 @@ async function visualChecks() {
     document.querySelector('#merchant-items [data-mact="altar"]').click();
     const v170GcDt0 = stats.damageTaken, v170GcMove0 = stats.moveSpeed, v170GcSregen0 = stats.shieldRegenMul;
     document.querySelector('#merchant-items [data-pact="glasscannon"]').click();
-    assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.70 * 0.50) < 1e-9
-      && Math.abs(squadMaxHp - 35) < 1e-6 && squadHp <= 35
+    assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.70 * 0.80) < 1e-9
+      && Math.abs(squadMaxHp - 56) < 1e-6 && squadHp <= 56
       && Math.abs(stats.gunDamageMul - 1.8) < 1e-9 && Math.abs(altarDamageMul() - 1) < 1e-9
       && Math.abs(stats.damageTaken - v170GcDt0 * 1.15) < 1e-9 && Math.abs(stats.moveSpeed - v170GcMove0 * 0.85) < 1e-9
       && Math.abs(stats.shieldRegenMul - v170GcSregen0 * 0.5) < 1e-9,
-      'V1.70 血契「玻璃大炮」：枪械伤害 +80%（×1.8，不进全局乘区）；副作用 上限 -50%（70 → 35）/ 受伤 +15% / 移速 -15% / 护盾恢复 -50%');
+      'V1.70 血契「玻璃大炮」：枪械伤害 +80%（×1.8，不进全局乘区）；副作用 上限 -20%（70 → 56）/ 受伤 +15% / 移速 -15% / 护盾恢复 -50%');
     weapons = []; addWeapon('shotgun');
     const v170Gun = weapons[weapons.length - 1];
     const v170GunBase = WEAPON_DEFS[v170Gun.type].dmg * v170Gun.dmgMul * stats.bulletDamage;
