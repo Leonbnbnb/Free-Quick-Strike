@@ -5132,7 +5132,7 @@ async function visualChecks() {
     meta.runs = { standard: null, endless: null }; state = 'playing';
 
     // ==================== V1.73：饮血体质 / 祭坛换武器与专属武器 / 存档分离 / 索敌统一 / 宠物范围 / 去小数等 ====================
-    // 1) 血契「饮血体质」：最大生命 -33%，额外吸血 +8%；<20% 渴血 10s（吸血翻倍）；未回 80% → 虚弱 10s（禁疗 + 易伤）；60s 冷却
+    // 1) 血契「饮血体质」：最大生命 -33%，额外吸血 +10%（V1.74 推荐值）；<20% 渴血 10s（吸血翻倍）；未回 70% → 虚弱 6s（禁疗 + 易伤）；60s 冷却
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0; weapons = [];
     squadHp = squadMaxHp = 100;
@@ -5143,28 +5143,28 @@ async function visualChecks() {
     document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     assert(squad.altarPacts.bloodbond === true && activeForestBuffs().includes('pact-bloodbond')
       && Math.abs(stats.maxHp - 0.536) < 1e-9 && Math.abs(squadMaxHp - 53.6) < 1e-6
-      && Math.abs(stats.lifesteal - 0.08) < 1e-9 && Math.abs(lifestealOf() - 0.08) < 1e-9,
-      'V1.73 饮血体质：祭坛扣 20% 后再 -33% 最大生命（100 → 80 → 53.6），攻击额外 +8% 吸血');
+      && Math.abs(stats.lifesteal - 0.10) < 1e-9 && Math.abs(lifestealOf() - 0.10) < 1e-9,
+      'V1.73 饮血体质：祭坛扣 20% 后再 -33% 最大生命（100 → 80 → 53.6），攻击额外 +10% 吸血');
     closeSiteEvent();
     squadHp = squadMaxHp * 0.15;
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 1 / 60));
-    assert(squad.thirstT > 9.9 && Math.abs(squad.thirstCd - 60) < 0.02 && Math.abs(lifestealOf() - 0.16) < 1e-9,
-      'V1.73 饮血体质渴血：生命低于 20% 触发 10 秒渴血（吸血 +8% → +16%），冷却 60 秒');
+    assert(squad.thirstT > 9.9 && Math.abs(squad.thirstCd - 60) < 0.02 && Math.abs(lifestealOf() - 0.20) < 1e-9,
+      'V1.73 饮血体质渴血：生命低于 20% 触发 10 秒渴血（吸血 +10% → +20%），冷却 60 秒');
     lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
-    assert(document.querySelector('#buff-bar .buff-btn[data-buff="pact-bloodbond"] .buff-badge').textContent === '+16%'
+    assert(document.querySelector('#buff-bar .buff-btn[data-buff="pact-bloodbond"] .buff-badge').textContent === '+20%'
       && buffLiveStatus('pact-bloodbond').state === 'active',
-      'V1.73 饮血体质状态：渴血期间 Buff 角标 +16%（吸血翻倍）');
-    squadHp = squadMaxHp * 0.85;
+      'V1.73 饮血体质状态：渴血期间 Buff 角标 +20%（吸血翻倍）');
+    squadHp = squadMaxHp * 0.75;
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 0.1));
-    assert(squad.thirstT === 0 && squad.weakT === 0 && Math.abs(lifestealOf() - 0.08) < 1e-9,
-      'V1.73 饮血体质：渴血期间生命回到 80% 以上则平息（不虚弱、吸血回到 +8%）');
+    assert(squad.thirstT === 0 && squad.weakT === 0 && Math.abs(lifestealOf() - 0.10) < 1e-9,
+      'V1.73 饮血体质：渴血期间生命回到 70% 以上则平息（不虚弱、吸血回到 +10%）');
     squad.thirstCd = 0; squadHp = squadMaxHp * 0.15;
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 1 / 60));
     assert(squad.thirstT > 0, 'V1.73 饮血体质：冷却结束后可再次进入渴血');
     squadHp = squadMaxHp * 0.4;
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 10.1));
-    assert(squad.thirstT === 0 && Math.abs(squad.weakT - 10) < 0.05 && squad.thirstCd > 40,
-      'V1.73 饮血体质虚弱：渴血 10 秒内未回到 80% 生命 → 进入 10 秒虚弱（冷却仍在走）');
+    assert(squad.thirstT === 0 && Math.abs(squad.weakT - 6) < 0.05 && squad.thirstCd > 40,
+      'V1.73 饮血体质虚弱：渴血 10 秒内未回到 70% 生命 → 进入 6 秒虚弱（冷却仍在走）');
     const v173bHp0 = squadHp;
     healSquad(20);
     assert(Math.abs(squadHp - v173bHp0) < 1e-9, 'V1.73 饮血体质虚弱：禁疗（治疗不生效）');
@@ -5178,7 +5178,7 @@ async function visualChecks() {
     squadHp = squadMaxHp * 0.1;
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 1 / 60));
     assert(squad.weakT === 0 && squad.thirstT === 0 && squad.thirstCd > 0,
-      'V1.73 饮血体质：虚弱 10 秒后结束；冷却期间再次低于 20% 不会立刻再触发渴血');
+      'V1.73 饮血体质：虚弱 6 秒后结束；冷却期间再次低于 20% 不会立刻再触发渴血');
     enemies = [];
     spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
     const v173bDummy = enemies[0];
@@ -5186,8 +5186,8 @@ async function visualChecks() {
     squad.thirstT = 0; squad.thirstCd = 0; squad.weakT = 0; squadHp = squadMaxHp * 0.3;
     const v173bHeal0 = squadHp;
     hitEnemy(v173bDummy, 100, 0, 0);
-    assert(Math.abs((squadHp - v173bHeal0) - 8) < 1e-6,
-      'V1.73 饮血体质：攻击命中按伤害的 +8% 吸血回血（100 伤害回 8）');
+    assert(Math.abs((squadHp - v173bHeal0) - 10) < 1e-6,
+      'V1.73 饮血体质：攻击命中按伤害的 +10% 吸血回血（100 伤害回 10）');
     buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
 
     // 2) 祭坛更换武器 / 祭坛专属武器（V1.73）：同样扣 20% 上限；只保留子弹伤害加成，清空原武器专属强化
@@ -5469,6 +5469,362 @@ async function visualChecks() {
       && runCoins === 500 && squad.shieldMax === 0,
       'V1.73 愈战愈勇：无法获得护盾，商人处购买护盾被拒绝（不扣金币）');
     state = 'playing'; siteEvent = null;
+
+    // ==================== V1.74：场景变换 A+B / 场景小怪与玩家负面状态 / 导出存档 ====================
+    // 1) 场景定义与默认暮色森林
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; chests = []; bossKills = 0;
+    assert(SCENE_DEFS.forest && SCENE_DEFS.ember && SCENE_DEFS.frost
+      && SCENE_CFG.scheduledWaves.join(',') === '6,12,18'
+      && SCENE_CFG.chanceFromWave === 15 && SCENE_CFG.baseChance === 0.15
+      && SCENE_CFG.step === 0.10 && SCENE_CFG.maxChance === 0.60 && SCENE_CFG.fadeTime === 3.5
+      && PLAYER_DEBUFF_CFG.burn.baseDps === 2 && PLAYER_DEBUFF_CFG.burn.maxDps === 8
+      && PLAYER_DEBUFF_CFG.frost.maxStacks === 3 && PLAYER_DEBUFF_CFG.freeze.cd === 7,
+      'V1.74 场景定义：3 个场景（森林 / 余烬 / 冰原），6 / 12 / 18 波必换，15 波起 15% 概率、每次 +10%、封顶 60%');
+    assert(sceneId === 'forest' && sceneFadeT === 0 && sceneShiftCount === 0
+      && terrains.length > 0 && terrains.every(t => t.type === 'swamp' || t.type === 'miasma'),
+      'V1.74 新局默认暮色森林：地形只有泥沼 / 毒雾');
+    assert(sceneFireDmgMul() === 1, 'V1.74 森林场景：无点燃增伤规则');
+
+    // 2) 切到余烬荒原：渐变 / 地形重建 / 场景规则（玩家点燃 +20%）/ 地形确定性
+    const v174Shift = applySceneShift('ember', { force: true });
+    const v174EmberBanner = banner.text;
+    assert(v174Shift === true && sceneId === 'ember' && sceneFadeFrom === 'forest' && sceneShiftCount === 1
+      && Math.abs(sceneFadeT - 3.5) < 1e-9 && terrainCache === null
+      && terrains.length > 0 && terrains.every(t => t.type === 'ember')
+      && v174EmberBanner.includes('余烬荒原'),
+      'V1.74 切到余烬荒原：3.5 秒渐变、地形重建为余烬裂缝、缓存清空并弹出场景横幅');
+    const v174EmberSig = terrains.map(t => t.type + ':' + t.x + ':' + t.y).join('|');
+    initTerrains();
+    assert(terrains.map(t => t.type + ':' + t.x + ':' + t.y).join('|') === v174EmberSig,
+      'V1.74 场景地形确定性：同一场景 + 同一种子重复生成完全一致（联机两端一致）');
+    assert(sceneFireDmgMul() === 1.2, 'V1.74 余烬荒原规则：玩家造成的点燃伤害 ×1.2');
+    enemies = [];
+    spawnEnemy('grunt', squad.x + 120, squad.y, { affixes: [] });
+    const v174BurnEnemy = enemies[0];
+    v174BurnEnemy.hp = v174BurnEnemy.maxHp = 100000; v174BurnEnemy.resistBurnT = 0;
+    applyBurn(v174BurnEnemy, 10, 3);
+    assert(Math.abs(v174BurnEnemy.burnDps - 12) < 1e-6,
+      'V1.74 余烬规则落地：applyBurn(10) 在余烬荒原变为 12/秒（×1.2）');
+
+    // 3) 余烬裂缝喷发 + 玩家灼烧 DoT
+    const v174EmberT = terrains[0];
+    squad.x = v174EmberT.x; squad.y = v174EmberT.y;
+    squadHp = squadMaxHp = 100; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0;
+    squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    const v174Off = terrainRand((v174EmberT.seed || 1) >>> 0, 7) * TERRAIN_DEFS.ember.cycle;
+    const v174SaveGT = gameTime;
+    gameTime = TERRAIN_DEFS.ember.cycle - v174Off + TERRAIN_DEFS.ember.warn + 0.1;
+    assert(emberEruptPhase(v174EmberT) === 2, 'V1.74 余烬裂缝相位：预警 1.2 秒 → 喷发 0.9 秒');
+    terrainTickT = TERRAIN_DEFS.ember.tick - 0.01;
+    updateTerrains(0.02);
+    gameTime = v174SaveGT;
+    assert(Math.abs((100 - squadHp) - 3) < 1e-6 && squad.burnT > 2.9 && squad.burnDps > 0,
+      'V1.74 余烬裂缝喷发：圈内玩家每 0.5 秒受到 3 点环境伤害并被点燃 3 秒');
+
+    const v174WaveSave = wave;
+    wave = 1; const v174B1 = playerBurnDps();
+    wave = 21; const v174B21 = playerBurnDps();
+    wave = 40; const v174B40 = playerBurnDps();
+    wave = v174WaveSave;
+    assert(v174B1 === 2 && Math.abs(v174B21 - 8) < 1e-9 && v174B40 === 8,
+      'V1.74 玩家灼烧每秒伤害：2 + 0.3×(波次-1)，上限 8/秒');
+    squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    applyPlayerBurn(4, 3); applyPlayerBurn(2, 2);
+    assert(Math.abs(squad.burnDps - 4) < 1e-9 && Math.abs(squad.burnT - 3) < 1e-9,
+      'V1.74 玩家灼烧刷新不叠层（取更高伤害 / 更长时长）');
+    squadHp = 100; squad.shield = 0; squad.shieldMax = 0; hurtBy = {};
+    squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    applyPlayerBurn(4, 3);
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 0.5));
+    assert(Math.abs(squadHp - 98) < 1e-6 && Math.abs((hurtBy.burn || 0) - 2) < 1e-6 && HURT_CAUSES.burn
+      && HURT_CAUSES.burn.kill.includes('灼烧'),
+      'V1.74 玩家灼烧结算：每 0.5 秒跳伤一次（4/秒 → 0.5 秒扣 2），记入死亡原因 burn');
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 3.1));
+    assert(squad.burnT === 0 && squad.burnDps === 0 && squad.burnTick === 0, 'V1.74 玩家灼烧：3 秒后到期清空');
+
+    // 4) 切到霜雾冰原：清旧负面 / 冰面移速 +10% / 霜寒 / 冰冻 / 禁移
+    applyPlayerBurn(5, 3); applyPlayerFrost(2, 3); squad.freezeT = 0.5;
+    const v174FrostOk = applySceneShift('frost', { force: true });
+    assert(v174FrostOk && sceneId === 'frost' && sceneFadeFrom === 'ember' && sceneShiftCount === 2
+      && terrains.every(t => t.type === 'ice') && sceneFireDmgMul() === 1
+      && squad.burnT === 0 && squad.burnDps === 0 && squad.frostT === 0 && squad.frostStacks === 0 && squad.freezeT === 0,
+      'V1.74 切到霜雾冰原：地形重建为冰面、余烬增伤失效、旧场景负面状态清空');
+    assert(TERRAIN_DEFS.ice.movePlayer === 1.10 && TERRAIN_DEFS.ice.moveEnemy === 1,
+      'V1.74 冰面规则：仅玩家移速 ×1.10，敌人不受影响');
+    const v174IceT = terrains[0];
+    squad.x = v174IceT.x; squad.y = v174IceT.y; obstacles = [];
+    squad.freezeT = 0; squad.freezeCd = 0; squad.frostT = 0; squad.frostStacks = 0;
+    keys['d'] = true; const v174IceX0 = squad.x; updateSquad(0.1); keys['d'] = false;
+    assert(Math.abs((squad.x - v174IceX0) - moveSpeed() * 1.10 * 0.1) < 1e-6,
+      'V1.74 冰面移速实测：0.1 秒位移 = 基础移速 ×1.10 ×0.1');
+    applyPlayerFrost(1, 3);
+    assert(squad.frostStacks === 1 && Math.abs(playerSlowMul() - 0.92) < 1e-9 && Math.abs(squad.frostT - 3) < 1e-9,
+      'V1.74 霜寒：每层移速 -8%，持续 3 秒');
+    applyPlayerFrost(1, 3); applyPlayerFrost(1, 3); applyPlayerFrost(1, 3);
+    assert(squad.frostStacks === 3 && Math.abs(playerSlowMul() - 0.76) < 1e-9,
+      'V1.74 霜寒：最多叠 3 层（移速 -24%）');
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 3.05));
+    assert(squad.frostT === 0 && squad.frostStacks === 0 && playerSlowMul() === 1,
+      'V1.74 霜寒：3 秒后过期并清空层数');
+    squad.freezeT = 0; squad.freezeCd = 0;
+    assert(tryFreezePlayer(1, 0.6) === true && Math.abs(squad.freezeT - 0.6) < 1e-9 && Math.abs(squad.freezeCd - 7) < 1e-9,
+      'V1.74 冰冻：命中后冻结 0.6 秒并进入 7 秒内置冷却');
+    assert(tryFreezePlayer(1, 0.6) === false, 'V1.74 冰冻：冷却期间不会被再次冻住');
+    squad.x = 500; squad.y = 500; squad.freezeT = 0.5; squad.frostT = 0; squad.frostStacks = 0;
+    keys['d'] = true; const v174FreezeX0 = squad.x; updateSquad(0.1); keys['d'] = false;
+    assert(Math.abs(squad.x - v174FreezeX0) < 1e-9, 'V1.74 冰冻：冻结期间玩家无法移动');
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 7.1));
+    assert(squad.freezeT === 0 && squad.freezeCd === 0, 'V1.74 冰冻：7 秒冷却走完可再次冻结');
+
+    // 5) 场景小怪：数值 / 命中负面 / 火冰弹幕 / 近战命中
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; chests = [];
+    assert(ENEMY_TYPES.ember_wisp.onHitBurn === 3 && ENEMY_TYPES.ember_spitter.bulletBurn === 3
+      && ENEMY_TYPES.frost_wolf.onHitFrost === 1 && ENEMY_TYPES.frost_wolf.onHitFreeze === 0.03
+      && ENEMY_TYPES.ice_archer.bulletFrost === 1 && ENEMY_TYPES.ice_archer.bulletFreeze === 0.04,
+      'V1.74 场景小怪定义：余烬鬼火 / 余烬喷吐者带灼烧，霜牙狼 / 冰灵弓手带霜寒与低概率冰冻');
+    spawnEnemy('ember_spitter', squad.x + 200, squad.y, { affixes: [] });
+    fireEnemyBullet(enemies[enemies.length - 1], squad);
+    const v174FireB = enemyBullets[enemyBullets.length - 1];
+    spawnEnemy('ice_archer', squad.x + 220, squad.y, { affixes: [] });
+    fireEnemyBullet(enemies[enemies.length - 1], squad);
+    const v174IceB = enemyBullets[enemyBullets.length - 1];
+    assert(v174FireB && v174FireB.fire && v174FireB.burnT === 3
+      && v174IceB && v174IceB.ice && v174IceB.frostStacks === 1 && v174IceB.freezeChance === 0.04,
+      'V1.74 场景远程弹幕：余烬喷吐者火球带 3 秒灼烧，冰灵弓手冰锥带 1 层霜寒 + 4% 冰冻');
+    squadHp = squadMaxHp = 100; squad.invulnT = 0; squad.shield = 0; squad.shieldMax = 0;
+    squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0; squad.freezeCd = 7;
+    enemyBullets = [{ x: soldiers[0].x, y: soldiers[0].y, vx: 0, vy: 0, r: 5, dmg: 1,
+      burnT: 3, burnDps: 5, frostStacks: 0, frostDur: 3, freezeChance: 0, freezeDur: 0.6, fire: true }];
+    updateEnemyBullets(0.016);
+    assert(Math.abs(squadHp - 99) < 1e-6 && Math.abs(squad.burnDps - 5) < 1e-6 && squad.burnT > 2.9,
+      'V1.74 敌方火球命中玩家：造成伤害并附加灼烧');
+    enemies = []; enemyBullets = [];
+    squadHp = 100; squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    spawnEnemy('ember_wisp', soldiers[0].x, soldiers[0].y, { affixes: [] });
+    enemies[0].atkCd = 0;
+    updateEnemies(1 / 60);
+    assert(squad.burnT > 0 && squad.burnDps > 0, 'V1.74 余烬鬼火近战命中：附加灼烧');
+    enemies = [];
+    squad.frostT = 0; squad.frostStacks = 0; squad.freezeT = 0; squad.freezeCd = 0;
+    spawnEnemy('frost_wolf', soldiers[0].x, soldiers[0].y, { affixes: [] });
+    enemies[0].atkCd = 0;
+    updateEnemies(1 / 60);
+    assert(squad.frostStacks === 1 && squad.frostT > 2.9, 'V1.74 霜牙狼近战命中：叠加 1 层霜寒');
+
+    // 6) Buff 栏：场景 / 场景地形 / 玩家负面状态
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; chests = [];
+    applySceneShift('ember', { force: true });
+    applyPlayerBurn(4, 3); applyPlayerFrost(2, 3); squad.freezeT = 0.4; squad.freezeCd = 3;
+    const v174Buffs = activeForestBuffs();
+    assert(v174Buffs.includes('scene-ember') && v174Buffs.includes('player-burn')
+      && v174Buffs.includes('player-frost') && v174Buffs.includes('player-freeze'),
+      'V1.74 Buff 栏：非森林场景 / 灼烧 / 霜寒 / 冰冻都进入图标条');
+    lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
+    assert(document.querySelector('#buff-bar .buff-btn[data-buff="scene-ember"]') !== null
+      && document.querySelector('#buff-bar .buff-btn[data-buff="player-burn"] .buff-badge').textContent === '-4/s'
+      && document.querySelector('#buff-bar .buff-btn[data-buff="player-frost"] .buff-badge').textContent === '-16%'
+      && document.querySelector('#buff-bar .buff-btn[data-buff="player-freeze"] .buff-badge').textContent === '0.4s',
+      'V1.74 Buff 栏状态：余烬角标 / 灼烧 -4/s / 霜寒 -16% / 冰冻 0.4s');
+    const v174EmberT2 = terrains.find(t => t.type === 'ember');
+    squad.x = v174EmberT2.x; squad.y = v174EmberT2.y;
+    updateTerrains(0);
+    assert(activePlayer.terrainIn === 'ember' && activeForestBuffs().includes('terrain-ember')
+      && ['平静', '预警', '喷发'].includes(buffLiveStatus('terrain-ember').badge)
+      && ['debuff', 'down'].includes(buffLiveStatus('terrain-ember').state),
+      'V1.74 余烬裂缝状态：站上裂缝进入 Buff 栏并显示平静 / 预警 / 喷发');
+    applySceneShift('frost', { force: true });
+    const v174IceT2 = terrains.find(t => t.type === 'ice');
+    squad.x = v174IceT2.x; squad.y = v174IceT2.y;
+    updateTerrains(0);
+    assert(activeForestBuffs().includes('terrain-ice') && buffLiveStatus('terrain-ice').badge === '+10%'
+      && buffLiveStatus('terrain-ice').state === 'up',
+      'V1.74 冰面状态：站上冰面进入 Buff 栏并显示 +10% 移速');
+
+    // 7) 快照 / 旧档兼容 / 联机快照与客机换场
+    applySceneShift('ember', { force: true });
+    squad.burnT = 2; squad.burnDps = 5; squad.frostStacks = 2; squad.frostT = 2;
+    squad.freezeT = 0.5; squad.freezeCd = 3;
+    const v174Snap = JSON.parse(JSON.stringify(snapshotRun()));
+    sceneId = 'forest'; sceneFadeFrom = 'forest'; sceneFadeT = 0; sceneShiftCount = 0; sceneRollChance = 0.15;
+    squad.burnT = 0; squad.burnDps = 0; squad.frostStacks = 0; squad.frostT = 0; squad.freezeT = 0; squad.freezeCd = 0;
+    restoreRun(v174Snap);
+    assert(sceneId === 'ember' && sceneFadeFrom === v174Snap.sceneFadeFrom
+      && sceneShiftCount === v174Snap.sceneShiftCount && Math.abs(sceneFadeT - v174Snap.sceneFadeT) < 1e-9
+      && Math.abs(squad.burnT - 2) < 1e-9 && Math.abs(squad.burnDps - 5) < 1e-9
+      && squad.frostStacks === 2 && Math.abs(squad.freezeT - 0.5) < 1e-9
+      && Math.abs(squad.freezeCd - 3) < 1e-9,
+      'V1.74 存档往返：场景 / 渐变 / 换场计数与玩家灼烧、霜寒、冰冻完整保存并读回');
+    const v174OldSnap = JSON.parse(JSON.stringify(snapshotRun()));
+    delete v174OldSnap.sceneId; delete v174OldSnap.sceneFadeFrom; delete v174OldSnap.sceneFadeT;
+    delete v174OldSnap.sceneRollChance; delete v174OldSnap.sceneShiftCount;
+    delete v174OldSnap.squad.burnT; delete v174OldSnap.squad.burnDps; delete v174OldSnap.squad.burnTick;
+    delete v174OldSnap.squad.frostT; delete v174OldSnap.squad.frostStacks;
+    delete v174OldSnap.squad.freezeT; delete v174OldSnap.squad.freezeCd;
+    restoreRun(v174OldSnap);
+    assert(sceneId === 'forest' && sceneFadeT === 0 && sceneShiftCount === 0
+      && squad.burnT === 0 && squad.burnDps === 0 && squad.frostStacks === 0
+      && squad.freezeT === 0 && squad.freezeCd === 0,
+      'V1.74 旧档兼容：缺少场景 / 负面状态字段时默认暮色森林且计时归零');
+    applySceneShift('frost', { force: true });
+    squad.burnT = 1.5; squad.burnDps = 4; squad.frostStacks = 2; squad.frostT = 2; squad.freezeT = 0.3;
+    const v174NetSnap = JSON.parse(JSON.stringify(netSnapshot()));
+    assert(v174NetSnap.scene === 'frost' && v174NetSnap.sceneFade > 3.4
+      && v174NetSnap.players[0].burnT > 1.4 && v174NetSnap.players[0].burnDps === 4
+      && v174NetSnap.players[0].frostStacks === 2 && v174NetSnap.players[0].freezeT > 0.2,
+      'V1.74 联机快照：携带场景 / 渐变与玩家灼烧、霜寒、冰冻状态');
+    sceneId = 'forest'; sceneFadeFrom = 'forest'; terrainCache = {}; terrains = [];
+    netSnap = {
+      t: 0, wave, level, xp: 0, xpToNext, kills: 0, runCoins: 0, bossKills: 0,
+      players: [{ id: 0, name: '', x: squad.x, y: squad.y, aim: 0, hp: squadHp, hpMax: squadMaxHp,
+        shield: 0, shieldMax: 0, net: 0, burnT: 0, burnDps: 0, frostT: 0, frostStacks: 0, freezeT: 0,
+        soldiers: [[soldiers[0].x, soldiers[0].y]], weapon: null }],
+      enemies: [], bullets: [], drops: [], chests: [], tombs: [], cages: [], enemyBullets: [],
+      strikes: [], ruinShots: [], seeds: [], allies: [], scene: 'frost', sceneFade: 2.5,
+    };
+    netApplySnap(0.016);
+    assert(sceneId === 'frost' && sceneFadeFrom === 'forest' && Math.abs(sceneFadeT - 2.5) < 1e-9
+      && terrainCache === null && terrains.length > 0 && terrains.every(t => t.type === 'ice'),
+      'V1.74 联机客机换场：按房主快照切换场景并重建冰原地形');
+    netSnap = null;
+
+    // 8) 波次换场节奏：6 / 12 / 18 必换；Boss 波 / 首领存活 / 隐藏 BOSS 不换；15 波起概率递增
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; hiddenBossActive = false; hiddenBossState = null; bossArena = null;
+    sceneId = 'forest'; sceneFadeFrom = 'forest'; sceneFadeT = 0;
+    sceneRollChance = SCENE_CFG.baseChance; sceneShiftCount = 0;
+    initTerrains();
+    wave = 5; const v174Shift5 = maybeSceneShiftOnWave();
+    wave = 6; const v174Shift6 = maybeSceneShiftOnWave();
+    assert(v174Shift5 === false && v174Shift6 === true && sceneId !== 'forest' && sceneShiftCount === 1,
+      'V1.74 换场节奏：第 5 波不换、第 6 波必换（森林 → 余烬 / 冰原）');
+    wave = 10; const v174Scene10 = sceneId;
+    assert(maybeSceneShiftOnWave() === false && sceneId === v174Scene10,
+      'V1.74 换场节奏：第 10 波（Boss 波）不换场');
+    wave = 12; const v174Scene12 = sceneId;
+    enemies = [{ type: 'boss', x: 0, y: 0, hp: 100, maxHp: 100, r: 30, dead: false }];
+    assert(maybeSceneShiftOnWave() === false && sceneId === v174Scene12,
+      'V1.74 换场节奏：首领存活时即使到必换波也不换场');
+    enemies = [];
+    assert(maybeSceneShiftOnWave() === true && sceneId !== v174Scene12 && sceneShiftCount === 2,
+      'V1.74 换场节奏：首领死亡后第 12 波可正常换场');
+    hiddenBossActive = true; wave = 18; sceneRollChance = 0.15;
+    const v174HiddenShift = maybeSceneShiftOnWave();
+    hiddenBossActive = false;
+    assert(v174HiddenShift === false, 'V1.74 换场节奏：隐藏 BOSS 事件期间不换场');
+    sceneRollChance = SCENE_CFG.baseChance; wave = 14;
+    assert(maybeSceneShiftOnWave() === false && sceneRollChance === 0.15,
+      'V1.74 概率换场：14 波及以前不随机换场');
+    let v174ProbOk = true, v174ProbShift = false, v174ProbFail = 0;
+    sceneRollChance = SCENE_CFG.baseChance;
+    for (let w = 15; w <= 45; w++) {
+      if (w % 10 === 0) continue;
+      wave = w;
+      const before = sceneRollChance;
+      const hit = maybeSceneShiftOnWave();
+      if (hit) {
+        if (sceneRollChance !== SCENE_CFG.baseChance) v174ProbOk = false;
+        v174ProbShift = true;
+      } else {
+        v174ProbFail++;
+        if (Math.abs(sceneRollChance - Math.min(SCENE_CFG.maxChance, before + SCENE_CFG.step)) > 1e-9) v174ProbOk = false;
+      }
+    }
+    assert(v174ProbOk && v174ProbShift && v174ProbFail > 0,
+      'V1.74 概率换场：15 波起 15% 起步，未触发 +10%、封顶 60%，触发后重置 15%');
+    let v174CapWave = 0;
+    for (let w = 15; w <= 99; w++) {
+      if (w % 10 === 0) continue;
+      if (sceneWaveRand(w + 13) >= SCENE_CFG.maxChance) { v174CapWave = w; break; }
+    }
+    if (v174CapWave) {
+      sceneRollChance = SCENE_CFG.maxChance; wave = v174CapWave;
+      const v174CapHit = maybeSceneShiftOnWave();
+      assert(v174CapHit === false && sceneRollChance === SCENE_CFG.maxChance,
+        'V1.74 概率换场：失败概率到达 60% 后不再上升');
+    }
+
+    // 9) 导出存档：结构 / 入口 / 导出结果
+    applySceneShift('ember', { force: true });
+    squadHp = squadMaxHp = 100; state = 'playing';
+    const v174Export = buildSaveExport();
+    let v174Parsed = null;
+    try { v174Parsed = JSON.parse(exportSaveJson()); } catch (e) { v174Parsed = null; }
+    assert(v174Export.format === 'fury-strike-save-export' && v174Export.version === 1
+      && v174Export.schemaVersion === META_SCHEMA && v174Export.activeMode === meta.mode
+      && v174Export.username === currentUser && v174Export.state === 'playing'
+      && v174Export.liveRun && v174Export.liveRun.sceneId === 'ember'
+      && v174Export.summary && v174Export.summary.scene === 'ember'
+      && v174Export.summary.sceneName === '余烬荒原'
+      && Array.isArray(v174Export.summary.terrains) && v174Export.summary.terrains.includes('ember')
+      && v174Parsed && v174Parsed.liveRun && v174Parsed.meta,
+      'V1.74 导出存档：包含账号 meta、当前对局 liveRun 快照与 summary 摘要（场景 / 地形 / 负面状态等）');
+    assert(document.getElementById('btn-export-save') && document.getElementById('btn-export-pause')
+      && typeof document.getElementById('btn-export-save').onclick === 'function'
+      && typeof document.getElementById('btn-export-pause').onclick === 'function',
+      'V1.74 导出存档入口：设置页与暂停面板按钮都存在并已绑定');
+    const v174RealDownload = downloadTextFile;
+    let v174DlName = '';
+    downloadTextFile = name => { v174DlName = name; return true; };
+    let v174ExpRes = null;
+    try { v174ExpRes = exportSaveFile('settings'); } finally { downloadTextFile = v174RealDownload; }
+    assert(v174ExpRes && v174ExpRes.ok && /^fury-save-.+\.json$/.test(v174DlName)
+      && document.getElementById('save-export-status').textContent.includes('已导出存档'),
+      'V1.74 导出存档：点击导出生成 fury-save-*.json 并提示导出结果');
+
+    // 10) 渲染：场景层 / 场景地形 / 4 种新怪 / 火冰子弹 / 玩家负面表现全部不抛错
+    visualSetup(); reset(20261220); state = 'playing';
+    obstacles = []; enemies = []; enemyBullets = []; bullets = []; chests = [];
+    applySceneShift('ember', { force: true });
+    for (const ty of ['ember_wisp', 'ember_spitter']) spawnEnemy(ty, squad.x + 60, squad.y - 20, { affixes: [] });
+    spawnEnemy('boss', squad.x + 160, squad.y + 80, { bossKind: 'barrage', noDrop: true });
+    for (let i = 0; i < 4; i++) enemyBullets.push({ x: squad.x + 20 + i * 12, y: squad.y + 30, vx: 0, vy: 0, r: 5, dmg: 1, burnT: 3, burnDps: 4, fire: true });
+    enemyBullets.push({ x: squad.x + 30, y: squad.y + 30, vx: 0, vy: 0, r: 5, dmg: 1, frostStacks: 1, frostDur: 3, freezeChance: 0.04, freezeDur: 0.6, ice: true });
+    applyPlayerBurn(4, 3); applyPlayerFrost(2, 3); squad.freezeT = 0.4; squad.freezeCd = 3;
+    const v174RTEmber = terrains.find(t => t.type === 'ember');
+    if (v174RTEmber) { squad.x = v174RTEmber.x; squad.y = v174RTEmber.y; }
+    let v174RenderErr1 = '';
+    try { render(); render(); } catch (e) { v174RenderErr1 = String((e && e.message) || e); }
+    assert(v174RenderErr1 === '' && terrainCache && terrainCache.width === WORLD.w,
+      'V1.74 渲染：余烬场景（场景层 / 余烬裂缝 / 新怪物 / 火球 / 玩家灼烧霜寒冰冻表现）不抛错');
+    applySceneShift('frost', { force: true });
+    enemies = []; enemyBullets = [];
+    for (const ty of ['frost_wolf', 'ice_archer']) spawnEnemy(ty, squad.x + 60, squad.y - 20, { affixes: [] });
+    enemyBullets.push({ x: squad.x + 30, y: squad.y + 30, vx: 0, vy: 0, r: 5, dmg: 1, frostStacks: 1, frostDur: 3, freezeChance: 0.04, freezeDur: 0.6, ice: true });
+    const v174RTIce = terrains.find(t => t.type === 'ice');
+    if (v174RTIce) { squad.x = v174RTIce.x; squad.y = v174RTIce.y; }
+    let v174RenderErr2 = '';
+    try { render(); render(); } catch (e) { v174RenderErr2 = String((e && e.message) || e); }
+    assert(v174RenderErr2 === '' && terrains.every(t => t.type === 'ice'),
+      'V1.74 渲染：霜雾冰原（场景层飘雪 / 冰面 / 霜牙狼与冰灵弓手 / 冰锥）不抛错');
+
+    // 11) 调试面板：场景下拉 + 切换按钮
+    reset(20261220); state = 'playing';
+    enemies = []; obstacles = [];
+    const v174Sel = document.getElementById('dev-scene');
+    const v174Go = document.getElementById('dev-scene-go');
+    let v174DevOk = false;
+    if (v174Sel && v174Go) {
+      v174Sel.value = 'ember';
+      v174Go.click();
+      v174DevOk = sceneId === 'ember' && terrains.every(t => t.type === 'ember')
+        && document.getElementById('dev-hud-status').textContent.includes('余烬荒原');
+    }
+    assert(v174DevOk, 'V1.74 调试面板：切场景下拉 + 切换按钮可即时换场并更新地形与提示');
+
+    // 12) 场景刷怪池 + 索敌分档（放最后：pickType 会消耗世界随机流）
+    const v174PickPool = n => { const out = {}; for (let i = 0; i < n; i++) { const t = pickType(); out[t] = (out[t] || 0) + 1; } return out; };
+    sceneId = 'ember'; const v174EmberPool = v174PickPool(160);
+    sceneId = 'frost'; const v174FrostPool = v174PickPool(160);
+    sceneId = 'forest'; const v174ForestPool = v174PickPool(160);
+    assert(v174EmberPool.ember_wisp > 0 && v174EmberPool.ember_spitter > 0
+      && v174FrostPool.frost_wolf > 0 && v174FrostPool.ice_archer > 0
+      && !v174ForestPool.ember_wisp && !v174ForestPool.ice_archer,
+      'V1.74 场景刷怪池：余烬出余烬鬼火 / 喷吐者，冰原出霜牙狼 / 冰灵弓手，森林不出场景怪');
+    assert(['ember_wisp', 'ember_spitter', 'frost_wolf', 'ice_archer'].every(t => enemyAimTier({ type: t }) === 0),
+      'V1.74 索敌分档：4 种场景小怪按普通小怪档位（0 档）计');
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。

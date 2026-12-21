@@ -81,6 +81,14 @@
           </div>
           <label class="dev-check"><input type="checkbox" id="dev-freeze-wave"> 冻结波次计时</label>
           <label class="dev-check"><input type="checkbox" id="dev-no-spawn"> 停止刷怪（波次计时一并停）</label>
+          <div class="dev-line">场景
+            <select id="dev-scene">
+              <option value="forest">暮色森林</option>
+              <option value="ember">余烬荒原</option>
+              <option value="frost">霜雾冰原</option>
+            </select>
+            <button id="dev-scene-go" class="ghost">切换</button>
+          </div>
           <div class="dev-grid">
             <button id="dev-elite-group" class="ghost">刷一群精英</button>
             <button id="dev-boss-now" class="ghost">立刻出 Boss</button>
@@ -113,6 +121,12 @@
                 <option value="grunt">普通怪</option>
                 <option value="fast">快速怪</option>
                 <option value="ranged">远程怪</option>
+              </optgroup>
+              <optgroup label="场景小怪（V1.74）">
+                <option value="ember_wisp">余烬鬼火（火·灼烧）</option>
+                <option value="ember_spitter">炽焰投手（火·火球）</option>
+                <option value="frost_wolf">霜牙狼（冰·霜寒）</option>
+                <option value="ice_archer">冰晶射手（冰·冰锥）</option>
               </optgroup>
               <optgroup label="建筑">
                 <option value="ob:barrel">木桶</option>
@@ -425,6 +439,13 @@
             <p id="dev-status" class="dim" role="status"></p>
           </section>
 
+          <section class="save-export" aria-labelledby="save-export-title">
+            <div class="sec-title" id="save-export-title">导出存档</div>
+            <p class="dim">把当前账号存档（含标准 / 无尽对局详细快照）导出为 JSON 文件；对局中也可在暂停面板导出当前对局。</p>
+            <button id="btn-export-save" class="ghost">导出存档（JSON）</button>
+            <p id="save-export-status" class="dim" role="status"></p>
+          </section>
+
           <div class="disp-settings"></div>
           <button id="btn-reset" class="ghost">重置进度</button>
           <button id="btn-logout" class="ghost">退出登录</button>
@@ -534,6 +555,7 @@
         <p class="dim" id="pause-stats">对局时长 00:00</p>
         <button id="btn-resume" class="btn-primary">继续游戏</button>
         <button id="btn-newgame" class="ghost">新游戏</button>
+        <button id="btn-export-pause" class="ghost">导出当前存档（JSON）</button>
         <div class="disp-settings"></div>
         <button id="btn-quit" class="ghost">返回主菜单</button>
         <p class="dim">返回主菜单会保留本局进度，下次点「开始游戏」可直接回来</p>
