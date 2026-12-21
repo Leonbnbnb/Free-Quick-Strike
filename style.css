@@ -2150,6 +2150,61 @@ input[type='checkbox'] {
 .buff-detail strong { display: block; color: #c9ffb0; font-size: 12px; margin-bottom: 2px; }
 .buff-detail p { margin: 0; color: #cfe0cd; }
 
+/* V1.70：血契类 Buff 的实时状态（角标 / 锁血高亮 / 冷却置灰 / 详情状态条） */
+.buff-btn { position: relative; }
+.buff-btn .buff-badge {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  min-width: 16px;
+  height: 14px;
+  padding: 0 3px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: #2a1518;
+  border: 1px solid #ff9b8f;
+  color: #ffd9d0;
+  font-size: 8px;
+  font-weight: 700;
+  font-style: normal;
+  line-height: 1;
+  pointer-events: none;
+  box-shadow: 0 1px 4px #0008;
+}
+.buff-btn .buff-badge:empty { display: none; }
+.buff-btn.pact {
+  border-color: #ff6b6b88;
+  background: radial-gradient(circle at 35% 30%, #5a2a30, #231318);
+  color: #ffc7c0;
+}
+.buff-btn.pact.active {
+  border-color: #ffb0a6;
+  box-shadow: 0 0 0 2px #ff6b6b55, 0 3px 12px #0006;
+}
+.buff-btn.pact.live {
+  border-color: #ffb0a6;
+  animation: pactPulse .5s ease-in-out infinite alternate;
+}
+@keyframes pactPulse {
+  from { box-shadow: 0 0 0 2px #ff6b6b77, 0 0 8px #ff6b6b99; }
+  to { box-shadow: 0 0 0 3px #ff9b8fcc, 0 0 16px #ff6b6bdd; }
+}
+.buff-btn.pact.cooling { filter: saturate(.55) brightness(.82); }
+.buff-detail .buff-state {
+  margin: 0 0 5px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: #ffffff0d;
+  border: 1px solid #ffffff22;
+  font-weight: 700;
+}
+.buff-detail .buff-state.active { color: #ffd0c8; border-color: #ff6b6b88; background: #ff6b6b1c; }
+.buff-detail .buff-state.cooling { color: #c8b3a8; border-color: #ffffff1f; }
+.buff-detail .buff-state.ready { color: #d6efc4; border-color: #9be06044; }
+.buff-detail .buff-state.up { color: #c9ffb0; border-color: #9be06066; background: #9be06014; }
+.buff-detail .buff-state.down { color: #ffb0a6; border-color: #ff6b6b55; background: #ff6b6b14; }
+
 /* V1.68：暂停时把局内信息条（Buff / Boss 词条）提到暂停遮罩之上，仍可点开看详情 */
 #stage.paused .buff-bar {
   top: 8px;

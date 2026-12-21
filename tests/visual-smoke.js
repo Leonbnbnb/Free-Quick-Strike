@@ -4436,6 +4436,28 @@ async function visualChecks() {
     assert(activeForestBuffs().includes('pact-lastStand') && FOREST_BUFFS['pact-lastStand'].desc.includes('移速 -50%'),
       'V1.70 血契：背水一战进入 Buff 图标条并附带副作用说明（暂停可看）');
     closeSiteEvent();
+    // 3.1) 血契状态显示（类似 Buff：角标 + 高亮 / 置灰 + 详情实时状态条）
+    lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
+    const v170LsBtn = document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-lastStand"]');
+    assert(v170LsBtn && v170LsBtn.classList.contains('pact') && v170LsBtn.querySelector('.buff-badge').textContent === '就绪',
+      'V1.70 血契状态：背水一战在 Buff 图标条显示，就绪时角标为「就绪」');
+    buffDetailId = 'pact-lastStand';
+    syncBuffBar();
+    assert(!document.getElementById('buff-detail').classList.contains('hidden')
+      && document.getElementById('buff-detail').textContent.includes('已就绪')
+      && document.getElementById('buff-detail').textContent.includes('致命伤害'),
+      'V1.70 血契状态：点击图标详情显示实时状态条（已就绪）');
+    squad.lastStandCd = 12.2;
+    syncBuffBar();
+    assert(v170LsBtn.classList.contains('cooling') && v170LsBtn.querySelector('.buff-badge').textContent === '13s'
+      && document.getElementById('buff-detail').textContent.includes('冷却中'),
+      'V1.70 血契状态：背水一战冷却中图标置灰、角标显示剩余秒数、详情写明冷却');
+    squad.lastStandCd = 0; squad.lastStandT = 0.6;
+    syncBuffBar();
+    assert(v170LsBtn.classList.contains('live') && v170LsBtn.querySelector('.buff-badge').textContent === '0.6s'
+      && document.getElementById('buff-detail').textContent.includes('锁血中'),
+      'V1.70 血契状态：背水一战锁血期间图标高亮、角标显示剩余时间');
+    squad.lastStandT = 0; buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
 
     // 3.5) 血契「狂血 / 玻璃大炮」：副作用与全局伤害乘区
     visualSetup(); reset(20261220); state = 'playing';
@@ -4453,6 +4475,10 @@ async function visualChecks() {
     squadHp = 10; healSquad(20);
     assert(Math.abs(squadHp - 23) < 1e-6, 'V1.70 狂血副作用：治疗效果 -35%（20 点治疗实回 13）');
     closeSiteEvent();
+    lastBuffSig = ''; syncBuffBar();
+    assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-bloodrage"] .buff-badge').textContent === '+50%'
+      && buffLiveStatus('pact-bloodrage').line.includes('全局伤害 +50%'),
+      'V1.70 血契状态：狂血角标 +50%、详情写明已生效');
     spawnEnemy('grunt', squad.x + 80, squad.y);
     const v170Dummy = enemies[enemies.length - 1];
     v170Dummy.hp = v170Dummy.maxHp = 10000; v170Dummy.shield = 0; v170Dummy.shieldMax = 0;
@@ -4490,6 +4516,10 @@ async function visualChecks() {
     updateShield(1);
     assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.5) < 1e-6, 'V1.70 玻璃大炮副作用：护盾恢复速度减半（1 秒回 3.5 而不是 7）');
     closeSiteEvent();
+    lastBuffSig = ''; syncBuffBar();
+    assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-glasscannon"] .buff-badge').textContent === '+80%'
+      && buffLiveStatus('pact-glasscannon').line.includes('枪械伤害 ×1.80'),
+      'V1.70 血契状态：玻璃大炮角标 +80%、详情显示枪械伤害 ×1.80');
     enemies = []; enemyBullets = []; bullets = [];
 
     // 3.5b) 血契「愈战愈勇」：满血 -20% 全局伤害、血越少伤害越高；护盾值 -20% / 回复等待 +20% / 生命恢复 -60%
@@ -4529,6 +4559,23 @@ async function visualChecks() {
     const v170GritSh0 = squad.shieldMax;
     applyUpgradeCard(buildUpgradePool().find(c => c.id === 'shield'));
     assert(Math.abs((squad.shieldMax - v170GritSh0) - 16) < 1e-6, 'V1.70 愈战愈勇：后续护盾 +20 卡实加 16（×0.8）');
+    // 状态显示：满血 ×0.80 / 10% 血 ×1.88，角标与详情实时同步
+    lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null;
+    squadMaxHp = 70; squadHp = 70;
+    syncBuffBar();
+    const v170GritBtn = document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-grit"]');
+    assert(v170GritBtn && v170GritBtn.classList.contains('pact') && v170GritBtn.querySelector('.buff-badge').textContent === '×0.80',
+      'V1.70 血契状态：愈战愈勇满血时 Buff 角标显示 ×0.80');
+    buffDetailId = 'pact-grit'; syncBuffBar();
+    assert(document.getElementById('buff-detail').textContent.includes('当前生命 100%')
+      && document.getElementById('buff-detail').textContent.includes('×0.80'),
+      'V1.70 血契状态：愈战愈勇详情实时显示当前生命与全局伤害倍率');
+    squadHp = 7; syncBuffBar();
+    assert(v170GritBtn.querySelector('.buff-badge').textContent === '×1.88'
+      && document.getElementById('buff-detail').textContent.includes('当前生命 10%')
+      && document.getElementById('buff-detail').textContent.includes('+88%'),
+      'V1.70 血契状态：生命降到 10% 时角标实时变为 ×1.88、详情同步（+88%）');
+    buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
 
     // 3.6) 血契「背水一战」：致命伤害触发锁血 1s / 击退周围敌人（Boss 受抗性）/ 期间伤害 +100% / 冷却 25s
     visualSetup(); reset(20261220); state = 'playing';
@@ -4633,6 +4680,16 @@ async function visualChecks() {
     assert(runInfoVisible() && activeForestBuffs().includes('pact-lastStand') && FOREST_BUFFS['pact-lastStand'].desc.includes('+100%'),
       'V1.70 血契：暂停期间 Buff 图标条可见且可查看详情');
     state = 'playing';
+    // 美术：鲜血祭坛（法阵 / 石台 / 血池 / 血晶 / 血雾 / 倒计时弧）多帧渲染不抛错
+    let v170AltarThrew = false;
+    try {
+      siteEvent = spawnSiteEvent('altar', squad.x + 70, squad.y + 30);
+      for (let i = 0; i < 5; i++) { gameTime += 0.37; render(); }
+    } catch (err) { v170AltarThrew = true; }
+    assert(!v170AltarThrew && siteEvent && siteEvent.type === 'altar',
+      'V1.70 美术：鲜血祭坛（法阵 / 石台 / 血池 / 血晶 / 血雾 / 存在时间弧）渲染不抛错');
+    siteEvent = null;
+    gameTime = 0;
 
     // 4) 事件点 / 雇佣商人：渲染、快照写入与旧档兼容
     visualSetup(); reset(20261220); state = 'playing';

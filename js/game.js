@@ -5287,6 +5287,39 @@ function activeForestBuffs() {
   for (const def of ALTAR_PACTS) if (pacts[def.id]) list.push('pact-' + def.id);
   return list;
 }
+// V1.70：血契类 Buff 的实时状态（图标角标 + 详情状态条）。
+//   state：'active' 锁血中 / 'cooling' 冷却中 / 'ready' 已就绪 / 'up' 正收益 / 'down' 负收益。
+//   纯 UI 读取（只读世界），不推进任何计时。
+function buffLiveStatus(id) {
+  if (!squad || !stats) return null;
+  if (id === 'pact-lastStand') {
+    if ((squad.lastStandT || 0) > 0) {
+      return { badge: squad.lastStandT.toFixed(1) + 's', state: 'active',
+        line: `锁血中：剩余 ${squad.lastStandT.toFixed(1)} 秒（免疫伤害 · 全局伤害 +100%）` };
+    }
+    if ((squad.lastStandCd || 0) > 0) {
+      return { badge: Math.ceil(squad.lastStandCd) + 's', state: 'cooling',
+        line: `冷却中：${Math.ceil(squad.lastStandCd)} 秒后可再次触发` };
+    }
+    return { badge: '就绪', state: 'ready', line: '已就绪：下一次受到致命伤害时触发' };
+  }
+  if (id === 'pact-bloodrage') {
+    return { badge: '+50%', state: 'up', line: '已生效：全局伤害 +50%' };
+  }
+  if (id === 'pact-glasscannon') {
+    const m = stats.gunDamageMul || 1.8;
+    const pct = Math.round((m - 1) * 100);
+    return { badge: '+' + pct + '%', state: 'up', line: `已生效：枪械伤害 ×${m.toFixed(2)}（+${pct}%）` };
+  }
+  if (id === 'pact-grit') {
+    const ratio = squadMaxHp > 0 ? Math.max(0, Math.min(1, squadHp / squadMaxHp)) : 1;
+    const m = GRIT_PACT.base + GRIT_PACT.perMissing * (1 - ratio);
+    const pct = Math.round((m - 1) * 100);
+    return { badge: '×' + m.toFixed(2), state: m >= 1 ? 'up' : 'down',
+      line: `当前生命 ${Math.round(ratio * 100)}% → 全局伤害 ×${m.toFixed(2)}（${pct >= 0 ? '+' : ''}${pct}%）` };
+  }
+  return null;
+}
 let announceAction = null;
 function showAnnounce({ eyebrow, title, lines, buffId, action }) {
   const ov = document.getElementById('announce');
@@ -5371,19 +5404,45 @@ function syncBuffBar() {
     if (buffIconsRef) {
       buffIconsRef.innerHTML = active.map(id => {
         const b = FOREST_BUFFS[id];
-        return `<button type="button" class="buff-btn${id === buffDetailId ? ' active' : ''}" data-buff="${id}" title="${b.name}" aria-label="${b.name}">${forestBuffIconSvg(id)}</button>`;
+        return `<button type="button" class="buff-btn${id === buffDetailId ? ' active' : ''}" data-buff="${id}" title="${b.name}" aria-label="${b.name}">${forestBuffIconSvg(id)}<i class="buff-badge"></i></button>`;
       }).join('');
     }
     if (!active.includes(buffDetailId)) buffDetailId = '';
     bar.classList.toggle('hidden', active.length === 0);
   }
+  // V1.70：血契类 Buff 的实时状态（角标 / 高亮 / 冷却置灰）；只更新变化的部分，避免每帧重排
+  if (buffIconsRef) {
+    const btns = buffIconsRef.children;
+    for (let i = 0; i < btns.length; i++) {
+      const btn = btns[i];
+      const id = btn.dataset.buff;
+      const live = buffLiveStatus(id);
+      const st = live ? live.state : '';
+      if (btn.dataset.buffState !== st) {
+        btn.dataset.buffState = st;
+        btn.classList.toggle('pact', !!live);
+        btn.classList.toggle('live', st === 'active');
+        btn.classList.toggle('cooling', st === 'cooling');
+      }
+      const on = id === buffDetailId;
+      if (btn.classList.contains('active') !== on) btn.classList.toggle('active', on);
+      const badge = btn.lastElementChild;
+      if (badge && badge.classList.contains('buff-badge')) {
+        const txt = live ? live.badge : '';
+        if (badge.textContent !== txt) badge.textContent = txt;
+      }
+    }
+  }
   const detail = buffDetailRef;
   if (detail) {
     const b = buffDetailId && active.includes(buffDetailId) ? FOREST_BUFFS[buffDetailId] : null;
-    const key = b ? buffDetailId : '';
+    const live = b ? buffLiveStatus(buffDetailId) : null;
+    const key = b ? buffDetailId + '|' + (live ? live.state + '|' + live.line : '') : '';
     if (key !== lastBuffDetailKey) {
       lastBuffDetailKey = key;
-      if (b) detail.innerHTML = `<strong>${b.name}</strong><p>${b.desc}</p>`;
+      if (b) detail.innerHTML = `<strong>${b.name}</strong>`
+        + (live ? `<p class="buff-state ${live.state}">${live.line}</p>` : '')
+        + `<p>${b.desc}</p>`;
       detail.classList.toggle('hidden', !b);
     }
   }
@@ -11479,6 +11538,7 @@ function drawSiteEvent() {
   const glow = isM ? 'rgba(255,209,102,' : 'rgba(255,96,96,';
   const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
   ctx.save();
+  // 范围圈：底色光晕 + 旋转虚线圆 + 剩余存在时间弧（ttl 归零 / 打开面板时不画）
   ctx.globalCompositeOperation = 'lighter';
   const g = ctx.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.r * 1.9);
   g.addColorStop(0, glow + (0.20 + 0.08 * pulse).toFixed(3) + ')');
@@ -11491,10 +11551,16 @@ function drawSiteEvent() {
   ctx.lineDashOffset = -t * 16;
   ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
   ctx.setLineDash([]);
+  const ttlK = Math.max(0, Math.min(1, (s.ttl || 0) / SITE_EVENT.ttl));
+  if (ttlK > 0) {
+    ctx.strokeStyle = glow + '0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ttlK); ctx.stroke();
+  }
   ctx.globalCompositeOperation = 'source-over';
   // 地面阴影
   ctx.fillStyle = 'rgba(0,0,0,0.28)';
-  ctx.beginPath(); ctx.ellipse(s.x, s.y + 13, 25, 8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(s.x, s.y + 13, isM ? 25 : 31, isM ? 8 : 11, 0, 0, Math.PI * 2); ctx.fill();
   if (isM) {
     // 小摊位：布篷 + 柜台 + 兜帽商人 + 金币牌
     ctx.fillStyle = '#d9a441'; ctx.strokeStyle = '#4a3214'; ctx.lineWidth = 2;
@@ -11509,27 +11575,118 @@ function drawSiteEvent() {
     ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(s.x + 15, s.y - 4, 4.5, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#7a5412'; ctx.lineWidth = 1.2; ctx.stroke();
   } else {
-    // 鲜血祭坛：石台 + 悬浮血晶
-    ctx.fillStyle = '#3a2a2e'; ctx.strokeStyle = '#1a1013'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(s.x - 18, s.y - 14, 36, 26, 5); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#513238';
-    ctx.beginPath(); ctx.roundRect(s.x - 24, s.y + 2, 48, 10, 4); ctx.fill(); ctx.stroke();
+    // ===== V1.70 美术：鲜血祭坛 =====
+    // 地面血阵（两层椭圆环 + 旋转符文点 + 放射血丝）
+    const cx = s.x, cy = s.y;
+    ctx.save();
+    ctx.translate(cx, cy + 9);
+    ctx.strokeStyle = `rgba(255,92,92,${(0.34 + 0.16 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, 36, 16, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = `rgba(255,150,140,${(0.42 + 0.20 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 6]);
+    ctx.lineDashOffset = t * 14;
+    ctx.beginPath(); ctx.ellipse(0, 0, 28, 12, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + t * 0.35;
+      const rx = Math.cos(a) * 36, ry = Math.sin(a) * 16;
+      ctx.strokeStyle = `rgba(255,90,90,${(0.20 + 0.10 * pulse).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 14, Math.sin(a) * 6); ctx.lineTo(rx, ry); ctx.stroke();
+      ctx.fillStyle = `rgba(255,176,150,${(0.45 + 0.35 * pulse).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(rx, ry, 1.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    // 阶梯石台（底层 / 中层 / 顶层 + 台面血槽）
+    ctx.strokeStyle = '#170d10'; ctx.lineWidth = 2;
+    ctx.fillStyle = '#2e2226';
+    ctx.beginPath(); ctx.roundRect(cx - 27, cy - 2, 54, 16, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#402b31';
+    ctx.beginPath(); ctx.roundRect(cx - 22, cy - 9, 44, 15, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#5a3a42';
+    ctx.beginPath(); ctx.roundRect(cx - 18, cy - 15, 36, 11, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#6a1420';
+    ctx.beginPath(); ctx.roundRect(cx - 3, cy - 8, 6, 22, 3); ctx.fill();
+    ctx.fillStyle = `rgba(255,86,96,${(0.50 + 0.30 * pulse).toFixed(3)})`;
+    ctx.beginPath(); ctx.roundRect(cx - 1.5, cy - 7, 3, 19, 1.5); ctx.fill();
+    // 顶部血池（暗红液面 + 脉冲高光 + 气泡）
+    ctx.fillStyle = '#3c2026'; ctx.strokeStyle = '#170d10'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(cx, cy - 14, 15, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#7c1826';
+    ctx.beginPath(); ctx.ellipse(cx, cy - 14, 12, 4.4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(255,120,120,${(0.55 + 0.30 * pulse).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(cx, cy - 15, 8 + pulse, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const ph = (t * 0.9 + i / 3) % 1;
+      ctx.fillStyle = `rgba(255,170,160,${(0.70 * (1 - ph)).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(cx - 6 + i * 6, cy - 14 - ph * 3, 1 + ph * 1.2, 0, Math.PI * 2); ctx.fill();
+    }
+    // 悬浮血晶：外晕 + 菱形切面（左暗 / 中亮 / 右中）+ 高光
     const oy = Math.sin(t * 2.4) * 3;
-    ctx.fillStyle = '#ff5a5a'; ctx.strokeStyle = '#ffe0e0'; ctx.lineWidth = 1.5;
+    const ky = cy - 33 + oy;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const cg = ctx.createRadialGradient(cx, ky, 1, cx, ky, 26);
+    cg.addColorStop(0, `rgba(255,90,96,${(0.34 + 0.16 * pulse).toFixed(3)})`);
+    cg.addColorStop(1, 'rgba(255,90,96,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.arc(cx, ky, 26, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(s.x, s.y - 40 + oy); ctx.lineTo(s.x + 9, s.y - 26 + oy); ctx.lineTo(s.x, s.y - 12 + oy); ctx.lineTo(s.x - 9, s.y - 26 + oy);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,120,120,0.6)'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(s.x, s.y - 26 + oy, 14 + pulse * 3, 0, Math.PI * 2); ctx.stroke();
+    ctx.moveTo(cx, ky - 15); ctx.lineTo(cx + 9, ky - 1); ctx.lineTo(cx, ky + 15); ctx.lineTo(cx - 9, ky - 1);
+    ctx.closePath();
+    ctx.fillStyle = '#c22a3a'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx, ky - 15); ctx.lineTo(cx, ky + 15); ctx.lineTo(cx - 9, ky - 1); ctx.closePath();
+    ctx.fillStyle = '#8a1a2a'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx, ky - 15); ctx.lineTo(cx + 3.5, ky - 1); ctx.lineTo(cx, ky + 15); ctx.lineTo(cx - 1.5, ky - 1); ctx.closePath();
+    ctx.fillStyle = '#ff7a7a'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - 3, ky - 10); ctx.lineTo(cx, ky - 15); ctx.lineTo(cx + 1, ky - 8); ctx.closePath();
+    ctx.fillStyle = `rgba(255,235,235,${(0.70 + 0.25 * pulse).toFixed(3)})`; ctx.fill();
+    ctx.strokeStyle = '#ffe0e0'; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, ky - 15); ctx.lineTo(cx + 9, ky - 1); ctx.lineTo(cx, ky + 15); ctx.lineTo(cx - 9, ky - 1);
+    ctx.closePath(); ctx.stroke();
+    // 倾斜轨道环 + 3 颗环绕血珠
+    const orb = t * 1.8;
+    ctx.strokeStyle = `rgba(255,140,140,${(0.35 + 0.20 * pulse).toFixed(3)})`;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(cx, ky + 2, 19, 6, -0.35, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const a = orb + i * Math.PI * 2 / 3;
+      const px = Math.cos(a) * 19, py = Math.sin(a) * 6;
+      const rx = cx + px * Math.cos(-0.35) - py * Math.sin(-0.35);
+      const ry = ky + 2 + px * Math.sin(-0.35) + py * Math.cos(-0.35);
+      ctx.fillStyle = `rgba(255,${90 + Math.round(60 * (0.5 + 0.5 * Math.sin(a)))},96,0.9)`;
+      ctx.beginPath(); ctx.arc(rx, ry, Math.sin(a) > 0 ? 2.4 : 1.8, 0, Math.PI * 2); ctx.fill();
+    }
+    // 升腾血雾 / 余烬（确定性相位，越往上越淡）
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 6; i++) {
+      const k = (t * 0.42 + i / 6) % 1;
+      const ex = cx + Math.sin(t * 2.1 + i * 1.9) * (4 + k * 9);
+      const ey = cy - 16 - k * 46;
+      ctx.fillStyle = `rgba(255,110,90,${(0.55 * (1 - k)).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(ex, ey, 1.8 - k * 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    // 台前滴血（循环下落）
+    const dk = (t * 0.7) % 1;
+    ctx.fillStyle = `rgba(255,70,80,${(0.85 * (1 - dk)).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(cx, cy + 5 + dk * 15, 2, 2.8, 0, 0, Math.PI * 2); ctx.fill();
   }
   // 标签
   ctx.textAlign = 'center'; ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)';
   const label = isM ? '行脚商人' : '鲜血祭坛';
   const sub = isM ? '靠近交易' : '靠近查看';
-  ctx.strokeText(label, s.x, s.y - 46); ctx.fillStyle = main; ctx.fillText(label, s.x, s.y - 46);
+  const labelY = isM ? s.y - 46 : s.y - 60;
+  ctx.strokeText(label, s.x, labelY); ctx.fillStyle = main; ctx.fillText(label, s.x, labelY);
   ctx.font = '9px "Microsoft YaHei", sans-serif'; ctx.lineWidth = 2.5;
-  ctx.strokeText(sub, s.x, s.y + 36); ctx.fillStyle = '#e6ead9'; ctx.fillText(sub, s.x, s.y + 36);
+  ctx.strokeText(sub, s.x, s.y + 40); ctx.fillStyle = '#e6ead9'; ctx.fillText(sub, s.x, s.y + 40);
   ctx.restore();
 }
 // 雇佣商人随行（小兜帽 + 金币 + 剩余时间弧）
