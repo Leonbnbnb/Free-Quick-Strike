@@ -4443,11 +4443,14 @@ async function visualChecks() {
     siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
     updateSiteEvent(1 / 60);
     document.querySelector('#merchant-items [data-mact="altar"]').click();
-    const v170DmgTaken0 = stats.damageTaken;
+    const v170DmgTaken0 = stats.damageTaken, v170Heal0 = stats.healMul, v170Pick0 = stats.pickupRange;
     document.querySelector('#merchant-items [data-pact="bloodrage"]').click();
     assert(squad.altarPacts.bloodrage === true && Math.abs(stats.damageTaken - v170DmgTaken0 * 1.25) < 1e-9
+      && Math.abs(stats.healMul - v170Heal0 * 0.65) < 1e-9 && Math.abs(stats.pickupRange - v170Pick0 * 0.6) < 1e-9
       && Math.abs(altarDamageMul() - 1.5) < 1e-9 && activeForestBuffs().includes('pact-bloodrage'),
-      'V1.70 血契「狂血」：全局伤害 +50%（×1.5），副作用受到的所有伤害 +25%');
+      'V1.70 血契「狂血」：全局伤害 +50%（×1.5）；副作用 受伤 +25% / 治疗效果 -35% / 拾取范围 -40%');
+    squadHp = 10; healSquad(20);
+    assert(Math.abs(squadHp - 23) < 1e-6, 'V1.70 狂血副作用：治疗效果 -35%（20 点治疗实回 13）');
     closeSiteEvent();
     spawnEnemy('grunt', squad.x + 80, squad.y);
     const v170Dummy = enemies[enemies.length - 1];
@@ -4467,10 +4470,16 @@ async function visualChecks() {
     siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
     updateSiteEvent(1 / 60);
     document.querySelector('#merchant-items [data-mact="altar"]').click();
+    const v170GcDt0 = stats.damageTaken, v170GcMove0 = stats.moveSpeed, v170GcSregen0 = stats.shieldRegenMul;
     document.querySelector('#merchant-items [data-pact="glasscannon"]').click();
     assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.70 * 0.75) < 1e-9
-      && Math.abs(squadMaxHp - 52.5) < 1e-6 && squadHp <= 52.5 && Math.abs(altarDamageMul() - 1.8) < 1e-9,
-      'V1.70 血契「玻璃大炮」：全局伤害 +80%（×1.8），副作用最大生命上限再 -25%（70 → 52.5）');
+      && Math.abs(squadMaxHp - 52.5) < 1e-6 && squadHp <= 52.5
+      && Math.abs(stats.damageTaken - v170GcDt0 * 1.15) < 1e-9 && Math.abs(stats.moveSpeed - v170GcMove0 * 0.85) < 1e-9
+      && Math.abs(stats.shieldRegenMul - v170GcSregen0 * 0.5) < 1e-9 && Math.abs(altarDamageMul() - 1.8) < 1e-9,
+      'V1.70 血契「玻璃大炮」：全局伤害 +80%（×1.8）；副作用 上限 -25%（70 → 52.5）/ 受伤 +15% / 移速 -15% / 护盾恢复 -50%');
+    squad.shieldMax = 40; squad.shield = 0; squad.shieldRegenTimer = 0;
+    updateShield(1);
+    assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.5) < 1e-6, 'V1.70 玻璃大炮副作用：护盾恢复速度减半（1 秒回 3.5 而不是 7）');
     closeSiteEvent();
 
     // 3.6) 血契「背水一战」：致命伤害触发锁血 1s / 击退周围敌人（Boss 受抗性）/ 期间伤害 +100% / 冷却 25s
@@ -4489,10 +4498,13 @@ async function visualChecks() {
       { type: 'grunt', x: squad.x + LAST_STAND.radius + 200, y: squad.y, r: 14, dead: false },
     ];
     enemyBullets = []; bullets = [];
+    squad.shieldMax = 40; squad.shield = 30;
     squadHp = 10;
     damageSoldier(soldiers[0], 50);
     assert(squadHp === 1 && squad.lastStandT === LAST_STAND.dur && squad.lastStandCd === LAST_STAND.cd,
       'V1.70 背水一战：受到致命伤害时触发，生命立刻锁定为 1（锁血 1 秒）并进入 25 秒冷却');
+    assert(squad.shield === 0 && squad.noShieldT === LAST_STAND.shieldLock && squad.noHealT === LAST_STAND.healLock,
+      'V1.70 背水一战副作用：触发瞬间清空护盾（30 → 0），6 秒内不回复护盾、3 秒内无法回复生命');
     const v170G = enemies[0], v170L = enemies[1], v170B = enemies[2], v170Far = enemies[3];
     const v170GKb = Math.hypot(v170G.kbx, v170G.kby), v170BKb = Math.hypot(v170B.kbx, v170B.kby);
     assert(v170G.kbx > 0 && v170L.kbx < 0 && v170G.kbT === 1 && v170G.kbx === LAST_STAND.knock,
@@ -4512,10 +4524,23 @@ async function visualChecks() {
       'V1.70 背水一战：触发期间全局伤害 +100%（100 → 200）');
     // 计时衰减（updatePlayerCombat 每帧推进）
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 0.25));
-    assert(Math.abs(squad.lastStandT - 0.75) < 1e-9 && Math.abs(squad.lastStandCd - 24.75) < 1e-9,
-      'V1.70 背水一战：锁血与冷却计时随对局推进');
+    assert(Math.abs(squad.lastStandT - 0.75) < 1e-9 && Math.abs(squad.lastStandCd - 24.75) < 1e-9
+      && Math.abs(squad.noShieldT - (LAST_STAND.shieldLock - 0.25)) < 1e-9 && Math.abs(squad.noHealT - (LAST_STAND.healLock - 0.25)) < 1e-9,
+      'V1.70 背水一战：锁血 / 冷却 / 回盾停滞 / 禁疗计时随对局推进');
+    // 锁血结束后：禁疗中回不了血；回盾停滞中盾不涨
+    squad.lastStandT = 0;
+    squadHp = 1;
+    healAll(1);
+    assert(squadHp === 1 && squad.noHealT > 0, 'V1.70 背水一战副作用：触发后 3 秒内禁疗（治疗包 / 回血都不生效）');
+    squad.shield = 0; squad.shieldRegenTimer = 0;
+    updateShield(1);
+    assert(squad.shield === 0 && squad.noShieldT > 0, 'V1.70 背水一战副作用：6 秒回盾停滞期间护盾不回复');
+    squad.noShieldT = 0;
+    updateShield(1);
+    assert(Math.abs(squad.shield - CFG.shieldRegenRate) < 1e-6, 'V1.70 背水一战副作用：回盾停滞结束后恢复正常回盾');
     // 冷却中不再触发（会正常阵亡）
     squad.lastStandT = 0;
+    squad.shield = 0;
     squadHp = 10;
     enemies = []; enemyBullets = []; bullets = [];
     damageSoldier(soldiers[0], 50);
@@ -4531,21 +4556,25 @@ async function visualChecks() {
     document.querySelector('#merchant-items [data-mact="altar"]').click();
     document.querySelector('#merchant-items [data-pact="lastStand"]').click();
     closeSiteEvent();
-    squad.lastStandT = 0.5; squad.lastStandCd = 12.5;
+    squad.lastStandT = 0.5; squad.lastStandCd = 12.5; squad.noShieldT = 4.5; squad.noHealT = 2.25;
     let v170SnapJson = '';
     let v170RenderThrew = false;
     try { v170SnapJson = JSON.stringify(snapshotRun()); render(); } catch (err) { v170RenderThrew = true; }
     assert(!v170RenderThrew && v170SnapJson.includes('"altarPacts"'), 'V1.70 美术：血契 / 背水一战状态下渲染与快照序列化不抛错');
     const v170Snap = JSON.parse(v170SnapJson);
-    squad.altarPacts = {}; squad.lastStandT = 0; squad.lastStandCd = 0;
+    squad.altarPacts = {}; squad.lastStandT = 0; squad.lastStandCd = 0; squad.noShieldT = 0; squad.noHealT = 0;
     restoreRun(v170Snap);
-    assert(squad.altarPacts.lastStand === true && Math.abs(squad.lastStandT - 0.5) < 1e-9 && Math.abs(squad.lastStandCd - 12.5) < 1e-9,
-      'V1.70 存档：血契 / 背水一战计时写入快照并在读档后恢复');
+    assert(squad.altarPacts.lastStand === true && Math.abs(squad.lastStandT - 0.5) < 1e-9 && Math.abs(squad.lastStandCd - 12.5) < 1e-9
+      && Math.abs(squad.noShieldT - 4.5) < 1e-9 && Math.abs(squad.noHealT - 2.25) < 1e-9,
+      'V1.70 存档：血契 / 背水一战计时与副作用计时写入快照并在读档后恢复');
     const v170Old = JSON.parse(JSON.stringify(v170Snap));
     delete v170Old.squad.altarPacts; delete v170Old.squad.lastStandT; delete v170Old.squad.lastStandCd;
+    delete v170Old.squad.noShieldT; delete v170Old.squad.noHealT;
+    delete v170Old.stats.healMul; delete v170Old.stats.shieldRegenMul;
     restoreRun(v170Old);
-    assert(squad.altarPacts && Object.keys(squad.altarPacts).length === 0 && squad.lastStandT === 0 && squad.lastStandCd === 0,
-      'V1.70 旧存档：缺少血契 / 背水一战字段时补默认值');
+    assert(squad.altarPacts && Object.keys(squad.altarPacts).length === 0 && squad.lastStandT === 0 && squad.lastStandCd === 0
+      && squad.noShieldT === 0 && squad.noHealT === 0 && stats.healMul === 1 && stats.shieldRegenMul === 1,
+      'V1.70 旧存档：缺少血契 / 背水一战 / 副作用字段时补默认值');
     // 血契 Buff 在暂停时也可查看（runInfoVisible 统一判据）
     squad.altarPacts.lastStand = true;
     state = 'paused';

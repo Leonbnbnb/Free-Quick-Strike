@@ -2076,14 +2076,15 @@ const SITE_EVENT = {
 };
 // V1.69 鲜血祭坛：献出 30% 最大生命开启挑选，从「血契」里三选一（高收益 + 副作用；每张本局只能拿一次）
 const ALTAR_PACTS = [
-  { id: 'lastStand', name: '背水一战', side: '移速 -50%',
+  { id: 'lastStand', name: '背水一战', side: '移速 -50%；触发时清空护盾并 6 秒不回盾；触发后 3 秒禁疗',
     desc: '受到致命伤害时触发（冷却 25 秒）：生命立刻锁定为 1，1 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响击退距离较短），期间全局伤害 +100%；1 秒后生命停留在 1。' },
-  { id: 'bloodrage', name: '狂血', side: '受到的所有伤害 +25%',
+  { id: 'bloodrage', name: '狂血', side: '受到伤害 +25%；治疗效果 -35%；拾取范围 -40%',
     desc: '全局伤害 +50%。' },
-  { id: 'glasscannon', name: '玻璃大炮', side: '最大生命上限 -25%',
+  { id: 'glasscannon', name: '玻璃大炮', side: '最大生命上限 -25%；受到伤害 +15%；移速 -15%；护盾恢复 -50%',
     desc: '全局伤害 +80%。' },
 ];
-const LAST_STAND = { dur: 1.0, cd: 25, radius: 320, knock: 1000, bossKnock: 360, dmgMul: 2 };
+// shieldLock：触发后护盾恢复停滞秒数（同时清空当前护盾）；healLock：触发后禁疗总秒数（含 1 秒锁血）
+const LAST_STAND = { dur: 1.0, cd: 25, radius: 320, knock: 1000, bossKnock: 360, dmgMul: 2, shieldLock: 6, healLock: 3 };
 
 // 商店 / 局外解锁配置（V1.21：价格统一 ×3，配合局内金币减半，拉长局外养成周期）
 // V1.31：装备四槽位 —— 武器 / 护甲 / 饰品 ×2（「物品」槽取消，并入饰品池）
@@ -3918,9 +3919,11 @@ function dropSoldiersToFitPool() {
 
 function healSquad(amount) {
   if (!(amount > 0) || !soldiers.length) return;
-  // V1.69 血契「背水一战」：锁血 1s 期间生命锁定在 1，不吃任何回复
+  // V1.70 血契「背水一战」：锁血 1s 期间生命锁定在 1；触发后 3 秒内禁疗
   if ((squad.lastStandT || 0) > 0) { squadHp = 1; return; }
-  squadHp = Math.min(squadMaxHp, squadHp + amount);
+  if ((squad.noHealT || 0) > 0) return;
+  // V1.70 血契「狂血」副作用：治疗效果打折（吸血 / 回血 / 治疗包 / 补给 / 祝福都走这里）
+  squadHp = Math.min(squadMaxHp, squadHp + amount * (stats.healMul || 1));
 }
 
 function healAll(ratio) {
@@ -5244,9 +5247,9 @@ const FOREST_BUFFS = {
     desc: '血量上限 ×1.5；每 4 秒回复 0.5% 最大生命；站在树木 / 树灵 / 藤蔓旁每 2 秒再回复 0.5%；可在树旁唤醒友方树灵（上限 5，高血量、范围攻击）。',
   },
   // V1.69 鲜血祭坛「血契」：高收益 + 副作用；同样进 Buff 图标条，暂停也能点开看详情
-  'pact-lastStand': { name: '背水一战', desc: '受到致命伤害时触发（冷却 25 秒）：生命立刻锁定为 1，1 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响，击退距离较短），期间全局伤害 +100%；1 秒后生命停留在 1。副作用：移速 -50%。' },
-  'pact-bloodrage': { name: '狂血', desc: '全局伤害 +50%。副作用：受到的所有伤害 +25%。' },
-  'pact-glasscannon': { name: '玻璃大炮', desc: '全局伤害 +80%。副作用：最大生命上限 -25%。' },
+  'pact-lastStand': { name: '背水一战', desc: '受到致命伤害时触发（冷却 25 秒）：生命立刻锁定为 1，1 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响，击退距离较短），期间全局伤害 +100%；1 秒后生命停留在 1。副作用：移速 -50%；触发瞬间清空护盾并 6 秒内不回复护盾；触发后 3 秒内无法回复生命。' },
+  'pact-bloodrage': { name: '狂血', desc: '全局伤害 +50%。副作用：受到的所有伤害 +25%；治疗效果 -35%；拾取范围 -40%。' },
+  'pact-glasscannon': { name: '玻璃大炮', desc: '全局伤害 +80%。副作用：最大生命上限 -25%；受到的所有伤害 +15%；移速 -15%；护盾恢复速度 -50%。' },
 };
 function forestBuffIconSvg(id) {
   if (id === 'forest-blessing') {
@@ -5617,6 +5620,8 @@ function restoreRun(s) {
     stats.lifesteal = stats.lifesteal || 0;
     stats.regen = stats.regen || 0;
     stats.bloodOrb = stats.bloodOrb || 0;
+    stats.healMul = stats.healMul || 1;               // V1.70：旧快照补默认值
+    stats.shieldRegenMul = stats.shieldRegenMul || 1;
     stats.burnDamage = stats.burnDamage || 0;
     stats.statusDuration = stats.statusDuration || 1;
     // V1.33：四线专精（旧快照缺字段，给回默认值；倍率类默认 1，其余默认 0）
@@ -5694,6 +5699,8 @@ function restoreRun(s) {
     if (!squad.altarPacts) squad.altarPacts = {};    // V1.69：旧快照补默认值
     if (!squad.lastStandT) squad.lastStandT = 0;
     if (!squad.lastStandCd) squad.lastStandCd = 0;
+    if (!squad.noShieldT) squad.noShieldT = 0;       // V1.70：背水一战的回盾停滞 / 禁疗计时
+    if (!squad.noHealT) squad.noHealT = 0;
     wave = s.wave || 1;
     kills = s.kills || 0;
     runCoins = s.runCoins || 0;
@@ -5785,6 +5792,7 @@ function defaultStats() {
     burnDamage: 0,
     statusDuration: 1,
     vuln: 0, lifesteal: 0, regen: 0, bloodOrb: 0,
+    healMul: 1, shieldRegenMul: 1,   // V1.70 血契副作用：治疗效果倍率 / 护盾恢复速度倍率
     // 四线专精（V1.33）：默认无加成
     fireFlat: 0, fireBurnTime: 0,
     lightningMastery: 0, lightningSplashR: 0, lightningSplashPct: 0,
@@ -5828,7 +5836,7 @@ function makePlayer(id) {
   return {
     id,
     name: '',
-    squad: { x: 0, y: 0, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandCd: 0 },
+    squad: { x: 0, y: 0, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandCd: 0, noShieldT: 0, noHealT: 0 },
     soldiers: [],
     hp: 0, hpMax: 0,
     rootedT: 0,
@@ -5965,6 +5973,7 @@ function coopSpawnLocalAlly(loadout) {
   p2.squad = {
     x: Math.min(WORLD.w - 40, squad.x + 120), y: squad.y + 70,
     shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2,
+    altarPacts: {}, lastStandT: 0, lastStandCd: 0, noShieldT: 0, noHealT: 0,
   };
   p2.skills = { slow: { owned: false, cd: 0, cdMax: SKILL_DEFS.slow.cd, duration: SKILL_DEFS.slow.duration } };
   players.push(p2);
@@ -6118,7 +6127,7 @@ function sanitizeLoadout(raw) {
 function reset(seed) {
   seedRun(seed);      // 新对局：重掷本局种子（随机流从零开始，种子随存档写进 meta.run.seed）；传 seed 可复现同一局
   runMode = modeSelectable(meta.mode) ? meta.mode : 'standard';   // V1.32：本局模式（未解锁的无尽模式一律退回标准）
-  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0, cageT: 0, cageTick: 0, ironGuardCd: 0, petGuardCd: 0, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandCd: 0 };   // V1.62：铁壁霰弹 / 宠物守护 内置冷却；V1.67：冲锋者易伤层数 / 计时；V1.69：血契 / 背水一战
+  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0, cageT: 0, cageTick: 0, ironGuardCd: 0, petGuardCd: 0, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandCd: 0, noShieldT: 0, noHealT: 0 };   // V1.62：铁壁霰弹 / 宠物守护 内置冷却；V1.67：冲锋者易伤层数 / 计时；V1.69：血契 / 背水一战（V1.70 补禁疗 / 回盾停滞计时）
   soldiers = [];
   squadHp = 0;
   squadMaxHp = 0;
@@ -6410,7 +6419,9 @@ function updateShield(dt) {
   if (squad.shieldRegenTimer > 0) {
     squad.shieldRegenTimer -= dt;
   } else if (squad.shield < squad.shieldMax) {
-    squad.shield = Math.min(squad.shieldMax, squad.shield + CFG.shieldRegenRate * dt);
+    // V1.70 血契副作用：背水一战触发后 6 秒不回盾；玻璃大炮护盾恢复速度 -50%
+    if ((squad.noShieldT || 0) > 0) return;
+    squad.shield = Math.min(squad.shieldMax, squad.shield + CFG.shieldRegenRate * (stats.shieldRegenMul || 1) * dt);
   }
 }
 
@@ -6683,7 +6694,7 @@ function closeKillReward() {
   if ((squad.ironGuardCd || 0) > 0) return;     // V1.62：内置冷却 IRON_GUARD_CD（秒），避免多颗弹丸同时击杀时瞬间回满
   squad.ironGuardCd = IRON_GUARD_CD;
   healSquad(3);
-  if (squad.shieldMax > 0) squad.shield = Math.min(squad.shieldMax, squad.shield + 1);   // V1.61：击杀回盾 +2 → +1
+  if (squad.shieldMax > 0 && !((squad.noShieldT || 0) > 0)) squad.shield = Math.min(squad.shieldMax, squad.shield + 1);   // V1.61：击杀回盾 +2 → +1；V1.70：背水一战触发后 6 秒不回盾
   if (gameTime - lastGuardText > 0.5) {
     lastGuardText = gameTime;
     spawnFloatText(squad.x, squad.y - 38, '抵近 +3', '#9be060');
@@ -7386,7 +7397,7 @@ function petOnHit(b, e, dmg, charge = true) {
   if (pet.hitHeal > 0) healSquad(pet.hitHeal);
   if (e.dead && pet.killShield > 0 && squad.shieldMax > 0 && !((squad.petGuardCd || 0) > 0)) {
     squad.petGuardCd = PET_GUARD_CD;   // V1.62：内置冷却 PET_GUARD_CD（秒）
-    squad.shield = Math.min(squad.shieldMax, squad.shield + pet.killShield);
+    if (!((squad.noShieldT || 0) > 0)) squad.shield = Math.min(squad.shieldMax, squad.shield + pet.killShield);   // V1.70：背水一战触发后 6 秒不回盾
   }
   if (b.igniteSpread && b.burnDps > 0) {
     for (const o of enemies) {
@@ -11316,14 +11327,19 @@ function chooseAltarPact(id) {
   squad.altarPacts = squad.altarPacts || {};
   squad.altarPacts[id] = true;
   if (id === 'lastStand') {
-    stats.moveSpeed *= 0.5;             // 副作用：移速 -50%
+    stats.moveSpeed *= 0.5;             // 副作用：移速 -50%（另两项在触发时生效：清盾 / 6 秒不回盾、3 秒禁疗）
   } else if (id === 'bloodrage') {
     stats.damageTaken *= 1.25;          // 副作用：受到的所有伤害 +25%
+    stats.healMul *= 0.65;              // 副作用：治疗效果 -35%
+    stats.pickupRange *= 0.6;           // 副作用：拾取范围 -40%
   } else if (id === 'glasscannon') {
     stats.maxHp *= 0.75;                // 副作用：最大生命上限 -25%
     refreshSquadPool();
     squadHp = Math.max(1, Math.min(squadHp, squadMaxHp));
     dropSoldiersToFitPool();
+    stats.damageTaken *= 1.15;          // 副作用：受到的所有伤害 +15%
+    stats.moveSpeed *= 0.85;            // 副作用：移速 -15%
+    stats.shieldRegenMul *= 0.5;        // 副作用：护盾恢复速度 -50%
   }
   site.pickMode = false;
   site.result = `已订立血契：${def.name}（${def.side}）`;
@@ -11353,6 +11369,11 @@ function triggerLastStand(s) {
   squadHp = 1;
   squad.lastStandT = LAST_STAND.dur;
   squad.lastStandCd = LAST_STAND.cd;
+  // V1.70 副作用：触发瞬间清空护盾，6 秒内不回复护盾；触发后 3 秒内无法回复生命
+  squad.shield = 0;
+  squad.shieldRegenTimer = shieldRegenDelay();
+  squad.noShieldT = LAST_STAND.shieldLock;
+  squad.noHealT = LAST_STAND.healLock;
   dropSoldiersToFitPool();     // 1 血 → 只留 1 名小兵（与血池口径一致）
   squadHp = 1;
   lastStandBurst(s);
@@ -16462,9 +16483,11 @@ function updatePlayerCombat(p, dt) {
       squad.chargeVulnT = Math.max(0, squad.chargeVulnT - dt);
       if (squad.chargeVulnT <= 0) squad.chargeVulnStacks = 0;
     }
-    // V1.69：背水一战锁血 / 冷却计时
+    // V1.69：背水一战锁血 / 冷却计时；V1.70：回盾停滞 / 禁疗计时
     if ((squad.lastStandT || 0) > 0) squad.lastStandT = Math.max(0, squad.lastStandT - dt);
     if ((squad.lastStandCd || 0) > 0) squad.lastStandCd = Math.max(0, squad.lastStandCd - dt);
+    if ((squad.noShieldT || 0) > 0) squad.noShieldT = Math.max(0, squad.noShieldT - dt);
+    if ((squad.noHealT || 0) > 0) squad.noHealT = Math.max(0, squad.noHealT - dt);
     if (stats.regen > 0) healSquad(stats.regen * dt);   // 回血宝珠：每秒回血
     // 树林庇护：V1.55 削弱后常驻每 4s 回 0.5% 最大生命；站在树木 / 友方树灵 / 藤蔓旁每 2s 再回 0.5%
     if (stats.forestBless) {
