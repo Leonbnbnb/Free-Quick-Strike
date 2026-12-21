@@ -1255,8 +1255,8 @@ const TERRAIN_DEFS = {
 // Boss 冲刺技能参数
 // 冲刺是首领的高威胁技能，单独定义伤害，避免误用普通接触伤害。
 // 初始队伍血池为 100，命中一次约削减 65%（V1.26.1：80 → 65，配合接触伤害下调），仍受护甲、护盾和闪避影响。
-const BOSS_SKILL = { chargeTime: 1.0, comboWind: 1.0, dashSpeed: 880, dashTime: 0.42, cooldown: 6, firstDelay: 4, damage: 65, aimRate: 6, trackFrac: 0.4 };
-// V1.67：comboWind = 狂暴三段连冲的后续蓄力时长（1.0s，旧版 0.45s 被夹到 0.5s）—— 拉开三段冲刺间隔
+const BOSS_SKILL = { chargeTime: 1.0, comboWind: 0.45, dashSpeed: 880, dashTime: 0.42, cooldown: 6, firstDelay: 4, damage: 65, aimRate: 6, trackFrac: 0.4 };
+// V1.72：comboWind = 狂暴三段连冲的后续蓄力时长，回调到 V1.67 前的 0.45s（入场时被 ENEMY_WARN_MIN 夹到 0.5s）；V1.67 曾拉到 1.0s
 // aimRate = 蓄力期间转身瞄准的速度（rad/s），保证追踪阶段内能转到目标身上
 // trackFrac = 蓄力前多大比例用来「继续转身瞄准」（V1.26.2），之后方向锁死、指示带停住 ——
 //   否则指示带每帧都精确指着玩家（实测误差恒为 0°），既读不出该往哪躲，看起来又像原地打转。
@@ -2033,14 +2033,17 @@ const EVOLUTIONS = [
   },
   {
     id: 'evo-scythe', name: '进化 · 死神镰刀', desc: `镰刀：数量 +2、伤害 +40%、吸血 30%、子弹碰到刀刃有 45%~60% 概率被斩落（在「阻挡子弹」等级上加 25%）；每次攻击 ${Math.round(EVO_SCYTHE_KILL_CHANCE * 100)}% 概率直接秒杀敌人（精英也会被秒杀；Boss 改为受到最大生命 ${Math.round(EVO_SCYTHE_BOSS_HP * 100)}% 的伤害）；灵魂收割：镰刀每击杀一名敌人，镰刀伤害 +${(SOUL_HARVEST_PCT * 100).toFixed(1)}%（可无限累加）`,
-    route: 'scythe', need: 3,
+    route: 'scythe', need: 3, needNote: '需先拿「饮血」+「阻挡子弹」',
     req: () => { const s = getSummon('scythe'); return !!s && (s.lifesteal || 0) >= 0.10 && (s.blockChance || 0.10) > 0.10; },
     apply() { const s = getSummon('scythe'); s.extraCount += 2; summonMore('scythe', 1.4); s.lifesteal = 0.30; s.evolved = true; },
   },
   {
     id: 'evo-sword', name: '进化 · 万剑归宗', desc: `飞剑：数量 +2、连斩 +2、伤害 +40%；无敌人时改为像镰刀一样环绕（外环 ${EVO_SWORD_ORBIT_RADIUS}px、转速与镰刀相同，剑尖沿轨道切向）；万剑：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 ${TOMB_SWORD.life}s（伤害 ×${TOMB_SWORD.dmgMul}，不触发剑印 / 剑气 / 协同等技能效果，击杀也不会产生剑冢，最多同时 ${TOMB_SWORD.max} 柄）`,
-    route: 'sword', need: 3,
-    req: () => { const s = getSummon('sword'); return !!s && (s.pierce || 0) >= 1; },
+    route: 'sword', need: 3, needNote: '需先拿「剑冢」（剑印→剑气→剑冢）',
+    // V1.72 修复：原先只要求「连斩 ≥1」——与核心机制「万剑（剑冢化剑）」脱节，
+    //   且玩家走完剑印→剑气→剑冢整条链却常因没拿连斩而永远刷不到进化。
+    //   现改为要求「剑冢」（完成飞剑质变链；路线强化 3 次也随之必然满足）。
+    req: () => !!getSummon('sword') && cardLv('sword-tomb') > 0,
     apply() { const s = getSummon('sword'); s.extraCount += 2; s.pierce = (s.pierce || 0) + 2; summonMore('sword', 1.4); s.evolved = true; },
   },
 ];
@@ -2073,8 +2076,10 @@ const CHEST_CFG = {
 // 每 4 波（避开 10 的倍数首领波）在玩家附近随机刷一个事件点：商人 / 祭坛交替出现。
 // 走近自动打开面板，打开期间 setState('merchant') 冻结世界与刷怪；关闭后事件点消耗掉。
 // 联机暂不生成（只做单人）。位置用本局种子派生的独立随机序列，不消耗 world / combat 流。
+// V1.72：刷新范围大幅拉远（650~1500px，不再保证在视野内），出场时给方向 / 距离横幅 + 屏幕边缘箭头指引；
+//   存在时间 28s → 60s，超时消失（10 秒内名牌下方闪烁倒计时）。
 const SITE_EVENT = {
-  every: 4, r: 44, minDist: 260, maxDist: 420, ttl: 28,
+  every: 4, r: 44, minDist: 650, maxDist: 1500, ttl: 60,
   hireWaves: 2, hirePulse: 8, hireFirst: 5,
   // V1.69 调整：回血 / 护盾效果下调；售价（含骰子）随波次与击败 Boss 数上浮
   healPct: 0.2, shieldAdd: 10, rerollAdd: 1,
@@ -2082,11 +2087,12 @@ const SITE_EVENT = {
   hireBase: 300, hirePerBoss: 140, hirePerWave5: 70,
   healCost: 100, shieldCost: 150,
   rerollBase: 160, rerollPerBoss: 60, rerollPerWave5: 30,
-  altarCut: 0.30,
+  altarCut: 0.20,          // V1.72：30% → 20%
   supplyHeal: 0.12, supplyShield: 15, supplyXpBase: 10, supplyCoin: 6,
 };
-// V1.69 鲜血祭坛：献出 30% 最大生命开启挑选，从「血契」里选 1 张（高收益 + 副作用；每张本局只能拿一次）
+// V1.69 鲜血祭坛：献出最大生命开启挑选，从「血契」里拿 1 张（高收益 + 副作用；每张本局只能拿一次）
 // V1.71：新增「赏金猎人」；玻璃大炮 / 背水一战 惩罚下调；背水一战改为「本局仅触发一次」的保命技；每局最多订立 2 张血契
+// V1.72：献祭改为 20% 当前上限；每次只亮 1 张血契（收下 / 放弃 / 重抽，重抽同样再扣 20% 当前上限，100 → 80 → 64）
 const ALTAR_PACTS = [
   { id: 'lastStand', name: '背水一战', side: '移速 -30%；触发时清空护盾并 4 秒不回盾；触发后 2 秒禁疗',
     desc: '受到致命伤害时触发（本局仅一次）：生命立刻锁定为 1，0.8 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响击退距离较短），期间全局伤害 +60%；0.8 秒后生命停留在 1。' },
@@ -3905,7 +3911,7 @@ function buildUpgradePool() {
     const need = ev.need || 3;
     if (!poolGate((routePicks[ev.route] || 0) >= need)) return;
     if (!poolGate(ev.req())) return;
-    pool.push({ id: ev.id, name: ev.name, desc: `${ev.desc}（本路线强化需满 ${need} 次）`, weight: ev.weight || 0.8, evo: true, apply: ev.apply });
+    pool.push({ id: ev.id, name: ev.name, desc: `${ev.desc}（本路线强化需满 ${need} 次${ev.needNote ? '；' + ev.needNote : ''}）`, weight: ev.weight || 0.8, evo: true, apply: ev.apply });
   });
 
   return pool;
@@ -5280,6 +5286,15 @@ const FOREST_BUFFS = {
   'pact-glasscannon': { name: '玻璃大炮', desc: '枪械（武器子弹）伤害 +80%。副作用：最大生命上限 -20%；受到的所有伤害 +10%；移速 -10%；护盾恢复速度 -35%。' },
   'pact-grit': { name: '愈战愈勇', desc: '生命值越低，全局伤害越高：满血 ×0.8，生命每损失 1% 额外 +1.2%（空血 ×2.0）。副作用：满血时全局伤害 -20%；护盾上限与当前护盾 -20%（后续护盾获取同样 -20%）；护盾回复等待时间 +20%；生命恢复效果 -60%。' },
   'pact-bounty': { name: '赏金猎人', desc: '金币获取 +20%；木桶 / 箱子掉宝箱概率 20% → 35%、掉落金币 ×2；与商人交易 -20% 价格；本局每累计获得 500 金币，全局伤害 +1%。副作用：每累计获得 1000 金币，受到伤害 +1%（易伤）。' },
+  // V1.72：地形减益（站在泥沼 / 毒雾里时进入同一条 Buff 图标栏，点击看效果；离开地形即消失）
+  'terrain-swamp': {
+    name: '泥沼浅水',
+    desc: '站在泥沼 / 浅水中：队伍移速 ×0.85（-15%）；普通敌人移速 ×0.65，首领 ×0.825。离开地形立即解除。',
+  },
+  'terrain-miasma': {
+    name: '毒雾裂隙',
+    desc: '站在毒雾 / 裂隙中：每 0.5 秒受到环境伤害（3 + 0.5×（波次-1）；护盾先吸收，不触发受击类效果）；敌人同样每 0.5 秒受伤（5 + 0.8×（波次-1），首领减半）。离开地形立即解除。',
+  },
 };
 function forestBuffIconSvg(id) {
   if (id === 'forest-blessing') {
@@ -5303,6 +5318,13 @@ function forestBuffIconSvg(id) {
   if (id === 'pact-bounty') {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5v9"/><path d="M14.8 9.6c-.6-.8-1.6-1.2-2.8-1.2-1.6 0-2.7.8-2.7 2s1 1.7 2.7 2.1c1.7.4 2.8 1 2.8 2.2s-1.2 1.9-2.8 1.9c-1.3 0-2.4-.5-3-1.4"/></svg>';
   }
+  // V1.72：地形减益图标（泥沼：水波 + 气泡；毒雾：毒云 + 滴落）
+  if (id === 'terrain-swamp') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-1.8 4-1.8 6 0s4 1.8 6 0 4-1.8 6 0"/><path d="M3 13.5c2-1.8 4-1.8 6 0s4 1.8 6 0 4-1.8 6 0"/><path d="M4 18h16"/><path d="M9 6c0-1.2 1.2-1.8 1.2-3M15 6c0-1.2 1.2-1.8 1.2-3"/></svg>';
+  }
+  if (id === 'terrain-miasma') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 15.5h11a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.5-1.2A3.8 3.8 0 0 0 6.5 15.5z"/><path d="M9 18.5l-.8 2M12.5 18.5l-.8 2M16 18.5l-.8 2"/></svg>';
+  }
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6 3.8v5.2c0 4-2.5 6.6-6 8-3.5-1.4-6-4-6-8V6.8z"/><path d="M12 8v7M9.5 11.5h5"/></svg>';
 }
 function activeForestBuffs() {
@@ -5312,6 +5334,9 @@ function activeForestBuffs() {
   if (forestBlessed) list.push('forest-shelter');
   const pacts = (squad && squad.altarPacts) || {};
   for (const def of ALTAR_PACTS) if (pacts[def.id]) list.push('pact-' + def.id);
+  // V1.72：地形减益（当前生效玩家脚下踩到的地形；离开即消失）
+  const tIn = activePlayer && activePlayer.terrainIn;
+  if (tIn && TERRAIN_DEFS[tIn]) list.push('terrain-' + tIn);
   return list;
 }
 // V1.70：血契类 Buff 的实时状态（图标角标 + 详情状态条）。
@@ -5349,6 +5374,19 @@ function buffLiveStatus(id) {
     const v = Math.round(bountyVulnBonus() * 100);
     return { badge: '+' + d + '%', state: 'up',
       line: `累计金币 ${Math.floor(runCoinsEarned)} → 全局伤害 +${d}% / 受到伤害 +${v}%（易伤）；金币 +20% · 商人 -20%` };
+  }
+  // V1.72：地形减益的实时状态（配色走 debuff，不套血契的红色样式）
+  if (id === 'terrain-swamp') {
+    const d = TERRAIN_DEFS.swamp;
+    return { badge: '-' + Math.round((1 - d.movePlayer) * 100) + '%', state: 'debuff', debuff: true,
+      line: `当前处于泥沼浅水：队伍移速 ×${d.movePlayer}（-${Math.round((1 - d.movePlayer) * 100)}%）；普通敌人 ×${d.moveEnemy}，首领 ×${d.moveBoss}` };
+  }
+  if (id === 'terrain-miasma') {
+    const w = Math.max(1, wave || 1);
+    const dmg = Math.round((TERRAIN_DEFS.miasma.playerBase + TERRAIN_DEFS.miasma.playerPerWave * (w - 1)) * 10) / 10;
+    const edmg = Math.round((TERRAIN_DEFS.miasma.enemyBase + TERRAIN_DEFS.miasma.enemyPerWave * (w - 1)) * 10) / 10;
+    return { badge: '-' + dmg, state: 'debuff', debuff: true,
+      line: `当前处于毒雾裂隙：每 ${TERRAIN_DEFS.miasma.tick} 秒受到 ${dmg} 点伤害（第 ${w} 波，护盾先吸收）；敌人每跳 ${edmg}（首领减半）` };
   }
   return null;
 }
@@ -5452,7 +5490,9 @@ function syncBuffBar() {
       const st = live ? live.state : '';
       if (btn.dataset.buffState !== st) {
         btn.dataset.buffState = st;
-        btn.classList.toggle('pact', !!live);
+        const isDebuff = !!(live && live.debuff);
+        btn.classList.toggle('pact', !!live && !isDebuff);
+        btn.classList.toggle('debuff', isDebuff);
         btn.classList.toggle('live', st === 'active');
         btn.classList.toggle('cooling', st === 'cooling');
         btn.classList.toggle('used', st === 'used');
@@ -5689,7 +5729,7 @@ function restoreRun(s) {
     siteEvent = (s.siteEvent && (s.siteEvent.type === 'merchant' || s.siteEvent.type === 'altar')
       && Number.isFinite(s.siteEvent.x) && Number.isFinite(s.siteEvent.y))
       ? { type: s.siteEvent.type, x: s.siteEvent.x, y: s.siteEvent.y, r: s.siteEvent.r || SITE_EVENT.r,
-          ttl: s.siteEvent.ttl || SITE_EVENT.ttl, bought: {}, cards: null, pickMode: false, result: '' }
+          ttl: s.siteEvent.ttl || SITE_EVENT.ttl, bought: {}, cards: null, pickMode: false, offerId: null, offerN: 0, result: '' }
       : null;
     siteSeq = s.siteSeq || 0;
     merchantHire = s.merchantHire && Number.isFinite(s.merchantHire.t)
@@ -11242,12 +11282,27 @@ function spawnSiteEvent(type, fx, fy) {
       best = { x: px, y: py };
       break;
     }
-    if (!best) best = { x: Math.max(70, Math.min(WORLD.w - 70, squad.x + 140)), y: Math.max(70, Math.min(WORLD.h - 70, squad.y - 140)) };
+    if (!best) {
+      // 角落兜底：朝世界中心方向退到最小距离处，不贴脸刷新
+      const fx = squad.x < WORLD.w / 2 ? SITE_EVENT.minDist : -SITE_EVENT.minDist;
+      const fy = squad.y < WORLD.h / 2 ? SITE_EVENT.minDist : -SITE_EVENT.minDist;
+      best = { x: Math.max(70, Math.min(WORLD.w - 70, squad.x + fx)), y: Math.max(70, Math.min(WORLD.h - 70, squad.y + fy)) };
+    }
     x = best.x; y = best.y;
   }
-  siteEvent = { type, x, y, r: SITE_EVENT.r, ttl: SITE_EVENT.ttl, bought: {}, cards: null, pickMode: false, result: '', rewardName: '' };
-  showBanner(type === 'merchant' ? '行脚商人出现了 · 靠近交易' : '鲜血祭坛出现了 · 靠近查看', 2.2);
+  siteEvent = { type, x, y, r: SITE_EVENT.r, ttl: SITE_EVENT.ttl, bought: {}, cards: null, pickMode: false, offerId: null, offerN: 0, result: '', rewardName: '' };
+  // V1.72：出场提示给方向 / 距离 / 限时（刷新点可能在很远的地方）
+  const ddx = x - squad.x, ddy = y - squad.y;
+  const dist = Math.hypot(ddx, ddy);
+  const where = dist >= 260 ? `出现在${siteDirName(ddx, ddy)}方 · 约 ${Math.round(dist)}px` : '出现了';
+  showBanner(type === 'merchant' ? `行脚商人${where} · 限时 ${SITE_EVENT.ttl} 秒` : `鲜血祭坛${where} · 限时 ${SITE_EVENT.ttl} 秒`, 2.8);
   return siteEvent;
+}
+// V1.72：把向量转成八方向中文（屏幕坐标：+y 向下为南）
+function siteDirName(dx, dy) {
+  const ang = Math.atan2(dy, dx);
+  const idx = Math.round(((ang + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 4)) % 8;
+  return ['东', '东南', '南', '西南', '西', '西北', '北', '东北'][idx];
 }
 function updateSiteEvent(dt) {
   if (!siteEvent || state !== 'playing') return;
@@ -11354,20 +11409,36 @@ function renderSiteEventPanel() {
     const avail = ALTAR_PACTS.filter(p => !altarPactOwned(p.id));
     const pactCount = altarPactCount();
     const maxed = pactCount >= ALTAR_PACT_MAX;   // V1.71：本局最多订立 2 张血契
+    const cutPct = Math.round(SITE_EVENT.altarCut * 100);
     if (site.pickMode) {
-      items.innerHTML = avail.map(p =>
-        `<button type="button" class="card pact-card" data-mact="pickpact" data-pact="${p.id}">`
-        + `<span class="card-copy"><span class="name">${p.name}</span>`
-        + `<span class="desc">${p.desc}</span>`
-        + `<span class="pact-side">副作用：${p.side}</span></span><span class="card-arrow" aria-hidden="true">›</span></button>`
-      ).join('');
-      if (leave) leave.textContent = '放弃挑选离开';
+      // V1.72：每次只亮 1 张血契 —— 收下 / 放弃 / 重抽（重抽同样再扣 20% 当前上限）
+      const offer = ALTAR_PACTS.find(p => p.id === site.offerId) || avail[0] || null;
+      if (!offer) {
+        items.innerHTML = '<div class="merchant-altar-note">没有可挑选的血契了。</div>';
+        if (leave) leave.textContent = '离开';
+      } else {
+        if (site.offerId !== offer.id) site.offerId = offer.id;
+        const otherCnt = avail.filter(p => p.id !== offer.id).length;
+        const rerollCost = Math.ceil(squadMaxHp * SITE_EVENT.altarCut);
+        if (desc) desc.textContent = `献祭已生效 · 仅此一张：收下、放弃，或再献 ${cutPct}% 换一张`;
+        items.innerHTML = `<div class="pact-offer">`
+          + `<div class="card pact-card" data-pact="${offer.id}">`
+          + `<span class="card-copy"><span class="name">${offer.name}</span>`
+          + `<span class="desc">${offer.desc}</span>`
+          + `<span class="pact-side">副作用：${offer.side}</span></span></div>`
+          + `<div class="pact-actions">`
+          + `<button type="button" class="pact-btn accept" data-mact="pickpact">收下</button>`
+          + `<button type="button" class="pact-btn reroll" data-mact="rerollpact" ${otherCnt ? '' : 'disabled'}>重抽（再献 ${rerollCost} 生命）</button>`
+          + `<button type="button" class="pact-btn giveup" data-mact="giveupact">放弃</button>`
+          + `</div></div>`;
+        if (leave) leave.textContent = '离开（已献生命不返还）';
+      }
     } else {
       const blocked = done || !avail.length || maxed;
-      const title = done ? '祭坛已平息' : (maxed ? `血契已达上限（${pactCount}/${ALTAR_PACT_MAX}）` : (!avail.length ? '血契已全部掌握' : `献祭 ${Math.round(SITE_EVENT.altarCut * 100)}% 最大生命 · 开启挑选`));
+      const title = done ? '祭坛已平息' : (maxed ? `血契已达上限（${pactCount}/${ALTAR_PACT_MAX}）` : (!avail.length ? '血契已全部掌握' : `献祭 ${cutPct}% 最大生命 · 开启挑选`));
       const subTxt = done ? (site.result || '已订立血契') : (maxed ? `本局最多订立 ${ALTAR_PACT_MAX} 张血契，已无法再交易` : (!avail.length ? '没有可挑选的血契了' : '可选：' + avail.map(p => p.name).join(' / ')));
       const priceTxt = done ? '已完成' : (maxed ? '已达上限' : '献祭');
-      items.innerHTML = `<div class="merchant-altar-note">献出 <b>${Math.round(SITE_EVENT.altarCut * 100)}% 最大生命上限</b>，开启血契挑选（本局最多订立 ${ALTAR_PACT_MAX} 张血契，同一张只能拿一次）。<br>当前代价：约 <b>${Math.ceil(squadMaxHp * SITE_EVENT.altarCut)}</b> 点生命。</div>`
+      items.innerHTML = `<div class="merchant-altar-note">献出 <b>${cutPct}% 当前最大生命上限</b>，开启血契（每次只亮 1 张，可收下 / 放弃 / 重抽；重抽同样再扣 ${cutPct}% 当前上限，例：100 → 80 → 64）。本局最多订立 ${ALTAR_PACT_MAX} 张血契，同一张只能拿一次。<br>当前代价：约 <b>${Math.ceil(squadMaxHp * SITE_EVENT.altarCut)}</b> 点生命。</div>`
         + `<button type="button" class="merchant-item" data-mact="altar" ${blocked ? 'disabled' : ''}>`
         + `<span class="mi-main"><span class="mi-name">${title}</span>`
         + `<span class="mi-desc">${subTxt}</span></span>`
@@ -11428,6 +11499,28 @@ function pickMerchantCard(idx) {
   sfxLevelup();
   return true;
 }
+// V1.72 鲜血祭坛：从「尚未订立且不是当前展示」的血契里抽 1 张（用本局种子派生的独立序列，不消耗 world / combat 流）
+function altarDrawPact() {
+  const site = siteEvent;
+  const open = ALTAR_PACTS.filter(p => !altarPactOwned(p.id));
+  const others = open.filter(p => !site || p.id !== site.offerId);
+  const list = others.length ? others : open;   // 只剩最后一张时允许重复亮出
+  if (!list.length) return null;
+  const rnd = mulberry32((((runSeed >>> 0) ^ 0x9e3779b9) + Math.imul(wave + 1, 2246822519) + Math.imul((site && site.offerN) || 0, 3266489917)) >>> 0);
+  return list[Math.floor(rnd() * list.length)].id;
+}
+// 献祭：扣 20% 当前最大生命上限（复利：100 → 80 → 64；当前生命同步扣等量，至少留 1 与 1 名小兵）
+function altarPayCut() {
+  const cut = squadMaxHp * SITE_EVENT.altarCut;
+  stats.maxHp *= (1 - SITE_EVENT.altarCut);
+  // 先按「扣等量」算好当前生命，再刷新上限并夹到新上限内 ——
+  //   若先 refreshSquadPool 会把满血先压到新上限、再扣一次（100 → 80 → 60）
+  squadHp = Math.max(1, squadHp - cut);
+  refreshSquadPool();
+  squadHp = Math.max(1, Math.min(squadMaxHp, squadHp));
+  dropSoldiersToFitPool();
+  return cut;
+}
 function altarOpenPacts() {
   const site = siteEvent;
   if (!site || site.type !== 'altar' || site.pickMode || state !== 'merchant') return false;
@@ -11435,33 +11528,61 @@ function altarOpenPacts() {
   if (site.bought.altar) return false;
   if (altarPactCount() >= ALTAR_PACT_MAX) return false;   // V1.71：每局最多订立 ALTAR_PACT_MAX 张血契
   if (!ALTAR_PACTS.some(p => !altarPactOwned(p.id))) return false;
-  // 献出 30% 最大生命上限（当前生命同步扣除等量；至少留 1 与 1 名小兵）
-  const cut = squadMaxHp * SITE_EVENT.altarCut;
-  stats.maxHp *= (1 - SITE_EVENT.altarCut);
-  refreshSquadPool();
-  squadHp = Math.max(1, Math.min(squadMaxHp, squadHp - cut));
-  dropSoldiersToFitPool();
+  site.offerN = site.offerN || 0;
+  const id = altarDrawPact();
+  if (!id) return false;
+  altarPayCut();
   site.bought.altar = true;
+  site.offerId = id;
+  site.offerN++;
   site.pickMode = true;
-  site.result = '血契已开启：挑选一张';
+  site.result = '血契已开启：收下 / 放弃 / 重抽';
   renderSiteEventPanel();
   sfxExplode();
+  return true;
+}
+// 重抽：再扣 20% 当前最大生命上限，换一张（尽量不与当前重复）
+function altarRerollPact() {
+  const site = siteEvent;
+  if (!site || site.type !== 'altar' || !site.pickMode || state !== 'merchant') return false;
+  const open = ALTAR_PACTS.filter(p => !altarPactOwned(p.id));
+  if (open.length <= 1) return false;   // 没有别的血契可换了
+  altarPayCut();
+  site.offerN = (site.offerN || 0) + 1;
+  site.offerId = altarDrawPact();
+  site.result = `重抽：再献 ${Math.round(SITE_EVENT.altarCut * 100)}% 最大生命上限`;
+  renderSiteEventPanel();
+  sfxExplode();
+  return true;
+}
+// 放弃：已献出的生命不返还，离开挑选（祭坛随之平息）
+function altarGiveUp() {
+  const site = siteEvent;
+  if (!site || site.type !== 'altar' || !site.pickMode || state !== 'merchant') return false;
+  const def = ALTAR_PACTS.find(p => p.id === site.offerId);
+  site.pickMode = false;
+  site.offerId = null;
+  site.result = `已放弃血契${def ? '「' + def.name + '」' : ''}（已献出的生命不返还）`;
+  renderSiteEventPanel();
   return true;
 }
 function chooseAltarPact(id) {
   const site = siteEvent;
   if (!site || site.type !== 'altar' || !site.pickMode || state !== 'merchant') return false;
-  const def = ALTAR_PACTS.find(p => p.id === id);
-  if (!def || altarPactOwned(id)) return false;
+  const targetId = site.offerId || id;
+  if (site.offerId && id && id !== site.offerId) return false;   // V1.72：只能收下当前亮出的那一张
+  const def = ALTAR_PACTS.find(p => p.id === targetId);
+  if (!def || altarPactOwned(def.id)) return false;
+  const pid = def.id;
   squad.altarPacts = squad.altarPacts || {};
-  squad.altarPacts[id] = true;
-  if (id === 'lastStand') {
+  squad.altarPacts[pid] = true;
+  if (pid === 'lastStand') {
     stats.moveSpeed *= 0.7;             // 副作用：移速 -30%（V1.71：-50% → -30%；另两项在触发时生效：清盾 / 4 秒不回盾、2 秒禁疗）
-  } else if (id === 'bloodrage') {
+  } else if (pid === 'bloodrage') {
     stats.damageTaken *= 1.25;          // 副作用：受到的所有伤害 +25%
     stats.healMul *= 0.65;              // 副作用：治疗效果 -35%
     stats.pickupRange *= 0.6;           // 副作用：拾取范围 -40%
-  } else if (id === 'glasscannon') {
+  } else if (pid === 'glasscannon') {
     stats.gunDamageMul *= 1.8;          // 效果：枪械（武器子弹）伤害 +80%
     stats.maxHp *= 0.8;                 // 副作用：最大生命上限 -20%
     refreshSquadPool();
@@ -11470,7 +11591,7 @@ function chooseAltarPact(id) {
     stats.damageTaken *= 1.10;          // 副作用：受到的所有伤害 +10%（V1.71：+15% → +10%）
     stats.moveSpeed *= 0.9;             // 副作用：移速 -10%（V1.71：-15% → -10%）
     stats.shieldRegenMul *= 0.65;       // 副作用：护盾恢复速度 -35%（V1.71：-50% → -35%）
-  } else if (id === 'grit') {
+  } else if (pid === 'grit') {
     // 愈战愈勇：满血 -20% / 血越少伤害越高见 altarDamageMul()；以下为副作用
     stats.shieldMaxMul *= 0.8;          // 护盾值 -20%（后续护盾获取同样打折）
     squad.shieldMax *= 0.8;
@@ -11479,6 +11600,7 @@ function chooseAltarPact(id) {
     stats.healMul *= 0.4;               // 生命恢复效果 -60%
   }
   site.pickMode = false;
+  site.offerId = null;
   site.result = `已订立血契：${def.name}（${def.side}）`;
   site.rewardName = def.name;
   showBanner(`鲜血祭坛 · 订立血契「${def.name}」`, 2.4);
@@ -11537,6 +11659,8 @@ function onMerchantAction(act, idx, pact) {
   if (state !== 'merchant') return false;
   if (act === 'pickcard') return pickMerchantCard(idx);
   if (act === 'pickpact') return chooseAltarPact(pact);
+  if (act === 'rerollpact') return altarRerollPact();
+  if (act === 'giveupact') return altarGiveUp();
   if (act === 'altar') return altarOpenPacts();
   return buyMerchantItem(act);
 }
@@ -11743,6 +11867,65 @@ function drawSiteEvent() {
   ctx.strokeText(label, s.x, labelY); ctx.fillStyle = main; ctx.fillText(label, s.x, labelY);
   ctx.font = '9px "Microsoft YaHei", sans-serif'; ctx.lineWidth = 2.5;
   ctx.strokeText(sub, s.x, s.y + 40); ctx.fillStyle = '#e6ead9'; ctx.fillText(sub, s.x, s.y + 40);
+  // V1.72：最后 10 秒在名牌下方闪烁剩余秒数
+  if (s.ttl > 0 && s.ttl <= 10) {
+    const rt = `剩余 ${Math.ceil(s.ttl)} 秒`;
+    ctx.font = 'bold 9px "Microsoft YaHei", sans-serif'; ctx.lineWidth = 2.5;
+    ctx.strokeText(rt, s.x, s.y + 54);
+    ctx.fillStyle = pulse > 0.5 ? '#ff8f8f' : '#ffd0c8';
+    ctx.fillText(rt, s.x, s.y + 54);
+  }
+  ctx.restore();
+}
+// V1.72：事件点在视野外时，屏幕边缘给方向箭头 + 名称 + 距离 + 剩余时间（纯表现、只读世界）
+function drawSiteEventHint() {
+  if (!siteEvent || state !== 'playing') return;
+  const s = siteEvent;
+  const px0 = (s.x - camera.x) * ZOOM, py0 = (s.y - camera.y) * ZOOM;
+  if (px0 > 22 && px0 < W - 22 && py0 > 22 && py0 < H - 22) return;   // 已在视野内：地面名牌 + 倒计时弧足够
+  const mx = 34, my = 78;
+  const ox = W / 2, oy = H / 2;
+  let dx = px0 - ox, dy = py0 - oy;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const tx = ux !== 0 ? (ux > 0 ? (W - mx - ox) / ux : (mx - ox) / ux) : Infinity;
+  const ty = uy !== 0 ? (uy > 0 ? (H - my - oy) / uy : (my - oy) / uy) : Infinity;
+  const k = Math.min(Math.abs(tx), Math.abs(ty));
+  const px = ox + ux * k, py = oy + uy * k;
+  const isM = s.type === 'merchant';
+  const main = isM ? '#ffd166' : '#ff6b6b';
+  const pulse = 0.5 + 0.5 * Math.sin(gameTime * 5);
+  const r = 17 + pulse * 2;
+  ctx.save();
+  // 箭头与圆形徽章（朝向事件点）
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.rotate(Math.atan2(uy, ux));
+  ctx.fillStyle = 'rgba(14,19,17,0.84)';
+  ctx.strokeStyle = main;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = main;
+  ctx.beginPath(); ctx.moveTo(r + 12, 0); ctx.lineTo(r + 2, -6.5); ctx.lineTo(r + 2, 6.5); ctx.closePath(); ctx.fill();
+  if (isM) {   // 小摊篷
+    ctx.beginPath(); ctx.moveTo(-8, 5); ctx.lineTo(0, -7); ctx.lineTo(8, 5); ctx.closePath(); ctx.fill();
+  } else {     // 血滴
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.bezierCurveTo(6, -1, 6, 5, 0, 6); ctx.bezierCurveTo(-6, 5, -6, -1, 0, -8); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // 文字：名称 + 距离 + 剩余秒数
+  if (!squad) { ctx.restore(); return; }
+  const dist = Math.round(Math.hypot(s.x - squad.x, s.y - squad.y));
+  const label = `${isM ? '行脚商人' : '鲜血祭坛'} ${dist}px${s.ttl > 0 ? ' · ' + Math.ceil(s.ttl) + 's' : ''}`;
+  ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  const labW = ctx.measureText(label).width + 16;
+  const lx = Math.max(labW / 2 + 6, Math.min(W - labW / 2 - 6, px));
+  const ly = Math.max(16, Math.min(H - 14, py + (uy >= 0 ? 34 : -34)));
+  ctx.fillStyle = 'rgba(12,16,14,0.80)';
+  ctx.beginPath(); ctx.roundRect(lx - labW / 2, ly - 11, labW, 21, 10); ctx.fill();
+  ctx.fillStyle = main;
+  ctx.fillText(label, lx, ly + 4);
   ctx.restore();
 }
 // 雇佣商人随行（小兜帽 + 金币 + 剩余时间弧）
@@ -16671,6 +16854,7 @@ function render() {
   ctx.restore();
   drawAtmosphere();
   drawHUD();
+  drawSiteEventHint();   // V1.72：事件点在视野外时的屏幕边缘方向指引
   drawBanner();
   drawResumeCountdown();      // 继续游戏的 3 秒倒计时（V1.31）
   drawJoystick();

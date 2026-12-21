@@ -2191,6 +2191,22 @@ input[type='checkbox'] {
   to { box-shadow: 0 0 0 3px #ff9b8fcc, 0 0 16px #ff6b6bdd; }
 }
 .buff-btn.pact.cooling, .buff-btn.pact.used { filter: saturate(.55) brightness(.82); }
+/* V1.72：地形减益（泥沼 / 毒雾）—— 与增益区分的紫绿冷色调 */
+.buff-btn.debuff {
+  border-color: #b78cf066;
+  background: radial-gradient(circle at 35% 30%, #3b2a4d, #1c1526);
+  color: #dcc3ff;
+}
+.buff-btn.debuff .buff-badge {
+  background: #241731;
+  border-color: #b78cf0;
+  color: #f0dcff;
+}
+.buff-btn.debuff.active {
+  border-color: #d2b4ff;
+  box-shadow: 0 0 0 2px #b78cf055, 0 3px 12px #0006;
+}
+.buff-detail .buff-state.debuff { color: #f0dcff; border-color: #b78cf088; background: #b78cf01c; }
 .buff-detail .buff-state {
   margin: 0 0 5px;
   padding: 4px 6px;
@@ -2363,6 +2379,28 @@ input[type='checkbox'] {
   font-weight: 700;
   color: #ff8f8f;
 }
+/* V1.72 鲜血祭坛单卡挑选：一张血契 + 收下 / 重抽 / 放弃 */
+.pact-offer { display: flex; flex-direction: column; gap: 8px; }
+.pact-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.pact-btn {
+  flex: 1 1 auto;
+  min-width: 92px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #ff6b6b55;
+  background: #2a1b20;
+  color: #f2d8d4;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pact-btn:hover:not(:disabled) { border-color: #ffb0a4; background: #3a2329; }
+.pact-btn:disabled { opacity: .4; cursor: default; }
+.pact-btn.accept { border-color: #8ee2a088; background: #1e3326; color: #cff5d8; }
+.pact-btn.accept:hover:not(:disabled) { border-color: #b6f5c4; background: #264232; }
+.pact-btn.giveup { color: #b9c4be; border-color: #97bdad3b; background: #1b2a2c; }
+.pact-btn.giveup:hover:not(:disabled) { border-color: #97bdad88; background: #223537; }
 
 /* V1.54：隐藏 BOSS 异变 / Buff 说明弹窗 */
 .announce-panel { max-width: 420px; }

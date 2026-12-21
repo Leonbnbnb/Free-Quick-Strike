@@ -4165,8 +4165,10 @@ async function visualChecks() {
     assert(squad.chargeVulnStacks === 0 && squad.chargeVulnT === 0, 'V1.67 冲锋者：易伤到时清空层数');
     v167Charge.phase2 = true; v167Charge.chargeCombo = 0; v167Charge.dashKind = 'charge';
     onBossDashEnd(v167Charge);
-    assert(v167Charge.skillState === 'charge' && Math.abs(v167Charge.skillT - BOSS_SKILL.comboWind) < 1e-9 && BOSS_SKILL.comboWind >= 1.0,
-      'V1.67 冲锋者平衡：三段连冲间隔 0.5s → 1.0s');
+    assert(v167Charge.skillState === 'charge' && Math.abs(BOSS_SKILL.comboWind - 0.45) < 1e-9
+      && Math.abs(v167Charge.skillT - Math.max(BOSS_SKILL.comboWind, ENEMY_WARN_MIN)) < 1e-9
+      && Math.abs(v167Charge.skillT - 0.5) < 1e-9 && v167Charge.chargeWind >= ENEMY_WARN_MIN,
+      'V1.72 冲锋者回调：三段连冲间隔 1.0s → 0.5s（comboWind 0.45 按 0.5s 预警下限生效）');
 
     // 2) 弹幕者：特殊子弹「奥术裂弹」（0.75s 后绽开为 3 发小弹，伤害 50%；专属词条 5 发）
     visualSetup(); reset(20261220); state = 'playing';
@@ -4333,7 +4335,21 @@ async function visualChecks() {
     const v169Dist = v169M ? Math.hypot(v169M.x - squad.x, v169M.y - squad.y) : -1;
     assert(v169M && v169M.type === 'merchant' && siteEvent === v169M
       && v169Dist >= SITE_EVENT.minDist - 1 && v169Dist <= SITE_EVENT.maxDist + 1,
-      'V1.69 事件点：第 1 个刷新行脚商人（随机位置距玩家 260~420px）');
+      'V1.69 事件点：第 1 个刷新行脚商人（随机位置距玩家 650~1500px）');
+    assert(SITE_EVENT.minDist === 650 && SITE_EVENT.maxDist === 1500 && SITE_EVENT.ttl === 60
+      && banner.text.includes('行脚商人') && banner.text.includes('限时 60 秒') && banner.text.includes('px'),
+      'V1.72 事件点刷新：范围扩大到 650~1500px、存在 60 秒，出场横幅给出方位 / 距离 / 限时');
+    assert(siteDirName(100, 0) === '东' && siteDirName(0, 100) === '南' && siteDirName(-100, 0) === '西' && siteDirName(0, -100) === '北'
+      && siteDirName(70, 70) === '东南',
+      'V1.72 事件点提示：方向换算（东 / 东南 / 南 / 西 / 北）');
+    // 视野外边缘指引 + 最后 10 秒倒计时渲染不抛错
+    let v172HintThrew = false;
+    try {
+      siteEvent.x = squad.x + 1200; siteEvent.y = squad.y; siteEvent.ttl = 6;
+      gameTime = 1.3; render(); gameTime = 2.1; render();
+    } catch (err) { v172HintThrew = true; }
+    assert(!v172HintThrew, 'V1.72 事件点提示：视野外屏幕边缘箭头 / 名称距离 / 末段倒计时渲染不抛错');
+    gameTime = 0; siteEvent = null;
     wave = 8;
     const v169A = maybeSpawnSiteEvent();
     assert(v169A && v169A.type === 'altar', 'V1.69 事件点：下一次刷新鲜血祭坛（商人 / 祭坛交替）');
@@ -4405,7 +4421,7 @@ async function visualChecks() {
     assert(state === 'playing' && siteEvent === null && document.getElementById('merchant').classList.contains('hidden'),
       'V1.69 商人：离开面板后恢复对局并消耗事件点');
 
-    // 3) 鲜血祭坛：献出 30% 最大生命上限开启挑选，从「血契」里三选一（每张本局只能拿一次；不再给首领奖励）
+    // 3) 鲜血祭坛（V1.72）：献出 20% 当前最大生命上限 → 只亮 1 张血契（收下 / 放弃 / 重抽，重抽同样再扣 20%）
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
     squadHp = squadMaxHp = 100;
@@ -4414,26 +4430,36 @@ async function visualChecks() {
     assert(state === 'merchant' && document.getElementById('merchant-title').textContent === '鲜血祭坛',
       'V1.69 鲜血祭坛：走近打开祭坛面板（同一冻结状态）');
     const v169AltarBtn = document.querySelector('#merchant-items [data-mact="altar"]');
-    assert(v169AltarBtn && document.getElementById('merchant-items').textContent.includes('30%'),
-      'V1.70 鲜血祭坛：面板写明 30% 最大生命上限代价');
+    assert(v169AltarBtn && document.getElementById('merchant-items').textContent.includes('20%') && SITE_EVENT.altarCut === 0.2,
+      'V1.72 鲜血祭坛：面板写明 20% 当前最大生命上限代价（复利：100 → 80 → 64）');
     const v169AppliedA = appliedIds.size;
     const v169Move0 = stats.moveSpeed;
     v169AltarBtn.click();
-    assert(Math.abs(stats.maxHp - 0.70) < 1e-9 && Math.abs(squadMaxHp - 70) < 1e-6 && Math.abs(squadHp - 40) < 1e-6
-      && appliedIds.size === v169AppliedA && siteEvent.pickMode,
-      'V1.70 鲜血祭坛：献祭 30% 最大生命上限（100 → 70，当前生命 70 → 40）并开启血契挑选（不再给首领奖励）');
-    assert(ALTAR_PACTS.length === 5 && document.querySelectorAll('#merchant-items .card.pact-card').length === 5
-      && document.getElementById('merchant-items').textContent.includes('副作用：移速 -30%')
-      && document.getElementById('merchant-items').textContent.includes('狂血')
-      && document.getElementById('merchant-items').textContent.includes('玻璃大炮')
-      && document.getElementById('merchant-items').textContent.includes('愈战愈勇')
-      && document.getElementById('merchant-items').textContent.includes('赏金猎人'),
-      'V1.71 鲜血祭坛：血契五选一（背水一战 / 狂血 / 玻璃大炮 / 愈战愈勇 / 赏金猎人），卡面写明副作用');
-    document.querySelector('#merchant-items [data-pact="lastStand"]').click();
+    assert(Math.abs(stats.maxHp - 0.80) < 1e-9 && Math.abs(squadMaxHp - 80) < 1e-6 && Math.abs(squadHp - 80) < 1e-6
+      && appliedIds.size === v169AppliedA && siteEvent.pickMode && siteEvent.offerId
+      && ALTAR_PACTS.some(p => p.id === siteEvent.offerId),
+      'V1.72 鲜血祭坛：献祭 20% 当前最大生命上限（100 → 80，当前生命 100 → 80）并只亮出 1 张血契（不再给首领奖励）');
+    assert(ALTAR_PACTS.length === 5 && document.querySelectorAll('#merchant-items .card.pact-card').length === 1
+      && document.querySelectorAll('#merchant-items .pact-btn').length === 3
+      && document.querySelector('#merchant-items [data-mact="pickpact"]')
+      && document.querySelector('#merchant-items [data-mact="rerollpact"]')
+      && document.querySelector('#merchant-items [data-mact="giveupact"]')
+      && document.querySelector('#merchant-items .pact-card').textContent.includes('副作用：'),
+      'V1.72 鲜血祭坛：每次只亮 1 张血契，提供「收下 / 重抽 / 放弃」三个操作，卡面写明副作用');
+    // 重抽：再扣 20% 当前上限（80 → 64），换一张（不与刚才重复）
+    const v172Offer0 = siteEvent.offerId;
+    document.querySelector('#merchant-items [data-mact="rerollpact"]').click();
+    assert(Math.abs(stats.maxHp - 0.64) < 1e-9 && Math.abs(squadMaxHp - 64) < 1e-6 && Math.abs(squadHp - 64) < 1e-6
+      && siteEvent.pickMode && siteEvent.offerId && siteEvent.offerId !== v172Offer0 && siteEvent.offerN === 2,
+      'V1.72 鲜血祭坛重抽：再扣 20% 当前上限（80 → 64，当前生命 80 → 64），并换一张血契');
+    // 固定为背水一战后再收下（验证只能收下当前亮出的那张）
+    siteEvent.offerId = 'lastStand'; renderSiteEventPanel();
+    assert(chooseAltarPact('bloodrage') === false, 'V1.72 鲜血祭坛：只能收下当前亮出的那张血契');
+    document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     const v169AltarAgain = document.querySelector('#merchant-items [data-mact="altar"]');
     assert(squad.altarPacts.lastStand === true && Math.abs(stats.moveSpeed - v169Move0 * 0.7) < 1e-9 && !siteEvent.pickMode
       && v169AltarAgain && v169AltarAgain.disabled && document.getElementById('merchant-items').textContent.includes('已完成'),
-      'V1.71 鲜血祭坛：选定「背水一战」立即生效（移速 -30%），同一祭坛本局只能献祭一次');
+      'V1.72 鲜血祭坛：收下「背水一战」立即生效（移速 -30%），同一祭坛本局只能献祭一次');
     assert(activeForestBuffs().includes('pact-lastStand') && FOREST_BUFFS['pact-lastStand'].desc.includes('移速 -30%')
       && FOREST_BUFFS['pact-lastStand'].desc.includes('本局仅一次'),
       'V1.71 血契：背水一战进入 Buff 图标条并附带副作用 / 仅一次说明（暂停可看）');
@@ -4462,6 +4488,96 @@ async function visualChecks() {
       'V1.70 血契状态：背水一战锁血期间图标高亮、角标显示剩余时间');
     squad.lastStandT = 0; buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
 
+    // 3.2) 地形减益状态（V1.72）：站进泥沼 / 毒雾时进入 Buff 图标条，离开即消失，暂停可查看
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
+    const v172TerrainBar = document.getElementById('buff-bar');
+    P1.terrainIn = 'swamp';
+    lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
+    const v172SwampLive = buffLiveStatus('terrain-swamp');
+    const v172SwampBtn = v172TerrainBar.querySelector('.buff-btn[data-buff="terrain-swamp"]');
+    assert(activeForestBuffs().includes('terrain-swamp') && v172SwampLive && v172SwampLive.debuff === true
+      && v172SwampLive.state === 'debuff' && v172SwampLive.badge === '-15%' && v172SwampLive.line.includes('泥沼'),
+      'V1.72 地形减益：站在泥沼中进入 Buff 图标条（角标 -15%，状态为 debuff）');
+    assert(v172SwampBtn && v172SwampBtn.classList.contains('debuff') && !v172SwampBtn.classList.contains('pact')
+      && v172SwampBtn.querySelector('.buff-badge').textContent === '-15%' && v172SwampBtn.querySelector('svg')
+      && !v172TerrainBar.classList.contains('hidden'),
+      'V1.72 地形减益：图标条显示泥沼图标（冷色 debuff 样式，区别于增益 / 血契）');
+    v172SwampBtn.click();
+    assert(!document.getElementById('buff-detail').classList.contains('hidden')
+      && document.getElementById('buff-detail').textContent.includes('泥沼浅水')
+      && document.getElementById('buff-detail').textContent.includes('移速 ×0.85')
+      && document.querySelector('#buff-detail .buff-state.debuff'),
+      'V1.72 地形减益：点击图标查看实时效果与说明（debuff 状态条）');
+    pauseGame();
+    lastBuffSig = ''; lastBuffDetailKey = null; syncBuffBar();
+    assert(state === 'paused' && runInfoVisible() && !document.getElementById('buff-detail').classList.contains('hidden')
+      && activeForestBuffs().includes('terrain-swamp'),
+      'V1.72 地形减益：暂停期间图标与详情保持可见可读');
+    resumeGame();
+    P1.terrainIn = null;
+    buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
+    assert(!activeForestBuffs().some(id => id.indexOf('terrain-') === 0)
+      && !v172TerrainBar.querySelector('.buff-btn[data-buff^="terrain-"]'),
+      'V1.72 地形减益：离开泥沼后图标立即消失');
+    wave = 5; P1.terrainIn = 'miasma';
+    lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
+    const v172MiasmaLive = buffLiveStatus('terrain-miasma');
+    const v172MiasmaBtn = v172TerrainBar.querySelector('.buff-btn[data-buff="terrain-miasma"]');
+    assert(activeForestBuffs().includes('terrain-miasma') && v172MiasmaLive && v172MiasmaLive.debuff === true
+      && v172MiasmaLive.badge === '-5' && v172MiasmaLive.line.includes('毒雾裂隙') && v172MiasmaLive.line.includes('第 5 波')
+      && v172MiasmaBtn && v172MiasmaBtn.classList.contains('debuff'),
+      'V1.72 地形减益：站在毒雾裂隙中显示每跳伤害（第 5 波 5 点，角标 -5）');
+    v172MiasmaBtn.click();
+    assert(document.getElementById('buff-detail').textContent.includes('毒雾裂隙')
+      && document.getElementById('buff-detail').textContent.includes('每 0.5 秒'),
+      'V1.72 地形减益：毒雾详情写明每 0.5 秒环境伤害与离开解除');
+    P1.terrainIn = null; wave = 1;
+    buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
+
+    // 3.3) 万剑归宗前置修复 & 镰刀进化路线检查（V1.72）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    weapons = []; addSummon('sword');
+    const v172EvoSw = EVOLUTIONS.find(e => e.id === 'evo-sword');
+    routePicks.sword = 3; getSummon('sword').pierce = 1;   // 旧前置（连斩）满足，但仍未拿「剑冢」
+    assert(!v172EvoSw.req() && !buildUpgradePool().some(u => u.id === 'evo-sword'),
+      'V1.72 万剑归宗：只满足连斩 / 路线次数、没拿「剑冢」时前置不成立且不进卡池');
+    markPick('sword-mark'); markPick('sword-qi'); markPick('sword-tomb');
+    const v172SwCard = buildUpgradePool().find(u => u.id === 'evo-sword');
+    assert(v172EvoSw.req() && v172SwCard && v172SwCard.desc.includes('剑冢'),
+      'V1.72 万剑归宗：拿到「剑冢」后满足前置并进入卡池（卡面提示需先拿剑冢）');
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    weapons = []; addSummon('scythe');
+    const v172EvoSc = EVOLUTIONS.find(e => e.id === 'evo-scythe');
+    routePicks.scythe = 3;
+    assert(!v172EvoSc.req() && !buildUpgradePool().some(u => u.id === 'evo-scythe'),
+      'V1.72 死神镰刀：只堆路线次数、没拿「饮血 + 阻挡子弹」时不进卡池');
+    buildUpgradePool().find(u => u.id === 'scythe-leech').apply();
+    buildUpgradePool().find(u => u.id === 'scythe-block').apply();
+    const v172ScCard = buildUpgradePool().find(u => u.id === 'evo-scythe');
+    assert(v172EvoSc.req() && v172ScCard && Math.abs(getSummon('scythe').lifesteal - 0.1) < 1e-9
+      && getSummon('scythe').blockChance > 0.1 && v172ScCard.desc.includes('饮血'),
+      'V1.72 死神镰刀：拿下「饮血」+「阻挡子弹」后满足前置并进入卡池（路线无死锁）');
+
+    // 3.4) 鲜血祭坛「放弃」（V1.72）：不获得血契、已献出的 20% 生命不返还、祭坛平息
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    squadHp = squadMaxHp = 100;
+    siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
+    updateSiteEvent(1 / 60);
+    document.querySelector('#merchant-items [data-mact="altar"]').click();
+    const v172GivePacts0 = altarPactCount();
+    document.querySelector('#merchant-items [data-mact="giveupact"]').click();
+    const v172GiveBtn = document.querySelector('#merchant-items [data-mact="altar"]');
+    assert(!siteEvent.pickMode && siteEvent.offerId === null && altarPactCount() === v172GivePacts0
+      && Math.abs(stats.maxHp - 0.80) < 1e-9 && Math.abs(squadHp - 80) < 1e-6
+      && siteEvent.result.includes('已放弃') && v172GiveBtn && v172GiveBtn.disabled,
+      'V1.72 鲜血祭坛放弃：不获得血契、已献出的 20% 生命不返还，祭坛平息');
+    closeSiteEvent();
+
     // 3.5) 血契「狂血 / 玻璃大炮」：副作用与全局伤害乘区
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
@@ -4469,8 +4585,9 @@ async function visualChecks() {
     siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
     updateSiteEvent(1 / 60);
     document.querySelector('#merchant-items [data-mact="altar"]').click();
+    siteEvent.offerId = 'bloodrage'; renderSiteEventPanel();
     const v170DmgTaken0 = stats.damageTaken, v170Heal0 = stats.healMul, v170Pick0 = stats.pickupRange;
-    document.querySelector('#merchant-items [data-pact="bloodrage"]').click();
+    document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     assert(squad.altarPacts.bloodrage === true && Math.abs(stats.damageTaken - v170DmgTaken0 * 1.25) < 1e-9
       && Math.abs(stats.healMul - v170Heal0 * 0.65) < 1e-9 && Math.abs(stats.pickupRange - v170Pick0 * 0.6) < 1e-9
       && Math.abs(altarDamageMul() - 1.5) < 1e-9 && activeForestBuffs().includes('pact-bloodrage'),
@@ -4500,14 +4617,15 @@ async function visualChecks() {
     siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
     updateSiteEvent(1 / 60);
     document.querySelector('#merchant-items [data-mact="altar"]').click();
+    siteEvent.offerId = 'glasscannon'; renderSiteEventPanel();
     const v170GcDt0 = stats.damageTaken, v170GcMove0 = stats.moveSpeed, v170GcSregen0 = stats.shieldRegenMul;
-    document.querySelector('#merchant-items [data-pact="glasscannon"]').click();
-    assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.70 * 0.80) < 1e-9
-      && Math.abs(squadMaxHp - 56) < 1e-6 && squadHp <= 56
+    document.querySelector('#merchant-items [data-mact="pickpact"]').click();
+    assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.80 * 0.80) < 1e-9
+      && Math.abs(squadMaxHp - 64) < 1e-6 && squadHp <= 64 + 1e-6
       && Math.abs(stats.gunDamageMul - 1.8) < 1e-9 && Math.abs(altarDamageMul() - 1) < 1e-9
       && Math.abs(stats.damageTaken - v170GcDt0 * 1.10) < 1e-9 && Math.abs(stats.moveSpeed - v170GcMove0 * 0.9) < 1e-9
       && Math.abs(stats.shieldRegenMul - v170GcSregen0 * 0.65) < 1e-9,
-      'V1.71 血契「玻璃大炮」：枪械伤害 +80%（×1.8，不进全局乘区）；副作用 上限 -20%（70 → 56）/ 受伤 +10% / 移速 -10% / 护盾恢复 -35%');
+      'V1.71 血契「玻璃大炮」：枪械伤害 +80%（×1.8，不进全局乘区）；副作用 上限 -20%（80 → 64）/ 受伤 +10% / 移速 -10% / 护盾恢复 -35%');
     weapons = []; addWeapon('shotgun');
     const v170Gun = weapons[weapons.length - 1];
     const v170GunBase = WEAPON_DEFS[v170Gun.type].dmg * v170Gun.dmgMul * stats.bulletDamage;
@@ -4532,27 +4650,28 @@ async function visualChecks() {
     siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
     updateSiteEvent(1 / 60);
     document.querySelector('#merchant-items [data-mact="altar"]').click();
+    siteEvent.offerId = 'grit'; renderSiteEventPanel();
     squad.shieldMax = 50; squad.shield = 40;
     const v170GritDelay0 = stats.shieldRegenDelayMul, v170GritHeal0 = stats.healMul;
-    document.querySelector('#merchant-items [data-pact="grit"]').click();
+    document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     assert(squad.altarPacts.grit === true && activeForestBuffs().includes('pact-grit')
       && Math.abs(stats.shieldMaxMul - 0.8) < 1e-9 && Math.abs(squad.shieldMax - 40) < 1e-6 && Math.abs(squad.shield - 32) < 1e-6
       && Math.abs(stats.shieldRegenDelayMul - v170GritDelay0 * 1.2) < 1e-9 && Math.abs(shieldRegenDelay() - 6) < 1e-9
       && Math.abs(stats.healMul - v170GritHeal0 * 0.4) < 1e-9,
       'V1.70 血契「愈战愈勇」副作用：护盾值 -20%（50/40 → 40/32，后续护盾获取同样 -20%）/ 护盾回复等待 +20%（5s → 6s）/ 生命恢复 -60%');
-    squadMaxHp = 70;   // 祭坛先扣了 30% 上限（100 → 70）
-    squadHp = 70;
+    squadMaxHp = 80;   // 祭坛先扣了 20% 上限（100 → 80）
+    squadHp = 80;
     assert(Math.abs(altarDamageMul() - 0.8) < 1e-9, 'V1.70 愈战愈勇：满血时全局伤害 -20%（×0.8）');
-    squadHp = 35;
+    squadHp = 40;
     assert(Math.abs(altarDamageMul() - 1.4) < 1e-9, 'V1.70 愈战愈勇：半血时全局伤害 ×1.4（0.8 + 1.2×0.5）');
-    squadHp = 7;
+    squadHp = 8;
     assert(Math.abs(altarDamageMul() - 1.88) < 1e-9, 'V1.70 愈战愈勇：10% 生命时全局伤害 ×1.88（0.8 + 1.2×0.9）');
     spawnEnemy('grunt', squad.x + 80, squad.y);
     const v170GritDummy = enemies[enemies.length - 1];
     v170GritDummy.hp = v170GritDummy.maxHp = 10000; v170GritDummy.shield = 0; v170GritDummy.shieldMax = 0;
-    squadHp = 70; hitEnemy(v170GritDummy, 100, 0, 0);
+    squadHp = 80; hitEnemy(v170GritDummy, 100, 0, 0);
     assert(Math.abs((10000 - v170GritDummy.hp) - 80) < 1e-6, 'V1.70 愈战愈勇：满血 hitEnemy 100 点伤害实扣 80（-20% 同样生效）');
-    squadHp = 7; hitEnemy(v170GritDummy, 100, 0, 0);
+    squadHp = 8; hitEnemy(v170GritDummy, 100, 0, 0);
     assert(Math.abs((10000 - v170GritDummy.hp) - 80 - 188) < 1e-6, 'V1.70 愈战愈勇：10% 生命时 hitEnemy 100 点伤害实扣 188');
     squadHp = 10; healSquad(20);
     assert(Math.abs(squadHp - 18) < 1e-6, 'V1.70 愈战愈勇副作用：治疗效果 -60%（20 点治疗实回 8）');
@@ -4564,7 +4683,7 @@ async function visualChecks() {
     assert(Math.abs((squad.shieldMax - v170GritSh0) - 16) < 1e-6, 'V1.70 愈战愈勇：后续护盾 +20 卡实加 16（×0.8）');
     // 状态显示：满血 ×0.80 / 10% 血 ×1.88，角标与详情实时同步
     lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null;
-    squadMaxHp = 70; squadHp = 70;
+    squadMaxHp = 80; squadHp = 80;
     syncBuffBar();
     const v170GritBtn = document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-grit"]');
     assert(v170GritBtn && v170GritBtn.classList.contains('pact') && v170GritBtn.querySelector('.buff-badge').textContent === '×0.80',
@@ -4573,7 +4692,7 @@ async function visualChecks() {
     assert(document.getElementById('buff-detail').textContent.includes('当前生命 100%')
       && document.getElementById('buff-detail').textContent.includes('×0.80'),
       'V1.70 血契状态：愈战愈勇详情实时显示当前生命与全局伤害倍率');
-    squadHp = 7; syncBuffBar();
+    squadHp = 8; syncBuffBar();
     assert(v170GritBtn.querySelector('.buff-badge').textContent === '×1.88'
       && document.getElementById('buff-detail').textContent.includes('当前生命 10%')
       && document.getElementById('buff-detail').textContent.includes('+88%'),
@@ -4587,7 +4706,8 @@ async function visualChecks() {
     siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
     updateSiteEvent(1 / 60);
     document.querySelector('#merchant-items [data-mact="altar"]').click();
-    document.querySelector('#merchant-items [data-pact="lastStand"]').click();
+    siteEvent.offerId = 'lastStand'; renderSiteEventPanel();
+    document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     closeSiteEvent();
     enemies = [
       { type: 'grunt', x: squad.x + 60, y: squad.y, r: 14, dead: false },
@@ -4655,7 +4775,8 @@ async function visualChecks() {
     siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
     updateSiteEvent(1 / 60);
     document.querySelector('#merchant-items [data-mact="altar"]').click();
-    document.querySelector('#merchant-items [data-pact="lastStand"]').click();
+    siteEvent.offerId = 'lastStand'; renderSiteEventPanel();
+    document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     closeSiteEvent();
     squad.lastStandT = 0.5; squad.lastStandUsed = true; squad.noShieldT = 4.5; squad.noHealT = 2.25;
     let v170SnapJson = '';
@@ -4722,7 +4843,8 @@ async function visualChecks() {
     siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
     updateSiteEvent(1 / 60);
     document.querySelector('#merchant-items [data-mact="altar"]').click();
-    document.querySelector('#merchant-items [data-pact="bounty"]').click();
+    siteEvent.offerId = 'bounty'; renderSiteEventPanel();
+    document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     assert(squad.altarPacts.bounty === true && activeForestBuffs().includes('pact-bounty'),
       'V1.71 血契「赏金猎人」：可在祭坛订立并进入 Buff 图标条');
     closeSiteEvent();
@@ -4740,7 +4862,7 @@ async function visualChecks() {
     hitEnemy(v171BountyDummy, 100, 0, 0);
     assert(Math.abs((10000 - v171BountyDummy.hp) - 102) < 1e-6, 'V1.71 赏金猎人：hitEnemy 100 点伤害实扣 102（+2%）');
     enemies = [];
-    squadHp = 50; squadMaxHp = 70; squad.invulnT = 0; squad.shield = 0;
+    squadHp = 50; squadMaxHp = 80; squad.invulnT = 0; squad.shield = 0;
     damageSoldier(soldiers[0], 20);
     assert(Math.abs(squadHp - (50 - 20 * 1.01)) < 1e-6, 'V1.71 赏金猎人副作：累计 1250 金币 → 受到伤害 +1%（20 → 20.2）');
     // 状态：角标 +2%、详情写明累计金币与易伤
@@ -4773,6 +4895,7 @@ async function visualChecks() {
     assert(ALTAR_PACT_MAX === 2 && altarPactCount() === 1, 'V1.71 血契上限：本局最多 2 张（当前 1 张）');
     state = 'merchant'; siteEvent = { type: 'altar', bought: {}, pickMode: false, result: '' };
     assert(altarOpenPacts() === true, 'V1.71 血契上限：第 2 次祭坛交易仍可开启');
+    siteEvent.offerId = 'bloodrage'; renderSiteEventPanel();
     chooseAltarPact('bloodrage');
     assert(altarPactCount() === 2, 'V1.71 血契上限：成功订立第 2 张血契（2/2）');
     state = 'merchant'; siteEvent = { type: 'altar', bought: {}, pickMode: false, result: '' };
