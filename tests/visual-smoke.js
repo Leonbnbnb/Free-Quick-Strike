@@ -5826,6 +5826,43 @@ async function visualChecks() {
     assert(['ember_wisp', 'ember_spitter', 'frost_wolf', 'ice_archer'].every(t => enemyAimTier({ type: t }) === 0),
       'V1.74 索敌分档：4 种场景小怪按普通小怪档位（0 档）计');
 
+    // 13) 暂停面板「结束对局（结算奖励）」：主动结束也正常发奖励、清当前模式存档
+    visualSetup(); reset(20261220); state = 'playing';
+    meta.mode = 'standard';
+    meta.unlocked.pets = ['none', 'fairy'];
+    meta.equipped.pet = 'fairy';
+    meta.petDev.fairy = { lv: 5, exp: 10, energy: 0, star: 1, affixes: [], talents: {}, skillPick: null };
+    startGame(); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = [];
+    runMode = 'standard'; wave = 9; kills = 120; runCoins = 250; runCoinsEarned = 250; gameTime = 180;
+    squadHp = squadMaxHp = 100; meta.coins = 100; meta.bestWave = 3;
+    petRunExp = 100;
+    saveRun();
+    pauseGame();
+    const v174EndBtn = document.getElementById('btn-end-run');
+    assert(v174EndBtn && typeof v174EndBtn.onclick === 'function',
+      'V1.74 结束对局：暂停面板提供「结束对局（结算奖励）」按钮并已绑定');
+    const v174RealConfirm2 = window.confirm;
+    let v174EndConfirmMsg = '';
+    try {
+      window.confirm = msg => { v174EndConfirmMsg = String(msg); return false; };
+      v174EndBtn.click();
+    } finally { window.confirm = v174RealConfirm2; }
+    assert(v174EndConfirmMsg.includes('奖励') && state === 'paused' && meta.coins === 100 && !!savedRun('standard'),
+      'V1.74 结束对局：取消确认不会结束对局、不发金币也不清存档');
+    try {
+      window.confirm = () => true;
+      v174EndBtn.click();
+    } finally { window.confirm = v174RealConfirm2; }
+    assert(state === 'gameover' && meta.coins === 350 && meta.bestWave === 9
+      && savedRun('standard') === null && petDev('fairy').exp > 10
+      && document.getElementById('go-title').textContent === '本局已结算'
+      && document.getElementById('go-eyebrow').textContent === 'SESSION SETTLED'
+      && document.getElementById('go-cause').classList.contains('manual')
+      && document.getElementById('go-cause').textContent.includes('主动结束对局')
+      && document.getElementById('go-coins').textContent === '250',
+      'V1.74 结束对局：确认后结算金币 100 → 350、最佳波次 9、宠物熟练度，清空本局存档并显示主动结算页');
+
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
     //   平时靠 loop() 里的 devTickHud（非对局态自动收起）兜底，但**同一页面里连着跑两遍**时，

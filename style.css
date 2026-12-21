@@ -1937,6 +1937,14 @@ input[type='checkbox'] {
   text-align: left;
 }
 
+/* V1.74：暂停面板主动结束对局时的结算提示（不用阵亡的红色） */
+.go-cause.manual {
+  border-color: #8fe3a855;
+  border-left-color: #8fe3a8;
+  background: #8fe3a814;
+  color: #c9f3d6;
+}
+
 /* 本局学到的机制（V1.35）：首局结束时只给「你已经用上的东西」，不一次性铺开所有系统入口 */
 .go-learned {
   margin-bottom: 14px;

@@ -18431,9 +18431,10 @@ function winRun() {
   gameOver(true);
 }
 
-function gameOver(won) {
+function gameOver(won, opts) {
   stopMusic();
   const win = !!won;
+  const manual = !!(opts && opts.manual);   // V1.74：暂停面板「结束对局」主动结算（非阵亡 / 非通关）
   if (win) meta.standardCleared = true;   // 通关标准模式 → 开放无尽模式
   meta.coins += Math.round(runCoins);    // 装备金币加成会带小数，结算时取整
   // 通关那一帧波次已经推进到 21，成绩按「实际打完的波数」上报，不给排行榜白算一波
@@ -18451,7 +18452,7 @@ function gameOver(won) {
   }
   saveMeta();
   renderGameOverPanel({
-    win, wave, kills, level, time: gameTime, coins: Math.round(runCoins), petText, causeKey: lastHurt,
+    win, manual, wave, kills, level, time: gameTime, coins: Math.round(runCoins), petText, causeKey: lastHurt,
     stats: playerStats(), meId: localPlayer().id,     // 按玩家拆的战绩（V1.37）：单人局一行、双人局分「你 / 队友」
   });
   setState('gameover');     // 数字填好后再切状态，避免闪一下空结算面板
@@ -18460,7 +18461,7 @@ function gameOver(won) {
   if (netRole === 'host') {
     const foe = players[1];
     netSend('run:end', {
-      won: win, wave: cleared, kills, level, time: gameTime, coins: Math.round(runCoins),
+      won: win, manual, wave: cleared, kills, level, time: gameTime, coins: Math.round(runCoins),
       cause: lastHurt || '',                     // 房主自己的阵亡原因
       peerCause: (foe && foe.lastHurt) || '',    // 客机自己的（扣血按 owner 记在各人账上，见 damageSoldier）
       // 按玩家拆的战绩也一起下发 —— 客机没跑过模拟，这两个数它自己算不出来。
@@ -18477,9 +18478,10 @@ function gameOver(won) {
 //   联机局的两处差异：金币与成绩由房主那侧结算（客机不重复结算）；出口只留「回到大厅」（「再来一局」要房主在房间里重新开局）。
 function renderGameOverPanel(res) {
   const win = !!res.win;
+  const manual = !!(res.manual && !win);
   const net = !!netRole;
-  document.getElementById('go-eyebrow').textContent = win ? 'MISSION COMPLETE' : 'ADVENTURE PAUSED';
-  document.getElementById('go-title').textContent = win ? '通关！' : '冒险暂告一段落';
+  document.getElementById('go-eyebrow').textContent = win ? 'MISSION COMPLETE' : (manual ? 'SESSION SETTLED' : 'ADVENTURE PAUSED');
+  document.getElementById('go-title').textContent = win ? '通关！' : (manual ? '本局已结算' : '冒险暂告一段落');
   document.getElementById('go-stats').textContent =
     `波次 ${res.wave} · 击杀 ${res.kills} · 等级 ${res.level} · 时长 ${fmtTime(res.time)}${res.petText || ''}`
     + (win ? `（标准模式 ${STANDARD_WAVES} 波全清，无尽模式已开放）` : '');
@@ -18505,9 +18507,15 @@ function renderGameOverPanel(res) {
   const causeEl = document.getElementById('go-cause');
   if (win) {
     causeEl.textContent = '';
+    causeEl.classList.remove('manual');
     causeEl.classList.add('hidden');
+  } else if (manual) {
+    causeEl.classList.remove('hidden');
+    causeEl.classList.add('manual');
+    causeEl.textContent = '主动结束对局：本局金币、最佳波次与宠物熟练度已正常结算，本局进度已清空。';
   } else {
     causeEl.classList.remove('hidden');
+    causeEl.classList.remove('manual');
     const label = (HURT_CAUSES[res.causeKey] || {}).kill || '力竭而亡';
     // 再把「扣血最多」的那一类附上，避免玩家只看到致死一击、看不到主要压力来源（客机没有这份统计）
     const top = Object.entries(hurtBy).sort((a, b) => b[1] - a[1])[0];
@@ -20354,7 +20362,7 @@ function netOnEnd(p) {
   // 阵亡原因优先用「客机自己那一份」（房主替它记着，扣血按 owner 分账）；
   // 按玩家拆的战绩也来自房主下发（`p.stats`），「我」是哪一条由本端自己认（客机 localPlayer() 恒为 id 1）。
   renderGameOverPanel({
-    win: !!p.won, wave: Number(p.wave) || 0, kills: Number(p.kills) || 0, level: Number(p.level) || 0,
+    win: !!p.won, manual: !!p.manual, wave: Number(p.wave) || 0, kills: Number(p.kills) || 0, level: Number(p.level) || 0,
     time: Number(p.time) || 0, coins: Number(p.coins) || 0, causeKey: p.peerCause || p.cause || '', fromNet: true,
     stats: p.stats, meId: localPlayer().id,
   });
@@ -20823,7 +20831,7 @@ if (guideSkipBtn) guideSkipBtn.onclick = skipGuide;      // 首局引导：一�
 // 这里做一个全局手势守卫（捕获阶段，早于元素自己的 onclick）：本次手势位移超过 TAP_SLOP 的一律不算点击。
 // 只对「点错代价大」的元素生效：升级三选一卡牌、各页返回键、局内暂停 / 目标优先级 / 结算按钮。
 const TAP_SLOP = 12;
-const TAP_GUARD_SEL = '.card, .nav-back, #btn-pause, #btn-aim, #btn-restart, #btn-change, #btn-resume, #btn-quit, .buff-btn, .boss-buff-btn, #btn-announce-ok';
+const TAP_GUARD_SEL = '.card, .nav-back, #btn-pause, #btn-aim, #btn-restart, #btn-change, #btn-resume, #btn-quit, #btn-end-run, .buff-btn, .boss-buff-btn, #btn-announce-ok';
 let tapStartX = 0, tapStartY = 0, tapDown = false, tapMoved = 0;
 document.addEventListener('pointerdown', e => { tapDown = true; tapMoved = 0; tapStartX = e.clientX; tapStartY = e.clientY; }, true);
 document.addEventListener('pointerup', e => {
@@ -20870,6 +20878,12 @@ document.getElementById('btn-newgame').onclick = () => {
     if (!confirm('确定开启新游戏吗？旧存档与当前对局进度将会丢失，未结算的局内奖励不会保留。')) return;
   }
   startGame();
+};
+document.getElementById('btn-end-run').onclick = () => {
+  if (state !== 'paused' && state !== 'playing') return;
+  if (netRole === 'guest') { showToast('联机局由房主结束对局并结算'); return; }
+  if (!confirm('确定结束本局并结算奖励吗？本局金币、最佳波次与宠物熟练度会正常结算，本局进度将被清空。')) return;
+  gameOver(false, { manual: true });
 };
 document.getElementById('btn-reroll').onclick = rerollUpgrades;
 document.getElementById('skill-slow').onclick = () => useSkill('slow');
