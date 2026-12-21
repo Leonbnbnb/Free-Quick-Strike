@@ -4350,8 +4350,13 @@ async function visualChecks() {
     const v169Q = sel => document.querySelector('#merchant-items ' + sel);
     assert(v169Q('[data-mact="card"]').textContent.includes(String(merchantCardCost()))
       && v169Q('[data-mact="hire"]').textContent.includes(String(merchantHireCost()))
-      && merchantHireCost() >= 200 && merchantCardCost() === SITE_EVENT.cardBase,
-      'V1.69 商人：出售三选一卡牌 / 补给 / 雇佣，雇佣 200 金币起');
+      && merchantHireCost() >= 300 && merchantCardCost() === SITE_EVENT.cardBase,
+      'V1.69 商人：出售三选一卡牌 / 补给 / 雇佣，雇佣 300 金币起');
+    const v169Wave0 = wave, v169Boss0 = bossKills;
+    wave = 20; bossKills = 2;
+    assert(merchantCardCost() === 180 + 70 * 2 + 30 * 4 && merchantHireCost() === 300 + 110 * 2 + 55 * 4,
+      'V1.69 商人调价：售价随波次（每 5 波）与击败 Boss 数上浮（第 20 波 2 Boss：卡 440 / 雇佣 740）');
+    wave = v169Wave0; bossKills = v169Boss0;
     squadHp = squadMaxHp = 100;
     damageSoldier(soldiers[0], 40);
     const v169Hp0 = squadHp;
@@ -4377,7 +4382,7 @@ async function visualChecks() {
     v169Q('[data-mact="hire"]').click();
     assert(merchantHire && Math.abs(merchantHire.t - WAVE_TIME * SITE_EVENT.hireWaves) < 1e-9
       && runCoins === v169Coins1 - v169HireCost && v169Q('[data-mact="hire"]').disabled,
-      'V1.69 商人：雇佣商人（200 起随波次 / Boss 数上浮）并跟随 2 波（40 秒）');
+      'V1.69 商人：雇佣商人（300 起随波次 / Boss 数上浮）并跟随 2 波（40 秒）');
     // 雇佣期间每 8 秒一次补给（回血 / 补盾 / 经验 / 金币轮换）
     squad.shieldMax = 20; squad.shield = 5; squadHp = squadMaxHp = 100; squadHp = 60;
     xp = 0; xpToNext = 99999;

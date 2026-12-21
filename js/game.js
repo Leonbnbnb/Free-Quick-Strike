@@ -2066,8 +2066,10 @@ const SITE_EVENT = {
   every: 4, r: 44, minDist: 260, maxDist: 420, ttl: 28,
   hireWaves: 2, hirePulse: 8, hireFirst: 5,
   healPct: 0.4, shieldAdd: 20, rerollAdd: 1,
-  cardBase: 160, cardPerBoss: 40,
-  hireBase: 200, hirePerBoss: 50, hirePerWave5: 20,
+  // V1.69 调价：局内金币产出偏高，售价随波次（每 5 波）与击败 Boss 数一起上浮
+  cardBase: 180, cardPerBoss: 70, cardPerWave5: 30,
+  hireBase: 300, hirePerBoss: 110, hirePerWave5: 55,
+  healCost: 100, shieldCost: 150, rerollCost: 80,
   altarCut: 0.15,
   supplyHeal: 0.12, supplyShield: 15, supplyXpBase: 10, supplyCoin: 6,
 };
@@ -11116,7 +11118,7 @@ function closeSiteEvent() {
   resumeT = 0;
   return true;
 }
-function merchantCardCost() { return SITE_EVENT.cardBase + SITE_EVENT.cardPerBoss * bossKills; }
+function merchantCardCost() { return SITE_EVENT.cardBase + SITE_EVENT.cardPerBoss * bossKills + SITE_EVENT.cardPerWave5 * Math.floor(wave / 5); }
 function merchantHireCost() { return SITE_EVENT.hireBase + SITE_EVENT.hirePerBoss * bossKills + SITE_EVENT.hirePerWave5 * Math.floor(wave / 5); }
 function renderSiteEventPanel() {
   const site = siteEvent;
@@ -11156,9 +11158,9 @@ function renderSiteEventPanel() {
           + `<span class="mi-price">${priceTxt}</span></button>`);
       };
       addRow('card', '神秘卡牌 · 三选一', '从当前可出的升级卡里选 1 张', merchantCardCost(), !!b.card);
-      addRow('heal', '治疗包', '回复 40% 最大生命', 60, !!b.heal);
-      addRow('shield', '护盾充能', '护盾上限 +20 并充满', 80, !!b.shield);
-      addRow('reroll', '奥术骰子', '下次升级重掷次数 +1', 50, !!b.reroll);
+      addRow('heal', '治疗包', '回复 40% 最大生命', SITE_EVENT.healCost, !!b.heal);
+      addRow('shield', '护盾充能', '护盾上限 +20 并充满', SITE_EVENT.shieldCost, !!b.shield);
+      addRow('reroll', '奥术骰子', '下次升级重掷次数 +1', SITE_EVENT.rerollCost, !!b.reroll);
       addRow('hire', '雇佣商人', '跟随 2 波（40 秒），每 8 秒丢一次补给', merchantHireCost(), !!b.hire, merchantHire ? '随行中' : '');
       items.innerHTML = rows.join('');
     }
@@ -11186,9 +11188,9 @@ function buyMerchantItem(key) {
   if (site.bought[key]) return false;
   let cost = 0;
   if (key === 'card') cost = merchantCardCost();
-  else if (key === 'heal') cost = 60;
-  else if (key === 'shield') cost = 80;
-  else if (key === 'reroll') cost = 50;
+  else if (key === 'heal') cost = SITE_EVENT.healCost;
+  else if (key === 'shield') cost = SITE_EVENT.shieldCost;
+  else if (key === 'reroll') cost = SITE_EVENT.rerollCost;
   else if (key === 'hire') cost = merchantHireCost();
   else return false;
   if (key === 'hire' && merchantHire) return false;
