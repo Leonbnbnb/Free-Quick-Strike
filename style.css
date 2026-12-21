@@ -2290,6 +2290,23 @@ input[type='checkbox'] {
 }
 .merchant-altar-note b { color: #ff8f8f; }
 .merchant-panel .btn-primary, .merchant-panel .ghost { width: 100%; }
+/* V1.69 鲜血祭坛「血契」卡：暗红底 + 副作用文字 */
+.card.pact-card {
+  border-color: #ff6b6b55;
+  background: linear-gradient(115deg, #3a2428, #241a22);
+}
+.card.pact-card:hover {
+  border-color: #ff9b8f;
+  background: linear-gradient(115deg, #4a2a30, #2b1e28);
+}
+.card.pact-card .name { color: #ffd0c8; }
+.pact-side {
+  display: block;
+  margin-top: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #ff8f8f;
+}
 
 /* V1.54：隐藏 BOSS 异变 / Buff 说明弹窗 */
 .announce-panel { max-width: 420px; }

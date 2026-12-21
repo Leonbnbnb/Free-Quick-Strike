@@ -2065,14 +2065,25 @@ const CHEST_CFG = {
 const SITE_EVENT = {
   every: 4, r: 44, minDist: 260, maxDist: 420, ttl: 28,
   hireWaves: 2, hirePulse: 8, hireFirst: 5,
-  healPct: 0.4, shieldAdd: 20, rerollAdd: 1,
-  // V1.69 调价：局内金币产出偏高，售价随波次（每 5 波）与击败 Boss 数一起上浮
-  cardBase: 180, cardPerBoss: 70, cardPerWave5: 30,
-  hireBase: 300, hirePerBoss: 110, hirePerWave5: 55,
-  healCost: 100, shieldCost: 150, rerollCost: 80,
-  altarCut: 0.15,
+  // V1.69 调整：回血 / 护盾效果下调；售价（含骰子）随波次与击败 Boss 数上浮
+  healPct: 0.2, shieldAdd: 10, rerollAdd: 1,
+  cardBase: 180, cardPerBoss: 90, cardPerWave5: 40,
+  hireBase: 300, hirePerBoss: 140, hirePerWave5: 70,
+  healCost: 100, shieldCost: 150,
+  rerollBase: 160, rerollPerBoss: 60, rerollPerWave5: 30,
+  altarCut: 0.30,
   supplyHeal: 0.12, supplyShield: 15, supplyXpBase: 10, supplyCoin: 6,
 };
+// V1.69 鲜血祭坛：献出 30% 最大生命开启挑选，从「血契」里三选一（高收益 + 副作用；每张本局只能拿一次）
+const ALTAR_PACTS = [
+  { id: 'lastStand', name: '背水一战', side: '移速 -50%',
+    desc: '受到致命伤害时触发（冷却 25 秒）：生命立刻锁定为 1，1 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响击退距离较短），期间全局伤害 +100%；1 秒后生命停留在 1。' },
+  { id: 'bloodrage', name: '狂血', side: '受到的所有伤害 +25%',
+    desc: '全局伤害 +50%。' },
+  { id: 'glasscannon', name: '玻璃大炮', side: '最大生命上限 -25%',
+    desc: '全局伤害 +80%。' },
+];
+const LAST_STAND = { dur: 1.0, cd: 25, radius: 320, knock: 1000, bossKnock: 360, dmgMul: 2 };
 
 // 商店 / 局外解锁配置（V1.21：价格统一 ×3，配合局内金币减半，拉长局外养成周期）
 // V1.31：装备四槽位 —— 武器 / 护甲 / 饰品 ×2（「物品」槽取消，并入饰品池）
@@ -3907,6 +3918,8 @@ function dropSoldiersToFitPool() {
 
 function healSquad(amount) {
   if (!(amount > 0) || !soldiers.length) return;
+  // V1.69 血契「背水一战」：锁血 1s 期间生命锁定在 1，不吃任何回复
+  if ((squad.lastStandT || 0) > 0) { squadHp = 1; return; }
   squadHp = Math.min(squadMaxHp, squadHp + amount);
 }
 
@@ -5230,6 +5243,10 @@ const FOREST_BUFFS = {
     name: '树林庇护',
     desc: '血量上限 ×1.5；每 4 秒回复 0.5% 最大生命；站在树木 / 树灵 / 藤蔓旁每 2 秒再回复 0.5%；可在树旁唤醒友方树灵（上限 5，高血量、范围攻击）。',
   },
+  // V1.69 鲜血祭坛「血契」：高收益 + 副作用；同样进 Buff 图标条，暂停也能点开看详情
+  'pact-lastStand': { name: '背水一战', desc: '受到致命伤害时触发（冷却 25 秒）：生命立刻锁定为 1，1 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响，击退距离较短），期间全局伤害 +100%；1 秒后生命停留在 1。副作用：移速 -50%。' },
+  'pact-bloodrage': { name: '狂血', desc: '全局伤害 +50%。副作用：受到的所有伤害 +25%。' },
+  'pact-glasscannon': { name: '玻璃大炮', desc: '全局伤害 +80%。副作用：最大生命上限 -25%。' },
 };
 function forestBuffIconSvg(id) {
   if (id === 'forest-blessing') {
@@ -5238,6 +5255,15 @@ function forestBuffIconSvg(id) {
   if (id === 'tree-spirit-bless') {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V11"/><path d="M12 13c-3.5 0-5.5-2-5.5-4.5C9 8.5 11 10 12 12c1-2 3-3.5 5.5-3.5C17.5 11 15.5 13 12 13z"/><circle cx="12" cy="7" r="2.2"/><path d="M8.5 21h7"/></svg>';
   }
+  if (id === 'pact-lastStand') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.4-3 7.7-7 9-4-1.3-7-4.6-7-9V6z"/><path d="M12 8v5"/><circle cx="12" cy="16" r="1"/></svg>';
+  }
+  if (id === 'pact-bloodrage') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4 5 6.4 5 9.4A5 5 0 0 1 7 12.4C7 9.4 9 7 12 3z"/><path d="M9 12l2.5 2.5L16 9"/></svg>';
+  }
+  if (id === 'pact-glasscannon') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>';
+  }
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6 3.8v5.2c0 4-2.5 6.6-6 8-3.5-1.4-6-4-6-8V6.8z"/><path d="M12 8v7M9.5 11.5h5"/></svg>';
 }
 function activeForestBuffs() {
@@ -5245,6 +5271,8 @@ function activeForestBuffs() {
   if (forestBlessing) list.push('forest-blessing');
   if (treeSpiritBless) list.push('tree-spirit-bless');
   if (forestBlessed) list.push('forest-shelter');
+  const pacts = (squad && squad.altarPacts) || {};
+  for (const def of ALTAR_PACTS) if (pacts[def.id]) list.push('pact-' + def.id);
   return list;
 }
 let announceAction = null;
@@ -5663,6 +5691,9 @@ function restoreRun(s) {
     if (!squad.rootImmuneT) squad.rootImmuneT = 0;
     if (!squad.chargeVulnT) squad.chargeVulnT = 0;   // V1.67：旧快照补默认值
     if (!squad.chargeVulnStacks) squad.chargeVulnStacks = 0;
+    if (!squad.altarPacts) squad.altarPacts = {};    // V1.69：旧快照补默认值
+    if (!squad.lastStandT) squad.lastStandT = 0;
+    if (!squad.lastStandCd) squad.lastStandCd = 0;
     wave = s.wave || 1;
     kills = s.kills || 0;
     runCoins = s.runCoins || 0;
@@ -5797,7 +5828,7 @@ function makePlayer(id) {
   return {
     id,
     name: '',
-    squad: { x: 0, y: 0, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, chargeVulnStacks: 0, chargeVulnT: 0 },
+    squad: { x: 0, y: 0, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandCd: 0 },
     soldiers: [],
     hp: 0, hpMax: 0,
     rootedT: 0,
@@ -6087,7 +6118,7 @@ function sanitizeLoadout(raw) {
 function reset(seed) {
   seedRun(seed);      // 新对局：重掷本局种子（随机流从零开始，种子随存档写进 meta.run.seed）；传 seed 可复现同一局
   runMode = modeSelectable(meta.mode) ? meta.mode : 'standard';   // V1.32：本局模式（未解锁的无尽模式一律退回标准）
-  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0, cageT: 0, cageTick: 0, ironGuardCd: 0, petGuardCd: 0, chargeVulnStacks: 0, chargeVulnT: 0 };   // V1.62：铁壁霰弹 / 宠物守护 内置冷却；V1.67：冲锋者易伤层数 / 计时
+  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0, cageT: 0, cageTick: 0, ironGuardCd: 0, petGuardCd: 0, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandCd: 0 };   // V1.62：铁壁霰弹 / 宠物守护 内置冷却；V1.67：冲锋者易伤层数 / 计时；V1.69：血契 / 背水一战
   soldiers = [];
   squadHp = 0;
   squadMaxHp = 0;
@@ -6894,6 +6925,8 @@ function triggerLightning() {
 
 function strikeEnemy(e, dmg, hit, local) {
   if (stats.vuln > 0) dmg *= 1 + stats.vuln;      // 易伤同样作用于雷电
+  const altarMul = altarDamageMul();              // V1.69 血契全局伤害乘区（落雷直击不走 hitEnemy）
+  if (altarMul > 1) dmg *= altarMul;
   e.hp -= dmg;
   creditPlayer(idOfActive(), dmg, false);         // 结算页战绩（落雷直击不走 hitEnemy，得在这里单记）
   spawnDamageNumber(e.x, e.y, dmg, '#9de0ff');
@@ -8892,6 +8925,9 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
     const bond = summonerBondDR(e);
     if (bond < 1) dmg *= bond;
   }
+  // V1.69 血契全局伤害乘区：狂血 +50% / 玻璃大炮 +80% / 背水一战期间 +100%
+  const altarMul = altarDamageMul();
+  if (altarMul > 1) dmg *= altarMul;
   addDps(dmg);                                                 // 实时 DPS（V1.31 调试）：按结算前伤害统计
   creditPlayer(idOfActive(), dmg, false);                      // 结算页战绩：这一击算出手的人（含打在护盾上的部分，口径与 DPS 一致）
   const god = devGodBlocks(e);                                 // 调试：怪物无敌
@@ -10416,6 +10452,8 @@ function damageSoldier(s, dmg, cause) {
   const owner = playerOf(s);
   if (owner !== activePlayer) { withCtx(owner, () => damageSoldier(s, dmg, cause)); return; }
   if (!soldiers.length) return;
+  // V1.69 血契「背水一战」：锁血 1s 期间生命固定在 1、免疫一切伤害
+  if ((squad.lastStandT || 0) > 0) { squadHp = 1; return; }
   if (squad.invulnT > 0) return;
   if (stats.dodge > 0 && rngCombat() < stats.dodge) {
     spawnParticles(s.x, s.y, '#9fe0ff', 4);
@@ -10452,6 +10490,11 @@ function damageSoldier(s, dmg, cause) {
     if (dmg <= 0) return;
   }
   squad.shieldRegenTimer = shieldRegenDelay();      // V1.59：破盾后掉血同样刷新恢复计时（须连续 5 秒未受击才回盾）
+  // V1.69 血契「背水一战」：这次伤害会致死 → 触发锁血 1s / 击退 / 期间伤害 +100%（冷却 25s）
+  if (squadHp - dmg <= 0 && squad.altarPacts && squad.altarPacts.lastStand && (squad.lastStandCd || 0) <= 0) {
+    triggerLastStand(s);
+    return;
+  }
   squadHp -= dmg;                                   // 伤害统一进共享血池
   // 记死亡原因（只统计真正扣到血的那部分，扣盾不算）
   const ck = HURT_CAUSES[cause] ? cause : 'melee';
@@ -11120,6 +11163,8 @@ function closeSiteEvent() {
 }
 function merchantCardCost() { return SITE_EVENT.cardBase + SITE_EVENT.cardPerBoss * bossKills + SITE_EVENT.cardPerWave5 * Math.floor(wave / 5); }
 function merchantHireCost() { return SITE_EVENT.hireBase + SITE_EVENT.hirePerBoss * bossKills + SITE_EVENT.hirePerWave5 * Math.floor(wave / 5); }
+function merchantRerollCost() { return SITE_EVENT.rerollBase + SITE_EVENT.rerollPerBoss * bossKills + SITE_EVENT.rerollPerWave5 * Math.floor(wave / 5); }
+function altarPactOwned(id) { return !!(squad && squad.altarPacts && squad.altarPacts[id]); }
 function renderSiteEventPanel() {
   const site = siteEvent;
   if (!site) return;
@@ -11158,9 +11203,9 @@ function renderSiteEventPanel() {
           + `<span class="mi-price">${priceTxt}</span></button>`);
       };
       addRow('card', '神秘卡牌 · 三选一', '从当前可出的升级卡里选 1 张', merchantCardCost(), !!b.card);
-      addRow('heal', '治疗包', '回复 40% 最大生命', SITE_EVENT.healCost, !!b.heal);
-      addRow('shield', '护盾充能', '护盾上限 +20 并充满', SITE_EVENT.shieldCost, !!b.shield);
-      addRow('reroll', '奥术骰子', '下次升级重掷次数 +1', SITE_EVENT.rerollCost, !!b.reroll);
+      addRow('heal', '治疗包', `回复 ${Math.round(SITE_EVENT.healPct * 100)}% 最大生命`, SITE_EVENT.healCost, !!b.heal);
+      addRow('shield', '护盾充能', `护盾上限 +${SITE_EVENT.shieldAdd} 并充满`, SITE_EVENT.shieldCost, !!b.shield);
+      addRow('reroll', '奥术骰子', '下次升级重掷次数 +1', merchantRerollCost(), !!b.reroll);
       addRow('hire', '雇佣商人', '跟随 2 波（40 秒），每 8 秒丢一次补给', merchantHireCost(), !!b.hire, merchantHire ? '随行中' : '');
       items.innerHTML = rows.join('');
     }
@@ -11168,17 +11213,29 @@ function renderSiteEventPanel() {
   } else {
     if (ey) ey.textContent = 'BLOOD ALTAR';
     if (title) title.textContent = '鲜血祭坛';
-    if (desc) desc.textContent = '不花金币，用生命换力量（本局仅一次）。';
+    if (desc) desc.textContent = site.pickMode ? '血契已开启 · 挑选一张（高收益，副作用高）' : '不花金币，用生命换暴力血契（本局仅一次）。';
     if (coins) {
       coins.classList.remove('hidden');
       coins.innerHTML = '当前生命 <b>' + Math.ceil(squadHp) + ' / ' + Math.ceil(squadMaxHp) + '</b>';
     }
     const done = !!(site.bought && site.bought.altar);
-    items.innerHTML = `<div class="merchant-altar-note">献出 <b>15% 最大生命上限</b>，换取 1 个随机首领一次性奖励。<br>当前代价：约 <b>${Math.ceil(squadMaxHp * SITE_EVENT.altarCut)}</b> 点生命。</div>`
-      + `<button type="button" class="merchant-item" data-mact="altar" ${done ? 'disabled' : ''}>`
-      + `<span class="mi-main"><span class="mi-name">${done ? '祭坛已响应' : '献祭 15% 最大生命'}</span><span class="mi-desc">${done ? (site.result || '已获得祭坛馈赠') : '随机获得一个尚未拥有的首领一次性奖励'}</span></span>`
-      + `<span class="mi-price">${done ? '已完成' : '献祭'}</span></button>`;
-    if (leave) leave.textContent = done ? '带着馈赠离开' : '离开';
+    const avail = ALTAR_PACTS.filter(p => !altarPactOwned(p.id));
+    if (site.pickMode) {
+      items.innerHTML = avail.map(p =>
+        `<button type="button" class="card pact-card" data-mact="pickpact" data-pact="${p.id}">`
+        + `<span class="card-copy"><span class="name">${p.name}</span>`
+        + `<span class="desc">${p.desc}</span>`
+        + `<span class="pact-side">副作用：${p.side}</span></span><span class="card-arrow" aria-hidden="true">›</span></button>`
+      ).join('');
+      if (leave) leave.textContent = '放弃挑选离开';
+    } else {
+      items.innerHTML = `<div class="merchant-altar-note">献出 <b>${Math.round(SITE_EVENT.altarCut * 100)}% 最大生命上限</b>，开启血契挑选（三选一；每张血契本局只能拿一次）。<br>当前代价：约 <b>${Math.ceil(squadMaxHp * SITE_EVENT.altarCut)}</b> 点生命。</div>`
+        + `<button type="button" class="merchant-item" data-mact="altar" ${done || !avail.length ? 'disabled' : ''}>`
+        + `<span class="mi-main"><span class="mi-name">${done ? '祭坛已平息' : (!avail.length ? '血契已全部掌握' : `献祭 ${Math.round(SITE_EVENT.altarCut * 100)}% 最大生命 · 开启挑选`)}</span>`
+        + `<span class="mi-desc">${done ? (site.result || '已订立血契') : (!avail.length ? '没有可挑选的血契了' : '可选：' + avail.map(p => p.name).join(' / '))}</span></span>`
+        + `<span class="mi-price">${done ? '已完成' : '献祭'}</span></button>`;
+      if (leave) leave.textContent = done ? '带着血契离开' : '离开';
+    }
   }
 }
 function buyMerchantItem(key) {
@@ -11190,7 +11247,7 @@ function buyMerchantItem(key) {
   if (key === 'card') cost = merchantCardCost();
   else if (key === 'heal') cost = SITE_EVENT.healCost;
   else if (key === 'shield') cost = SITE_EVENT.shieldCost;
-  else if (key === 'reroll') cost = SITE_EVENT.rerollCost;
+  else if (key === 'reroll') cost = merchantRerollCost();
   else if (key === 'hire') cost = merchantHireCost();
   else return false;
   if (key === 'hire' && merchantHire) return false;
@@ -11232,46 +11289,92 @@ function pickMerchantCard(idx) {
   sfxLevelup();
   return true;
 }
-function grantAltarReward() {
-  let pool = BOSS_BUFFS.filter(b => {
-    if (b.repeat) return false;
-    if (b.synergy && bossKills <= 1) return false;
-    if (b.req && !b.req()) return false;
-    if (b.once && appliedIds.has(b.id)) return false;
-    if (b.exclusive && hasExclusivePicked(b.exclusive)) return false;
-    return true;
-  });
-  if (!pool.length) pool = BOSS_BUFFS.filter(b => b.repeat);
-  if (!pool.length) return null;
-  const reward = pool[Math.floor(rngWorld() * pool.length) % pool.length];
-  reward.apply();
-  appliedIds.add(reward.id);
-  if (reward.route) routePicks[reward.route] = (routePicks[reward.route] || 0) + 1;
-  return reward;
-}
-function altarSacrifice() {
+function altarOpenPacts() {
   const site = siteEvent;
-  if (!site || site.type !== 'altar' || state !== 'merchant') return false;
+  if (!site || site.type !== 'altar' || site.pickMode || state !== 'merchant') return false;
   site.bought = site.bought || {};
   if (site.bought.altar) return false;
-  site.bought.altar = true;
+  if (!ALTAR_PACTS.some(p => !altarPactOwned(p.id))) return false;
+  // 献出 30% 最大生命上限（当前生命同步扣除等量；至少留 1 与 1 名小兵）
   const cut = squadMaxHp * SITE_EVENT.altarCut;
   stats.maxHp *= (1 - SITE_EVENT.altarCut);
   refreshSquadPool();
   squadHp = Math.max(1, Math.min(squadMaxHp, squadHp - cut));
   dropSoldiersToFitPool();
-  const reward = grantAltarReward();
-  site.rewardName = reward ? reward.name : '';
-  site.result = reward ? `获得：${reward.name}` : '生命上限已献祭';
-  if (reward) showBanner(`鲜血祭坛 · 获得「${reward.name}」`, 2.4);
+  site.bought.altar = true;
+  site.pickMode = true;
+  site.result = '血契已开启：挑选一张';
   renderSiteEventPanel();
   sfxExplode();
   return true;
 }
-function onMerchantAction(act, idx) {
+function chooseAltarPact(id) {
+  const site = siteEvent;
+  if (!site || site.type !== 'altar' || !site.pickMode || state !== 'merchant') return false;
+  const def = ALTAR_PACTS.find(p => p.id === id);
+  if (!def || altarPactOwned(id)) return false;
+  squad.altarPacts = squad.altarPacts || {};
+  squad.altarPacts[id] = true;
+  if (id === 'lastStand') {
+    stats.moveSpeed *= 0.5;             // 副作用：移速 -50%
+  } else if (id === 'bloodrage') {
+    stats.damageTaken *= 1.25;          // 副作用：受到的所有伤害 +25%
+  } else if (id === 'glasscannon') {
+    stats.maxHp *= 0.75;                // 副作用：最大生命上限 -25%
+    refreshSquadPool();
+    squadHp = Math.max(1, Math.min(squadHp, squadMaxHp));
+    dropSoldiersToFitPool();
+  }
+  site.pickMode = false;
+  site.result = `已订立血契：${def.name}（${def.side}）`;
+  site.rewardName = def.name;
+  showBanner(`鲜血祭坛 · 订立血契「${def.name}」`, 2.4);
+  renderSiteEventPanel();
+  sfxLevelup();
+  return true;
+}
+// V1.69 血契「背水一战」：致命伤害触发 1s 锁血 + 击退周围敌人 + 全局伤害 +100%
+function lastStandBurst(s) {
+  spawnBlast(s.x, s.y, LAST_STAND.radius * 0.75);
+  spawnParticles(s.x, s.y, '#ff6b6b', 32);
+  shake = Math.min(15, shake + 10);
+  for (const e of enemies) {
+    if (e.dead) continue;
+    const dx = e.x - s.x, dy = e.y - s.y, d = Math.hypot(dx, dy) || 1;
+    if (d > LAST_STAND.radius + e.r) continue;
+    const boss = e.type === 'boss';
+    const kb = boss ? LAST_STAND.bossKnock : LAST_STAND.knock;
+    e.kbx = (dx / d) * kb;
+    e.kby = (dy / d) * kb;
+    e.kbT = boss ? 0.7 : 1;
+  }
+}
+function triggerLastStand(s) {
+  squadHp = 1;
+  squad.lastStandT = LAST_STAND.dur;
+  squad.lastStandCd = LAST_STAND.cd;
+  dropSoldiersToFitPool();     // 1 血 → 只留 1 名小兵（与血池口径一致）
+  squadHp = 1;
+  lastStandBurst(s);
+  spawnFloatText(s.x, s.y - bodyR() - 22, '背水一战！', '#ff6b6b');
+  showBanner('背水一战 · 锁血 1 秒 · 全局伤害 +100%', 1.6);
+  sfxExplode();
+  return true;
+}
+// 全局伤害乘区：血契「狂血 / 玻璃大炮」与背水一战期间的 +100%
+function altarDamageMul() {
+  const p = (squad && squad.altarPacts) || {};
+  let m = 1;
+  if (p.bloodrage) m *= 1.5;
+  if (p.glasscannon) m *= 1.8;
+  if ((squad.lastStandT || 0) > 0) m *= LAST_STAND.dmgMul;
+  return m;
+}
+function onMerchantAction(act, idx, pact) {
   if (state !== 'merchant') return false;
   if (act === 'pickcard') return pickMerchantCard(idx);
-  if (act === 'altar') return altarSacrifice();
+  if (act === 'pickpact') return chooseAltarPact(pact);
+  if (act === 'altar') return altarOpenPacts();
   return buyMerchantItem(act);
 }
 function applyMerchantSupply(kind) {
@@ -16227,6 +16330,18 @@ function drawAtmosphere() {
   g.addColorStop(0,'#00000000');
   g.addColorStop(1, low ? `rgba(182,64,54,${(0.28 + lowPulse * 0.12).toFixed(3)})` : '#061c243b');
   ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  if ((squad.lastStandT || 0) > 0) {
+    // V1.69 血契「背水一战」表现：红色呼吸边框 + 内晕（纯表现，只读计时）
+    const sp = 0.5 + 0.5 * Math.sin(gameTime * 22);
+    ctx.save();
+    const lg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.22, W / 2, H / 2, Math.max(W, H) * 0.62);
+    lg.addColorStop(0, 'rgba(255,50,40,0)');
+    lg.addColorStop(1, `rgba(255,46,36,${(0.20 + 0.12 * sp).toFixed(3)})`);
+    ctx.fillStyle = lg; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = `rgba(255,120,90,${(0.55 + 0.3 * sp).toFixed(3)})`;
+    ctx.lineWidth = 6; ctx.strokeRect(3, 3, W - 6, H - 6);
+    ctx.restore();
+  }
   if (enemySlowT > 0) {
     // V1.65 美术：时缓期间青色边框呼吸 + 淡青内晕；施放瞬间从屏幕中心扩散两圈波纹（纯表现）
     const sp = 0.5 + 0.5 * Math.sin(gameTime * 4);
@@ -16347,6 +16462,9 @@ function updatePlayerCombat(p, dt) {
       squad.chargeVulnT = Math.max(0, squad.chargeVulnT - dt);
       if (squad.chargeVulnT <= 0) squad.chargeVulnStacks = 0;
     }
+    // V1.69：背水一战锁血 / 冷却计时
+    if ((squad.lastStandT || 0) > 0) squad.lastStandT = Math.max(0, squad.lastStandT - dt);
+    if ((squad.lastStandCd || 0) > 0) squad.lastStandCd = Math.max(0, squad.lastStandCd - dt);
     if (stats.regen > 0) healSquad(stats.regen * dt);   // 回血宝珠：每秒回血
     // 树林庇护：V1.55 削弱后常驻每 4s 回 0.5% 最大生命；站在树木 / 友方树灵 / 藤蔓旁每 2s 再回 0.5%
     if (stats.forestBless) {
@@ -19122,7 +19240,7 @@ if (merchantItemsEl) merchantItemsEl.addEventListener('click', e => {
   const btn = e.target.closest && e.target.closest('[data-mact]');
   if (!btn || btn.disabled) return;
   e.preventDefault();
-  onMerchantAction(btn.dataset.mact, Number(btn.dataset.idx));
+  onMerchantAction(btn.dataset.mact, Number(btn.dataset.idx), btn.dataset.pact);
 });
 const btnMerchantLeave = document.getElementById('btn-merchant-leave');
 if (btnMerchantLeave) btnMerchantLeave.onclick = closeSiteEvent;
