@@ -2080,11 +2080,15 @@ const ALTAR_PACTS = [
     desc: '受到致命伤害时触发（冷却 25 秒）：生命立刻锁定为 1，1 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响击退距离较短），期间全局伤害 +100%；1 秒后生命停留在 1。' },
   { id: 'bloodrage', name: '狂血', side: '受到伤害 +25%；治疗效果 -35%；拾取范围 -40%',
     desc: '全局伤害 +50%。' },
-  { id: 'glasscannon', name: '玻璃大炮', side: '最大生命上限 -25%；受到伤害 +15%；移速 -15%；护盾恢复 -50%',
-    desc: '全局伤害 +80%。' },
+  { id: 'glasscannon', name: '玻璃大炮', side: '最大生命上限 -50%；受到伤害 +15%；移速 -15%；护盾恢复 -50%',
+    desc: '枪械（武器子弹）伤害 +80%。' },
+  { id: 'grit', name: '愈战愈勇', side: '满血时全局伤害 -20%；护盾值 -20%；护盾回复等待 +20%；生命恢复效果 -60%',
+    desc: '生命值越低，全局伤害越高：满血 ×0.8，生命每损失 1% 额外 +1.2%（空血 ×2.0）。' },
 ];
 // shieldLock：触发后护盾恢复停滞秒数（同时清空当前护盾）；healLock：触发后禁疗总秒数（含 1 秒锁血）
 const LAST_STAND = { dur: 1.0, cd: 25, radius: 320, knock: 1000, bossKnock: 360, dmgMul: 2, shieldLock: 6, healLock: 3 };
+// 血契「愈战愈勇」：满血 base（0.8 = -20%），生命每损失 1% 额外 +perMissing（1.2 → 空血 ×2.0）
+const GRIT_PACT = { base: 0.8, perMissing: 1.2 };
 
 // 商店 / 局外解锁配置（V1.21：价格统一 ×3，配合局内金币减半，拉长局外养成周期）
 // V1.31：装备四槽位 —— 武器 / 护甲 / 饰品 ×2（「物品」槽取消，并入饰品池）
@@ -3418,7 +3422,7 @@ function buildUpgradePool() {
   pool.push({ id: 'pickup', name: '拾取范围 +30%', desc: '经验光球磁吸更远', weight: W_NORM, apply() { stats.pickupRange *= 1.3; } });
   // V1.61：护盾牌改为最多 4 次（原来无上限、可无限叠盾上限并当场回满 20 盾）
   if (poolGate(canPick('shield', SHIELD_CARD_MAX))) {
-    pool.push({ id: 'shield', name: '护盾 +20', desc: `护盾抵挡伤害，破盾 5 秒后恢复（最多 ${SHIELD_CARD_MAX} 次）`, weight: W_NORM, apply() { markPick('shield'); squad.shieldMax += 20; squad.shield += 20; learnTag('护盾：受伤先扣盾，破盾 5 秒后恢复'); } });
+    pool.push({ id: 'shield', name: '护盾 +20', desc: `护盾抵挡伤害，破盾 5 秒后恢复（最多 ${SHIELD_CARD_MAX} 次）`, weight: W_NORM, apply() { markPick('shield'); const gain = 20 * (stats.shieldMaxMul || 1); squad.shieldMax += gain; squad.shield += gain; learnTag('护盾：受伤先扣盾，破盾 5 秒后恢复'); } });
   }
   // ===== 守护线（V1.35）：守护 → 盾反 → 坚定守护，严格按顺序解锁 =====
   if (poolGate(squad.shieldMax > 0)) {
@@ -3434,7 +3438,8 @@ function buildUpgradePool() {
           const add = GUARDIAN_SHIELD[lv] - (stats.guardianShieldAdd || 0);   // 累计值 → 只补差值
           stats.guardianShieldAdd = GUARDIAN_SHIELD[lv];
           stats.guardianMove = GUARDIAN_MOVE[lv];
-          squad.shieldMax += add; squad.shield += add;
+          const gain = add * (stats.shieldMaxMul || 1);                       // V1.70：愈战愈勇的护盾 -20% 同样作用于守护线
+          squad.shieldMax += gain; squad.shield += gain;
         },
       });
     }
@@ -5249,7 +5254,8 @@ const FOREST_BUFFS = {
   // V1.69 鲜血祭坛「血契」：高收益 + 副作用；同样进 Buff 图标条，暂停也能点开看详情
   'pact-lastStand': { name: '背水一战', desc: '受到致命伤害时触发（冷却 25 秒）：生命立刻锁定为 1，1 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响，击退距离较短），期间全局伤害 +100%；1 秒后生命停留在 1。副作用：移速 -50%；触发瞬间清空护盾并 6 秒内不回复护盾；触发后 3 秒内无法回复生命。' },
   'pact-bloodrage': { name: '狂血', desc: '全局伤害 +50%。副作用：受到的所有伤害 +25%；治疗效果 -35%；拾取范围 -40%。' },
-  'pact-glasscannon': { name: '玻璃大炮', desc: '全局伤害 +80%。副作用：最大生命上限 -25%；受到的所有伤害 +15%；移速 -15%；护盾恢复速度 -50%。' },
+  'pact-glasscannon': { name: '玻璃大炮', desc: '枪械（武器子弹）伤害 +80%。副作用：最大生命上限 -50%；受到的所有伤害 +15%；移速 -15%；护盾恢复速度 -50%。' },
+  'pact-grit': { name: '愈战愈勇', desc: '生命值越低，全局伤害越高：满血 ×0.8，生命每损失 1% 额外 +1.2%（空血 ×2.0）。副作用：满血时全局伤害 -20%；护盾上限与当前护盾 -20%（后续护盾获取同样 -20%）；护盾回复等待时间 +20%；生命恢复效果 -60%。' },
 };
 function forestBuffIconSvg(id) {
   if (id === 'forest-blessing') {
@@ -5266,6 +5272,9 @@ function forestBuffIconSvg(id) {
   }
   if (id === 'pact-glasscannon') {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>';
+  }
+  if (id === 'pact-grit') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V12"/><path d="M10 20V8"/><path d="M16 20V4"/><path d="M20 20H3"/></svg>';
   }
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6 3.8v5.2c0 4-2.5 6.6-6 8-3.5-1.4-6-4-6-8V6.8z"/><path d="M12 8v7M9.5 11.5h5"/></svg>';
 }
@@ -5622,6 +5631,9 @@ function restoreRun(s) {
     stats.bloodOrb = stats.bloodOrb || 0;
     stats.healMul = stats.healMul || 1;               // V1.70：旧快照补默认值
     stats.shieldRegenMul = stats.shieldRegenMul || 1;
+    stats.shieldMaxMul = stats.shieldMaxMul || 1;
+    stats.shieldRegenDelayMul = stats.shieldRegenDelayMul || 1;
+    stats.gunDamageMul = stats.gunDamageMul || 1;
     stats.burnDamage = stats.burnDamage || 0;
     stats.statusDuration = stats.statusDuration || 1;
     // V1.33：四线专精（旧快照缺字段，给回默认值；倍率类默认 1，其余默认 0）
@@ -5793,6 +5805,7 @@ function defaultStats() {
     statusDuration: 1,
     vuln: 0, lifesteal: 0, regen: 0, bloodOrb: 0,
     healMul: 1, shieldRegenMul: 1,   // V1.70 血契副作用：治疗效果倍率 / 护盾恢复速度倍率
+    shieldMaxMul: 1, shieldRegenDelayMul: 1, gunDamageMul: 1,   // V1.70：护盾获取倍率 / 护盾回复等待倍率 / 枪械伤害倍率（玻璃大炮 · 愈战愈勇）
     // 四线专精（V1.33）：默认无加成
     fireFlat: 0, fireBurnTime: 0,
     lightningMastery: 0, lightningSplashR: 0, lightningSplashPct: 0,
@@ -6632,7 +6645,8 @@ function fireWeapon(w, x, y, target, volleyTag) {
   const def = WEAPON_DEFS[w.type];
   w.flashT = MUZZLE_FLASH_TIME;   // V1.63 美术：开火瞬间的枪口火光
   const cnt = def.baseCount + w.extraCount;
-  const dmg = def.dmg * w.dmgMul * stats.bulletDamage;
+  // V1.70 血契「玻璃大炮」：枪械（武器子弹）伤害独立乘区（不再走全局 altarDamageMul）
+  const dmg = def.dmg * w.dmgMul * stats.bulletDamage * (stats.gunDamageMul || 1);
   let pierce = w.pierce || 0;
   // V1.45 过热：开火时目标已满层 → 该发子弹穿透 +2
   if (w.overheat && target && (target.heat || 0) >= LASER_OVERHEAT.maxLayers) pierce += LASER_OVERHEAT.fullPierce;
@@ -6936,8 +6950,8 @@ function triggerLightning() {
 
 function strikeEnemy(e, dmg, hit, local) {
   if (stats.vuln > 0) dmg *= 1 + stats.vuln;      // 易伤同样作用于雷电
-  const altarMul = altarDamageMul();              // V1.69 血契全局伤害乘区（落雷直击不走 hitEnemy）
-  if (altarMul > 1) dmg *= altarMul;
+  const altarMul = altarDamageMul();              // V1.70 血契全局伤害乘区（落雷直击不走 hitEnemy；愈战愈勇满血时 <1）
+  if (altarMul !== 1) dmg *= altarMul;
   e.hp -= dmg;
   creditPlayer(idOfActive(), dmg, false);         // 结算页战绩（落雷直击不走 hitEnemy，得在这里单记）
   spawnDamageNumber(e.x, e.y, dmg, '#9de0ff');
@@ -8301,8 +8315,8 @@ const SHIELD_BURST_KNOCK = 240;                      // 盾反：炸开击退初
 const STEADY_CUT = [0.2, 0.5, 1.0];                  // 坚定守护：护盾恢复冷却 -N 秒
 const ATOMIC_BURST_R = 150;                          // 原子守护：护盾破裂时的大范围半径
 
-// 护盾恢复延迟（受「坚定守护」削减，最低 0.5s）
-function shieldRegenDelay() { return Math.max(0.5, CFG.shieldRegenDelay - (stats.shieldRegenCut || 0)); }
+// 护盾恢复延迟（受「坚定守护」削减，最低 0.5s；V1.70 血契「愈战愈勇」再乘 shieldRegenDelayMul）
+function shieldRegenDelay() { return Math.max(0.5, (CFG.shieldRegenDelay - (stats.shieldRegenCut || 0)) * (stats.shieldRegenDelayMul || 1)); }
 // 受伤碰撞体积倍率（巨人线：体型影响被命中的判定半径）
 function bodyMul() { return stats.bodyMul || 1; }
 function bodyR() { return S.soldierR * bodyMul(); }
@@ -8936,9 +8950,9 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
     const bond = summonerBondDR(e);
     if (bond < 1) dmg *= bond;
   }
-  // V1.69 血契全局伤害乘区：狂血 +50% / 玻璃大炮 +80% / 背水一战期间 +100%
+  // V1.70 血契全局伤害乘区：狂血 +50% / 愈战愈勇（满血 -20% ~ 空血 +100%）/ 背水一战期间 +100%（会小于 1，不能只判 >1）
   const altarMul = altarDamageMul();
-  if (altarMul > 1) dmg *= altarMul;
+  if (altarMul !== 1) dmg *= altarMul;
   addDps(dmg);                                                 // 实时 DPS（V1.31 调试）：按结算前伤害统计
   creditPlayer(idOfActive(), dmg, false);                      // 结算页战绩：这一击算出手的人（含打在护盾上的部分，口径与 DPS 一致）
   const god = devGodBlocks(e);                                 // 调试：怪物无敌
@@ -11215,7 +11229,7 @@ function renderSiteEventPanel() {
       };
       addRow('card', '神秘卡牌 · 三选一', '从当前可出的升级卡里选 1 张', merchantCardCost(), !!b.card);
       addRow('heal', '治疗包', `回复 ${Math.round(SITE_EVENT.healPct * 100)}% 最大生命`, SITE_EVENT.healCost, !!b.heal);
-      addRow('shield', '护盾充能', `护盾上限 +${SITE_EVENT.shieldAdd} 并充满`, SITE_EVENT.shieldCost, !!b.shield);
+      addRow('shield', '护盾充能', `护盾上限 +${Math.round(SITE_EVENT.shieldAdd * (stats.shieldMaxMul || 1) * 10) / 10} 并充满`, SITE_EVENT.shieldCost, !!b.shield);
       addRow('reroll', '奥术骰子', '下次升级重掷次数 +1', merchantRerollCost(), !!b.reroll);
       addRow('hire', '雇佣商人', '跟随 2 波（40 秒），每 8 秒丢一次补给', merchantHireCost(), !!b.hire, merchantHire ? '随行中' : '');
       items.innerHTML = rows.join('');
@@ -11273,9 +11287,10 @@ function buyMerchantItem(key) {
     healAll(SITE_EVENT.healPct);
     site.result = '生命已回复';
   } else if (key === 'shield') {
-    squad.shieldMax += SITE_EVENT.shieldAdd;
+    const gain = SITE_EVENT.shieldAdd * (stats.shieldMaxMul || 1);   // V1.70：护盾获取吃 shieldMaxMul（愈战愈勇 -20%）
+    squad.shieldMax += gain;
     squad.shield = squad.shieldMax;
-    site.result = `护盾上限 +${SITE_EVENT.shieldAdd} 并充满`;
+    site.result = `护盾上限 +${Math.round(gain * 10) / 10} 并充满`;
   } else if (key === 'reroll') {
     rerollLeft += SITE_EVENT.rerollAdd;
     site.result = '下次升级重掷次数 +1';
@@ -11333,13 +11348,21 @@ function chooseAltarPact(id) {
     stats.healMul *= 0.65;              // 副作用：治疗效果 -35%
     stats.pickupRange *= 0.6;           // 副作用：拾取范围 -40%
   } else if (id === 'glasscannon') {
-    stats.maxHp *= 0.75;                // 副作用：最大生命上限 -25%
+    stats.gunDamageMul *= 1.8;          // 效果：枪械（武器子弹）伤害 +80%
+    stats.maxHp *= 0.5;                 // 副作用：最大生命上限 -50%
     refreshSquadPool();
     squadHp = Math.max(1, Math.min(squadHp, squadMaxHp));
     dropSoldiersToFitPool();
     stats.damageTaken *= 1.15;          // 副作用：受到的所有伤害 +15%
     stats.moveSpeed *= 0.85;            // 副作用：移速 -15%
     stats.shieldRegenMul *= 0.5;        // 副作用：护盾恢复速度 -50%
+  } else if (id === 'grit') {
+    // 愈战愈勇：满血 -20% / 血越少伤害越高见 altarDamageMul()；以下为副作用
+    stats.shieldMaxMul *= 0.8;          // 护盾值 -20%（后续护盾获取同样打折）
+    squad.shieldMax *= 0.8;
+    squad.shield *= 0.8;
+    stats.shieldRegenDelayMul *= 1.2;   // 护盾回复等待时间 +20%（5s → 6s）
+    stats.healMul *= 0.4;               // 生命恢复效果 -60%
   }
   site.pickMode = false;
   site.result = `已订立血契：${def.name}（${def.side}）`;
@@ -11382,12 +11405,16 @@ function triggerLastStand(s) {
   sfxExplode();
   return true;
 }
-// 全局伤害乘区：血契「狂血 / 玻璃大炮」与背水一战期间的 +100%
+// 全局伤害乘区：血契「狂血 / 愈战愈勇」与背水一战期间的 +100%（玻璃大炮只作用于枪械，见 fireWeapon）
 function altarDamageMul() {
   const p = (squad && squad.altarPacts) || {};
   let m = 1;
   if (p.bloodrage) m *= 1.5;
-  if (p.glasscannon) m *= 1.8;
+  if (p.grit) {
+    // 愈战愈勇：满血 ×0.8（-20%）；生命每损失 1% 额外 +1.2%（空血 ×2.0）
+    const ratio = squadMaxHp > 0 ? Math.max(0, Math.min(1, squadHp / squadMaxHp)) : 1;
+    m *= GRIT_PACT.base + GRIT_PACT.perMissing * (1 - ratio);
+  }
   if ((squad.lastStandT || 0) > 0) m *= LAST_STAND.dmgMul;
   return m;
 }

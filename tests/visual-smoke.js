@@ -4422,11 +4422,12 @@ async function visualChecks() {
     assert(Math.abs(stats.maxHp - 0.70) < 1e-9 && Math.abs(squadMaxHp - 70) < 1e-6 && Math.abs(squadHp - 40) < 1e-6
       && appliedIds.size === v169AppliedA && siteEvent.pickMode,
       'V1.70 鲜血祭坛：献祭 30% 最大生命上限（100 → 70，当前生命 70 → 40）并开启血契挑选（不再给首领奖励）');
-    assert(ALTAR_PACTS.length === 3 && document.querySelectorAll('#merchant-items .card.pact-card').length === 3
+    assert(ALTAR_PACTS.length === 4 && document.querySelectorAll('#merchant-items .card.pact-card').length === 4
       && document.getElementById('merchant-items').textContent.includes('副作用：移速 -50%')
       && document.getElementById('merchant-items').textContent.includes('狂血')
-      && document.getElementById('merchant-items').textContent.includes('玻璃大炮'),
-      'V1.70 鲜血祭坛：血契三选一（背水一战 / 狂血 / 玻璃大炮），卡面写明副作用');
+      && document.getElementById('merchant-items').textContent.includes('玻璃大炮')
+      && document.getElementById('merchant-items').textContent.includes('愈战愈勇'),
+      'V1.70 鲜血祭坛：血契四选一（背水一战 / 狂血 / 玻璃大炮 / 愈战愈勇），卡面写明副作用');
     document.querySelector('#merchant-items [data-pact="lastStand"]').click();
     const v169AltarAgain = document.querySelector('#merchant-items [data-mact="altar"]');
     assert(squad.altarPacts.lastStand === true && Math.abs(stats.moveSpeed - v169Move0 * 0.5) < 1e-9 && !siteEvent.pickMode
@@ -4472,15 +4473,62 @@ async function visualChecks() {
     document.querySelector('#merchant-items [data-mact="altar"]').click();
     const v170GcDt0 = stats.damageTaken, v170GcMove0 = stats.moveSpeed, v170GcSregen0 = stats.shieldRegenMul;
     document.querySelector('#merchant-items [data-pact="glasscannon"]').click();
-    assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.70 * 0.75) < 1e-9
-      && Math.abs(squadMaxHp - 52.5) < 1e-6 && squadHp <= 52.5
+    assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.70 * 0.50) < 1e-9
+      && Math.abs(squadMaxHp - 35) < 1e-6 && squadHp <= 35
+      && Math.abs(stats.gunDamageMul - 1.8) < 1e-9 && Math.abs(altarDamageMul() - 1) < 1e-9
       && Math.abs(stats.damageTaken - v170GcDt0 * 1.15) < 1e-9 && Math.abs(stats.moveSpeed - v170GcMove0 * 0.85) < 1e-9
-      && Math.abs(stats.shieldRegenMul - v170GcSregen0 * 0.5) < 1e-9 && Math.abs(altarDamageMul() - 1.8) < 1e-9,
-      'V1.70 血契「玻璃大炮」：全局伤害 +80%（×1.8）；副作用 上限 -25%（70 → 52.5）/ 受伤 +15% / 移速 -15% / 护盾恢复 -50%');
+      && Math.abs(stats.shieldRegenMul - v170GcSregen0 * 0.5) < 1e-9,
+      'V1.70 血契「玻璃大炮」：枪械伤害 +80%（×1.8，不进全局乘区）；副作用 上限 -50%（70 → 35）/ 受伤 +15% / 移速 -15% / 护盾恢复 -50%');
+    weapons = []; addWeapon('shotgun');
+    const v170Gun = weapons[weapons.length - 1];
+    const v170GunBase = WEAPON_DEFS[v170Gun.type].dmg * v170Gun.dmgMul * stats.bulletDamage;
+    bullets = [];
+    fireWeapon(v170Gun, squad.x, squad.y, { x: squad.x + 120, y: squad.y + 10 });
+    assert(bullets.length > 0 && Math.abs(bullets[0].dmg - v170GunBase * 1.8) < 1e-6,
+      'V1.70 玻璃大炮：武器开火子弹伤害 ×1.8（枪械专属，全局乘区不变）');
     squad.shieldMax = 40; squad.shield = 0; squad.shieldRegenTimer = 0;
     updateShield(1);
     assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.5) < 1e-6, 'V1.70 玻璃大炮副作用：护盾恢复速度减半（1 秒回 3.5 而不是 7）');
     closeSiteEvent();
+    enemies = []; enemyBullets = []; bullets = [];
+
+    // 3.5b) 血契「愈战愈勇」：满血 -20% 全局伤害、血越少伤害越高；护盾值 -20% / 回复等待 +20% / 生命恢复 -60%
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
+    squadHp = squadMaxHp = 100;
+    siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y);
+    updateSiteEvent(1 / 60);
+    document.querySelector('#merchant-items [data-mact="altar"]').click();
+    squad.shieldMax = 50; squad.shield = 40;
+    const v170GritDelay0 = stats.shieldRegenDelayMul, v170GritHeal0 = stats.healMul;
+    document.querySelector('#merchant-items [data-pact="grit"]').click();
+    assert(squad.altarPacts.grit === true && activeForestBuffs().includes('pact-grit')
+      && Math.abs(stats.shieldMaxMul - 0.8) < 1e-9 && Math.abs(squad.shieldMax - 40) < 1e-6 && Math.abs(squad.shield - 32) < 1e-6
+      && Math.abs(stats.shieldRegenDelayMul - v170GritDelay0 * 1.2) < 1e-9 && Math.abs(shieldRegenDelay() - 6) < 1e-9
+      && Math.abs(stats.healMul - v170GritHeal0 * 0.4) < 1e-9,
+      'V1.70 血契「愈战愈勇」副作用：护盾值 -20%（50/40 → 40/32，后续护盾获取同样 -20%）/ 护盾回复等待 +20%（5s → 6s）/ 生命恢复 -60%');
+    squadMaxHp = 70;   // 祭坛先扣了 30% 上限（100 → 70）
+    squadHp = 70;
+    assert(Math.abs(altarDamageMul() - 0.8) < 1e-9, 'V1.70 愈战愈勇：满血时全局伤害 -20%（×0.8）');
+    squadHp = 35;
+    assert(Math.abs(altarDamageMul() - 1.4) < 1e-9, 'V1.70 愈战愈勇：半血时全局伤害 ×1.4（0.8 + 1.2×0.5）');
+    squadHp = 7;
+    assert(Math.abs(altarDamageMul() - 1.88) < 1e-9, 'V1.70 愈战愈勇：10% 生命时全局伤害 ×1.88（0.8 + 1.2×0.9）');
+    spawnEnemy('grunt', squad.x + 80, squad.y);
+    const v170GritDummy = enemies[enemies.length - 1];
+    v170GritDummy.hp = v170GritDummy.maxHp = 10000; v170GritDummy.shield = 0; v170GritDummy.shieldMax = 0;
+    squadHp = 70; hitEnemy(v170GritDummy, 100, 0, 0);
+    assert(Math.abs((10000 - v170GritDummy.hp) - 80) < 1e-6, 'V1.70 愈战愈勇：满血 hitEnemy 100 点伤害实扣 80（-20% 同样生效）');
+    squadHp = 7; hitEnemy(v170GritDummy, 100, 0, 0);
+    assert(Math.abs((10000 - v170GritDummy.hp) - 80 - 188) < 1e-6, 'V1.70 愈战愈勇：10% 生命时 hitEnemy 100 点伤害实扣 188');
+    squadHp = 10; healSquad(20);
+    assert(Math.abs(squadHp - 18) < 1e-6, 'V1.70 愈战愈勇副作用：治疗效果 -60%（20 点治疗实回 8）');
+    enemies = []; enemyBullets = []; bullets = [];
+    closeSiteEvent();
+    // 后续护盾获取同样 -20%：守护线 / 护盾卡走 shieldMaxMul
+    const v170GritSh0 = squad.shieldMax;
+    applyUpgradeCard(buildUpgradePool().find(c => c.id === 'shield'));
+    assert(Math.abs((squad.shieldMax - v170GritSh0) - 16) < 1e-6, 'V1.70 愈战愈勇：后续护盾 +20 卡实加 16（×0.8）');
 
     // 3.6) 血契「背水一战」：致命伤害触发锁血 1s / 击退周围敌人（Boss 受抗性）/ 期间伤害 +100% / 冷却 25s
     visualSetup(); reset(20261220); state = 'playing';
@@ -4527,6 +4575,8 @@ async function visualChecks() {
     assert(Math.abs(squad.lastStandT - 0.75) < 1e-9 && Math.abs(squad.lastStandCd - 24.75) < 1e-9
       && Math.abs(squad.noShieldT - (LAST_STAND.shieldLock - 0.25)) < 1e-9 && Math.abs(squad.noHealT - (LAST_STAND.healLock - 0.25)) < 1e-9,
       'V1.70 背水一战：锁血 / 冷却 / 回盾停滞 / 禁疗计时随对局推进');
+    // 锁血只锁生命值（固定为 1），护盾不会被设成 1
+    assert(squad.shield === 0 && squad.shieldMax === 40, 'V1.70 背水一战：只锁生命值（固定为 1），护盾不会被设成 1');
     // 锁血结束后：禁疗中回不了血；回盾停滞中盾不涨
     squad.lastStandT = 0;
     squadHp = 1;
@@ -4571,9 +4621,11 @@ async function visualChecks() {
     delete v170Old.squad.altarPacts; delete v170Old.squad.lastStandT; delete v170Old.squad.lastStandCd;
     delete v170Old.squad.noShieldT; delete v170Old.squad.noHealT;
     delete v170Old.stats.healMul; delete v170Old.stats.shieldRegenMul;
+    delete v170Old.stats.shieldMaxMul; delete v170Old.stats.shieldRegenDelayMul; delete v170Old.stats.gunDamageMul;
     restoreRun(v170Old);
     assert(squad.altarPacts && Object.keys(squad.altarPacts).length === 0 && squad.lastStandT === 0 && squad.lastStandCd === 0
-      && squad.noShieldT === 0 && squad.noHealT === 0 && stats.healMul === 1 && stats.shieldRegenMul === 1,
+      && squad.noShieldT === 0 && squad.noHealT === 0 && stats.healMul === 1 && stats.shieldRegenMul === 1
+      && stats.shieldMaxMul === 1 && stats.shieldRegenDelayMul === 1 && stats.gunDamageMul === 1,
       'V1.70 旧存档：缺少血契 / 背水一战 / 副作用字段时补默认值');
     // 血契 Buff 在暂停时也可查看（runInfoVisible 统一判据）
     squad.altarPacts.lastStand = true;
