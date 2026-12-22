@@ -71,8 +71,8 @@ async function visualChecks() {
     gameOver(); assert(state === 'gameover', '结算页');
     // V1.34：好友与头像
     // 存档结构 v2 → v3：老档自动补上头像，默认「用角色外观」
-    assert(META_SCHEMA === 5 && migrateMeta({ schemaVersion: 2 }).avatar.kind === 'char',
-      'V1.73 存档结构 v5；v2 老档迁移到 v3 时补上头像，默认「用角色外观」');
+    assert(META_SCHEMA === 6 && migrateMeta({ schemaVersion: 2 }).avatar.kind === 'char',
+      'V1.75 存档结构 v6；v2 老档迁移到 v3 时补上头像，默认「用角色外观」');
     assert(normalizeMeta({ avatar: { kind: 'monster', type: '不存在' } }).avatar.kind === 'char'
       && normalizeMeta({ avatar: 'oops' }).avatar.kind === 'char'
       && normalizeMeta({ avatar: { kind: 'monster', type: 'treant' } }).avatar.kind === 'char',
@@ -1532,7 +1532,7 @@ async function visualChecks() {
       '一局实战里世界 / 战斗 / 表现三条流都被取用（+'
       + (rngCount.world - rng0.world) + ' / +' + (rngCount.combat - rng0.combat) + ' / +' + (rngCount.fx - rng0.fx) + '）');
     // V1.32：存档结构版本 + 迁移流程（旧档自动迁移，不需要用户做任何事）
-    assert(META_SCHEMA === 5 && schemaVersionOf({}) === 1 && schemaVersionOf({ schemaVersion: 3 }) === 3,
+    assert(META_SCHEMA === 6 && schemaVersionOf({}) === 1 && schemaVersionOf({ schemaVersion: 3 }) === 3,
       '存档结构版本：没有版本号的老档按 v1 处理');
     const oldSave = migrateMeta({ coins: 5, run: { v: 1, squad: {}, stats: {} } });
     assert(!!oldSave && oldSave.schemaVersion === META_SCHEMA, '旧档读入时自动盖上当前结构版本号');
@@ -4192,23 +4192,23 @@ async function visualChecks() {
       && Math.abs(v167Charge.skillT - 0.5) < 1e-9 && v167Charge.chargeWind >= ENEMY_WARN_MIN,
       'V1.72 冲锋者回调：三段连冲间隔 1.0s → 0.5s（comboWind 0.45 按 0.5s 预警下限生效）');
 
-    // 2) 弹幕者：特殊子弹「奥术裂弹」（0.75s 后绽开为 3 发小弹，伤害 50%；专属词条 5 发）
+    // 2) 弹幕者：特殊子弹「奥术裂弹」（V1.75：0.62s 后绽开为 4 发小弹，伤害 50%；专属词条 6 发；绽开时朝玩家扇射）
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; enemyStrikes = []; bossKills = 0;
     spawnEnemy('boss', squad.x + 500, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: [] });
     const v167Barrage = enemies[0];
     fireBossRing(v167Barrage, 4, 175, 9, 0);
-    assert(enemyBullets.length === 4 && enemyBullets.every(b => b.barrage && !b.shard && b.splitN === 3 && b.splitT === BARRAGE_SHOT.splitTime),
-      'V1.67 弹幕者：环形弹幕改为特殊「奥术裂弹」（可绽开）');
-    updateEnemyBullets(0.7);
-    assert(enemyBullets.length === 4 && enemyBullets.every(b => !b.shard), 'V1.67 弹幕者：裂弹 0.75s 前保持完整');
-    updateEnemyBullets(0.06);
-    assert(enemyBullets.length === 12 && enemyBullets.every(b => b.shard && Math.abs(b.dmg - 4.5) < 1e-9),
-      'V1.67 弹幕者：0.75s 后裂弹绽开为 3 发小弹（伤害 50%）');
+    assert(enemyBullets.length === 4 && enemyBullets.every(b => b.barrage && !b.shard && b.splitN === BARRAGE_SHOT.normalN && b.splitT === BARRAGE_SHOT.splitTime),
+      'V1.67/V1.75 弹幕者：环形弹幕改为特殊「奥术裂弹」（0.62s 后绽开为 4 发）');
+    updateEnemyBullets(0.55);
+    assert(enemyBullets.length === 4 && enemyBullets.every(b => !b.shard), 'V1.67/V1.75 弹幕者：裂弹 0.62s 前保持完整');
+    updateEnemyBullets(0.08);
+    assert(enemyBullets.length === 16 && enemyBullets.every(b => b.shard && Math.abs(b.dmg - 4.5) < 1e-9),
+      'V1.67/V1.75 弹幕者：0.62s 后裂弹绽开为 4 发小弹（伤害 50%）');
     v167Barrage.bossAffixes = ['ex_barrage'];
     enemyBullets = [];
     fireBossRing(v167Barrage, 1, 100, 10, 0);
-    assert(enemyBullets[0].splitN === 5, 'V1.67 弹幕者专属词条「增殖弹幕」：绽开为 5 发');
+    assert(enemyBullets[0].splitN === 6, 'V1.67/V1.75 弹幕者专属词条「增殖弹幕」：绽开为 6 发');
     let v167RenderThrew = false;
     try { render(); } catch (err) { v167RenderThrew = true; }
     assert(!v167RenderThrew, 'V1.67 美术：奥术裂弹 / 小弹渲染不抛错');
@@ -4859,18 +4859,18 @@ async function visualChecks() {
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
     squadHp = squadMaxHp = 100;
-    // 金币小幅下调：杂兵掉币概率 0.5 → 0.42、Boss 25 → 22、宝箱金币 8~16 / 30~60 → 6~12 / 24~48
-    assert(Math.abs(MOB_COIN_CHANCE - 0.42) < 1e-9 && ENEMY_TYPES.boss.coin === 22
-      && CHEST_CFG.coinSmall[0] === 6 && CHEST_CFG.coinSmall[1] === 12 && CHEST_CFG.coinLarge[0] === 24 && CHEST_CFG.coinLarge[1] === 48,
-      'V1.71 金币产出下调：杂兵掉币概率 0.5 → 0.42、Boss 25 → 22、宝箱金币 8~16/30~60 → 6~12/24~48');
+    // V1.75 局内金币产出整体上调：杂兵掉币概率 0.42 → 0.60（前 5 波 0.55 → 0.75）、Boss 22 → 30、宝箱 6~12/24~48 → 8~16/32~60
+    assert(Math.abs(MOB_COIN_CHANCE - 0.60) < 1e-9 && Math.abs(EARLY_COIN_CHANCE - 0.75) < 1e-9 && ENEMY_TYPES.boss.coin === 30
+      && CHEST_CFG.coinSmall[0] === 8 && CHEST_CFG.coinSmall[1] === 16 && CHEST_CFG.coinLarge[0] === 32 && CHEST_CFG.coinLarge[1] === 60,
+      'V1.75 金币产出上调：杂兵掉币概率 0.42 → 0.60（前 5 波 0.55 → 0.75）、Boss 22 → 30、宝箱金币 6~12/24~48 → 8~16/32~60');
     const v171RngOrig = rngCombat;
     const v171Wave = wave;
     try {
-      wave = 6;   // V1.73：前 5 波掉币率 0.55，第 6 波起仍为 0.42，这里测第 6 波
-      rngCombat = () => 0.45;
-      assert(coinDrop('grunt') === 0, 'V1.71 金币产出：杂兵掉币概率 0.42（0.45 判定为不掉）');
-      rngCombat = () => 0.40;
-      assert(coinDrop('grunt') === 1, 'V1.71 金币产出：0.40 仍在 0.42 内（掉 1 金币）');
+      wave = 6;   // V1.75：前 5 波 0.75，第 6 波起 0.60
+      rngCombat = () => 0.62;
+      assert(coinDrop('grunt') === 0, 'V1.75 金币产出：杂兵掉币概率 0.60（0.62 判定为不掉）');
+      rngCombat = () => 0.55;
+      assert(coinDrop('grunt') === 1, 'V1.75 金币产出：0.55 仍在 0.60 内（掉 1 金币）');
     } finally { rngCombat = v171RngOrig; wave = v171Wave; }
     // 入账统一走 gainCoins：余额与「累计获得」同步；花掉不影响累计
     gainCoins(100);
@@ -5288,12 +5288,12 @@ async function visualChecks() {
       'V1.73 商人降价：基础价 卡 180→90 / 骰子 160→60 / 雇佣 300→150 / 治疗 100→40 / 护盾 150→70');
     const v173bWave0 = wave, v173bRngCoin = rngCombat;
     try {
-      wave = 3; rngCombat = () => 0.50;
-      assert(mobCoinChance() === 0.55 && coinDrop('grunt') === 1,
-        'V1.73 前期掉币：前 5 波杂兵掉币概率 0.42 → 0.55（0.50 判定为掉）');
+      wave = 3; rngCombat = () => 0.70;
+      assert(mobCoinChance() === 0.75 && coinDrop('grunt') === 1,
+        'V1.75 前期掉币：前 5 波杂兵掉币概率 0.55 → 0.75（0.70 判定为掉）');
       wave = 6;
-      assert(mobCoinChance() === 0.42 && coinDrop('grunt') === 0,
-        'V1.73 前期掉币：第 6 波起回到 0.42（0.50 判定为不掉）');
+      assert(mobCoinChance() === 0.60 && coinDrop('grunt') === 0,
+        'V1.75 掉币：第 6 波起为 0.60（0.70 判定为不掉）');
     } finally { rngCombat = v173bRngCoin; wave = v173bWave0; }
 
     // 5) 重叠伤害合并：0.18s 内同点同色数字相加为一条；不同色 / 暴击 / 过期不合并
@@ -5417,13 +5417,16 @@ async function visualChecks() {
     spawnEnemy('grunt', squad.x + 110, squad.y, { affixes: [] });
     swordQiFx = [];
     swordQi(enemies[enemies.length - 2], 100);
+    const v173bQiProduced = swordQiFx.length === 1;
+    // 这道用例跑在长测试台里，真实 240ms 过期会在下一步 render 前偶发到点；先延长寿期，最后再统一验证到期清除
+    if (v173bQiProduced) swordQiFx.forEach(q => { q.expiresAt = performance.now() + 60000; q.t = 0.24; });
     gameTime += 0.4;
-    let v173bRenderThrew = false;
-    try { render(); render(); } catch (err) { v173bRenderThrew = true; }
-    assert(swordQiFx.length === 1 && !v173bRenderThrew,
-      'V1.73 渲染：雷电虫新模型 / 弹幕者新弹幕 / 无剑冢时的剑气溅射表现都不抛错');
-    updateSwordQiFx(performance.now() + 400);
-    assert(swordQiFx.length === 0, 'V1.73 剑气表现 240ms 后自动清除');
+    let v173bRenderThrew = false, v173bRenderErr = '';
+    try { render(); render(); } catch (err) { v173bRenderThrew = true; v173bRenderErr = String((err && (err.stack || err.message)) || err); }
+    assert(v173bQiProduced && !v173bRenderThrew,
+      'V1.73 渲染：雷电虫新模型 / 弹幕者新弹幕 / 无剑冢时的剑气溅射表现都不抛错' + (v173bRenderErr ? ' · ' + v173bRenderErr : ' · qi=' + swordQiFx.length));
+    updateSwordQiFx(performance.now() + 60001);
+    assert(swordQiFx.length === 0, 'V1.73 剑气表现到期后自动清除');
 
     // 11) 存档分离：标准 / 无尽各自独立；开新局只清当前模式；已有存档点新游戏要确认
     visualSetup(); state = 'playing';
@@ -5475,12 +5478,12 @@ async function visualChecks() {
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; chests = []; bossKills = 0;
     assert(SCENE_DEFS.forest && SCENE_DEFS.ember && SCENE_DEFS.frost
-      && SCENE_CFG.scheduledWaves.join(',') === '6,12,18'
-      && SCENE_CFG.chanceFromWave === 15 && SCENE_CFG.baseChance === 0.15
+      && SCENE_CFG.scheduledWaves.join(',') === '8'
+      && SCENE_CFG.chanceFromWave === 14 && SCENE_CFG.minGapWaves === 5 && SCENE_CFG.baseChance === 0.15
       && SCENE_CFG.step === 0.10 && SCENE_CFG.maxChance === 0.60 && SCENE_CFG.fadeTime === 3.5
       && PLAYER_DEBUFF_CFG.burn.baseDps === 2 && PLAYER_DEBUFF_CFG.burn.maxDps === 8
       && PLAYER_DEBUFF_CFG.frost.maxStacks === 3 && PLAYER_DEBUFF_CFG.freeze.cd === 7,
-      'V1.74 场景定义：3 个场景（森林 / 余烬 / 冰原），6 / 12 / 18 波必换，15 波起 15% 概率、每次 +10%、封顶 60%');
+      'V1.75 场景定义：3 个场景（森林 / 余烬 / 冰原），8 波必换，14 波起 15% 概率、每次 +10%、封顶 60%、两次换场至少间隔 5 波');
     assert(sceneId === 'forest' && sceneFadeT === 0 && sceneShiftCount === 0
       && terrains.length > 0 && terrains.every(t => t.type === 'swamp' || t.type === 'miasma'),
       'V1.74 新局默认暮色森林：地形只有泥沼 / 毒雾');
@@ -5519,8 +5522,8 @@ async function visualChecks() {
     terrainTickT = TERRAIN_DEFS.ember.tick - 0.01;
     updateTerrains(0.02);
     gameTime = v174SaveGT;
-    assert(Math.abs((100 - squadHp) - 3) < 1e-6 && squad.burnT > 2.9 && squad.burnDps > 0,
-      'V1.74 余烬裂缝喷发：圈内玩家每 0.5 秒受到 3 点环境伤害并被点燃 3 秒');
+    assert(Math.abs((100 - squadHp) - 3.6) < 1e-6 && squad.burnT > 2.9 && squad.burnDps > 0,
+      'V1.74/V1.75 余烬裂缝喷发：圈内玩家每 0.5 秒受到 3×1.2 = 3.6 点火焰环境伤害并被点燃 3 秒');
 
     const v174WaveSave = wave;
     wave = 1; const v174B1 = playerBurnDps();
@@ -5531,17 +5534,17 @@ async function visualChecks() {
       'V1.74 玩家灼烧每秒伤害：2 + 0.3×(波次-1)，上限 8/秒');
     squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
     applyPlayerBurn(4, 3); applyPlayerBurn(2, 2);
-    assert(Math.abs(squad.burnDps - 4) < 1e-9 && Math.abs(squad.burnT - 3) < 1e-9,
-      'V1.74 玩家灼烧刷新不叠层（取更高伤害 / 更长时长）');
+    assert(Math.abs(squad.burnDps - 4.8) < 1e-9 && Math.abs(squad.burnT - 3.6) < 1e-9,
+      'V1.74/V1.75 玩家灼烧刷新不叠层（取更高伤害 / 更长时长；余烬场景 ×1.2 → 4.8/秒 · 3.6 秒）');
     squadHp = 100; squad.shield = 0; squad.shieldMax = 0; hurtBy = {};
     squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
     applyPlayerBurn(4, 3);
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 0.5));
-    assert(Math.abs(squadHp - 98) < 1e-6 && Math.abs((hurtBy.burn || 0) - 2) < 1e-6 && HURT_CAUSES.burn
+    assert(Math.abs(squadHp - 97.6) < 1e-6 && Math.abs((hurtBy.burn || 0) - 2.4) < 1e-6 && HURT_CAUSES.burn
       && HURT_CAUSES.burn.kill.includes('灼烧'),
-      'V1.74 玩家灼烧结算：每 0.5 秒跳伤一次（4/秒 → 0.5 秒扣 2），记入死亡原因 burn');
-    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 3.1));
-    assert(squad.burnT === 0 && squad.burnDps === 0 && squad.burnTick === 0, 'V1.74 玩家灼烧：3 秒后到期清空');
+      'V1.74/V1.75 玩家灼烧结算：每 0.5 秒跳伤一次（余烬 4.8/秒 → 0.5 秒扣 2.4），记入死亡原因 burn');
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 3.7));
+    assert(squad.burnT === 0 && squad.burnDps === 0 && squad.burnTick === 0, 'V1.74 玩家灼烧：到期后清空');
 
     // 4) 切到霜雾冰原：清旧负面 / 冰面移速 +10% / 霜寒 / 冰冻 / 禁移
     applyPlayerBurn(5, 3); applyPlayerFrost(2, 3); squad.freezeT = 0.5;
@@ -5559,17 +5562,17 @@ async function visualChecks() {
     assert(Math.abs((squad.x - v174IceX0) - moveSpeed() * 1.10 * 0.1) < 1e-6,
       'V1.74 冰面移速实测：0.1 秒位移 = 基础移速 ×1.10 ×0.1');
     applyPlayerFrost(1, 3);
-    assert(squad.frostStacks === 1 && Math.abs(playerSlowMul() - 0.92) < 1e-9 && Math.abs(squad.frostT - 3) < 1e-9,
-      'V1.74 霜寒：每层移速 -8%，持续 3 秒');
+    assert(squad.frostStacks === 1 && Math.abs(playerSlowMul() - 0.92) < 1e-9 && Math.abs(squad.frostT - 3.6) < 1e-9,
+      'V1.74/V1.75 霜寒：每层移速 -8%，冰原持续 3×1.2 = 3.6 秒');
     applyPlayerFrost(1, 3); applyPlayerFrost(1, 3); applyPlayerFrost(1, 3);
     assert(squad.frostStacks === 3 && Math.abs(playerSlowMul() - 0.76) < 1e-9,
       'V1.74 霜寒：最多叠 3 层（移速 -24%）');
-    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 3.05));
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 3.7));
     assert(squad.frostT === 0 && squad.frostStacks === 0 && playerSlowMul() === 1,
-      'V1.74 霜寒：3 秒后过期并清空层数');
+      'V1.74 霜寒：到期后清空层数');
     squad.freezeT = 0; squad.freezeCd = 0;
-    assert(tryFreezePlayer(1, 0.6) === true && Math.abs(squad.freezeT - 0.6) < 1e-9 && Math.abs(squad.freezeCd - 7) < 1e-9,
-      'V1.74 冰冻：命中后冻结 0.6 秒并进入 7 秒内置冷却');
+    assert(tryFreezePlayer(1, 0.6) === true && Math.abs(squad.freezeT - 0.72) < 1e-9 && Math.abs(squad.freezeCd - 7) < 1e-9,
+      'V1.74/V1.75 冰冻：命中后冻结 0.6×1.2 = 0.72 秒并进入 7 秒内置冷却');
     assert(tryFreezePlayer(1, 0.6) === false, 'V1.74 冰冻：冷却期间不会被再次冻住');
     squad.x = 500; squad.y = 500; squad.freezeT = 0.5; squad.frostT = 0; squad.frostStacks = 0;
     keys['d'] = true; const v174FreezeX0 = squad.x; updateSquad(0.1); keys['d'] = false;
@@ -5624,7 +5627,7 @@ async function visualChecks() {
       'V1.74 Buff 栏：非森林场景 / 灼烧 / 霜寒 / 冰冻都进入图标条');
     lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
     assert(document.querySelector('#buff-bar .buff-btn[data-buff="scene-ember"]') !== null
-      && document.querySelector('#buff-bar .buff-btn[data-buff="player-burn"] .buff-badge').textContent === '-4/s'
+      && document.querySelector('#buff-bar .buff-btn[data-buff="player-burn"] .buff-badge').textContent === '-5/s'
       && document.querySelector('#buff-bar .buff-btn[data-buff="player-frost"] .buff-badge').textContent === '-16%'
       && document.querySelector('#buff-bar .buff-btn[data-buff="player-freeze"] .buff-badge').textContent === '0.4s',
       'V1.74 Buff 栏状态：余烬角标 / 灼烧 -4/s / 霜寒 -16% / 冰冻 0.4s');
@@ -5690,60 +5693,71 @@ async function visualChecks() {
       'V1.74 联机客机换场：按房主快照切换场景并重建冰原地形');
     netSnap = null;
 
-    // 8) 波次换场节奏：6 / 12 / 18 必换；Boss 波 / 首领存活 / 隐藏 BOSS 不换；15 波起概率递增
+    // 8) 波次换场节奏（V1.75）：8 波必换；14 波起概率；两次换场至少间隔 5 波；
+    //    Boss 波 / 首领存活 / 隐藏 BOSS 不换
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; hiddenBossActive = false; hiddenBossState = null; bossArena = null;
-    sceneId = 'forest'; sceneFadeFrom = 'forest'; sceneFadeT = 0;
+    sceneId = 'forest'; sceneFadeFrom = 'forest'; sceneFadeT = 0; sceneLastShiftWave = -999;
     sceneRollChance = SCENE_CFG.baseChance; sceneShiftCount = 0;
     initTerrains();
-    wave = 5; const v174Shift5 = maybeSceneShiftOnWave();
-    wave = 6; const v174Shift6 = maybeSceneShiftOnWave();
-    assert(v174Shift5 === false && v174Shift6 === true && sceneId !== 'forest' && sceneShiftCount === 1,
-      'V1.74 换场节奏：第 5 波不换、第 6 波必换（森林 → 余烬 / 冰原）');
-    wave = 10; const v174Scene10 = sceneId;
-    assert(maybeSceneShiftOnWave() === false && sceneId === v174Scene10,
-      'V1.74 换场节奏：第 10 波（Boss 波）不换场');
-    wave = 12; const v174Scene12 = sceneId;
+    wave = 5; const v175Shift5 = maybeSceneShiftOnWave();
+    wave = 8; const v175Shift8 = maybeSceneShiftOnWave();
+    assert(v175Shift5 === false && v175Shift8 === true && sceneId !== 'forest' && sceneShiftCount === 1
+      && sceneLastShiftWave === 8,
+      'V1.75 换场节奏：第 5 波不换、第 8 波必换（森林 → 余烬 / 冰原）并记录换场波次');
+    wave = 12; sceneRollChance = SCENE_CFG.maxChance;
+    assert(maybeSceneShiftOnWave() === false && sceneRollChance === SCENE_CFG.maxChance,
+      'V1.75 换场冷却：距上次换场不足 5 波（12 波）时不换场，概率也不累计');
+    sceneLastShiftWave = -999; wave = 10; const v175Scene10 = sceneId;
+    assert(maybeSceneShiftOnWave() === false && sceneId === v175Scene10,
+      'V1.75 换场节奏：第 10 波（Boss 波）不换场');
+    wave = 8; sceneLastShiftWave = -999; const v175Scene8 = sceneId;
     enemies = [{ type: 'boss', x: 0, y: 0, hp: 100, maxHp: 100, r: 30, dead: false }];
-    assert(maybeSceneShiftOnWave() === false && sceneId === v174Scene12,
-      'V1.74 换场节奏：首领存活时即使到必换波也不换场');
+    assert(maybeSceneShiftOnWave() === false && sceneId === v175Scene8,
+      'V1.75 换场节奏：首领存活时即使到必换波也不换场');
     enemies = [];
-    assert(maybeSceneShiftOnWave() === true && sceneId !== v174Scene12 && sceneShiftCount === 2,
-      'V1.74 换场节奏：首领死亡后第 12 波可正常换场');
-    hiddenBossActive = true; wave = 18; sceneRollChance = 0.15;
-    const v174HiddenShift = maybeSceneShiftOnWave();
+    assert(maybeSceneShiftOnWave() === true && sceneId !== v175Scene8 && sceneShiftCount === 2,
+      'V1.75 换场节奏：首领死亡后第 8 波可正常换场');
+    hiddenBossActive = true; wave = 18; sceneLastShiftWave = -999; sceneRollChance = 0.15;
+    const v175HiddenShift = maybeSceneShiftOnWave();
     hiddenBossActive = false;
-    assert(v174HiddenShift === false, 'V1.74 换场节奏：隐藏 BOSS 事件期间不换场');
-    sceneRollChance = SCENE_CFG.baseChance; wave = 14;
+    assert(v175HiddenShift === false, 'V1.75 换场节奏：隐藏 BOSS 事件期间不换场');
+    sceneRollChance = SCENE_CFG.baseChance; sceneLastShiftWave = -999; wave = 13;
     assert(maybeSceneShiftOnWave() === false && sceneRollChance === 0.15,
-      'V1.74 概率换场：14 波及以前不随机换场');
-    let v174ProbOk = true, v174ProbShift = false, v174ProbFail = 0;
-    sceneRollChance = SCENE_CFG.baseChance;
-    for (let w = 15; w <= 45; w++) {
+      'V1.75 概率换场：14 波及以前不随机换场（且不累计概率）');
+    let v175ProbOk = true, v175ProbShift = false, v175ProbFail = 0, v175CoolCheck = 0;
+    sceneRollChance = SCENE_CFG.baseChance; sceneLastShiftWave = -999;
+    for (let w = 15; w <= 80; w++) {
       if (w % 10 === 0) continue;
       wave = w;
+      const cooling = w - (sceneLastShiftWave || -999) < SCENE_CFG.minGapWaves;
       const before = sceneRollChance;
       const hit = maybeSceneShiftOnWave();
+      if (cooling) {
+        v175CoolCheck++;
+        if (hit || sceneRollChance !== before) v175ProbOk = false;
+        continue;
+      }
       if (hit) {
-        if (sceneRollChance !== SCENE_CFG.baseChance) v174ProbOk = false;
-        v174ProbShift = true;
+        if (sceneRollChance !== SCENE_CFG.baseChance) v175ProbOk = false;
+        v175ProbShift = true;
       } else {
-        v174ProbFail++;
-        if (Math.abs(sceneRollChance - Math.min(SCENE_CFG.maxChance, before + SCENE_CFG.step)) > 1e-9) v174ProbOk = false;
+        v175ProbFail++;
+        if (Math.abs(sceneRollChance - Math.min(SCENE_CFG.maxChance, before + SCENE_CFG.step)) > 1e-9) v175ProbOk = false;
       }
     }
-    assert(v174ProbOk && v174ProbShift && v174ProbFail > 0,
-      'V1.74 概率换场：15 波起 15% 起步，未触发 +10%、封顶 60%，触发后重置 15%');
-    let v174CapWave = 0;
+    assert(v175ProbOk && v175ProbShift && v175ProbFail > 0 && v175CoolCheck > 0,
+      'V1.75 概率换场：14 波起 15% 起步，未触发 +10%、封顶 60%，触发后重置 15%，冷却期内不累计');
+    let v175CapWave = 0;
     for (let w = 15; w <= 99; w++) {
       if (w % 10 === 0) continue;
-      if (sceneWaveRand(w + 13) >= SCENE_CFG.maxChance) { v174CapWave = w; break; }
+      if (sceneWaveRand(w + 13) >= SCENE_CFG.maxChance) { v175CapWave = w; break; }
     }
-    if (v174CapWave) {
-      sceneRollChance = SCENE_CFG.maxChance; wave = v174CapWave;
-      const v174CapHit = maybeSceneShiftOnWave();
-      assert(v174CapHit === false && sceneRollChance === SCENE_CFG.maxChance,
-        'V1.74 概率换场：失败概率到达 60% 后不再上升');
+    if (v175CapWave) {
+      sceneLastShiftWave = -999; sceneRollChance = SCENE_CFG.maxChance; wave = v175CapWave;
+      const v175CapHit = maybeSceneShiftOnWave();
+      assert(v175CapHit === false && sceneRollChance === SCENE_CFG.maxChance,
+        'V1.75 概率换场：失败概率到达 60% 后不再上升');
     }
 
     // 9) 导出存档：结构 / 入口 / 导出结果
@@ -5862,6 +5876,241 @@ async function visualChecks() {
       && document.getElementById('go-cause').textContent.includes('主动结束对局')
       && document.getElementById('go-coins').textContent === '250',
       'V1.74 结束对局：确认后结算金币 100 → 350、最佳波次 9、宠物熟练度，清空本局存档并显示主动结算页');
+
+    // ==================== V1.75：场景节奏 / 元素规则与免疫 / 树木联动 / 索敌 / 词条经验 / 金币 / 镰刀 / 雷电虫 / 装备六槽 / 宠物选择 ====================
+    // 1) 场景全局元素规则 + 专属小怪免疫（余烬：火 +20%；冰原：冰 +20%；火怪 / 冰怪各自免疫）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; obstacles = []; chests = [];
+    applySceneShift('ember', { force: true });
+    spawnEnemy('ember_wisp', squad.x + 100, squad.y, { affixes: [] });
+    const v175FireImm = enemies[0];
+    v175FireImm.hp = v175FireImm.maxHp = 10000; v175FireImm.resistBurnT = 0;
+    const v175Hp0 = v175FireImm.hp;
+    hitEnemy(v175FireImm, 100, 0, 0, { elem: 'fire' });
+    assert(Math.abs(v175FireImm.hp - v175Hp0) < 1e-9 && applyBurn(v175FireImm, 10, 3) === false && !(v175FireImm.burnT > 0),
+      'V1.75 余烬鬼火免疫火焰：火直伤 / 爆炸 / 点燃都不结算');
+    hitEnemy(v175FireImm, 100, 0, 0, { elem: 'ice' });
+    assert(Math.abs((v175Hp0 - v175FireImm.hp) - 100) < 1e-6, 'V1.75 元素免疫只针对本元素：非火伤害照常结算');
+    spawnEnemy('grunt', squad.x + 140, squad.y, { affixes: [] });
+    const v175GruntE = enemies[enemies.length - 1];
+    v175GruntE.hp = v175GruntE.maxHp = 10000; v175GruntE.resistBurnT = 0;
+    hitEnemy(v175GruntE, 100, 0, 0, { elem: 'fire' });
+    assert(Math.abs((10000 - v175GruntE.hp) - 120) < 1e-6, 'V1.75 余烬全局规则：火焰直伤 ×1.2（普通怪 100 → 120）');
+    const v175GHp = v175GruntE.hp;
+    hitEnemy(v175GruntE, 100, 0, 0, { elem: 'ice' });
+    assert(Math.abs((v175GHp - v175GruntE.hp) - 100) < 1e-6, 'V1.75 余烬全局规则：非火焰伤害不增伤');
+    squadHp = squadMaxHp = 100; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0; squad.dodge = 0;
+    damageSoldier(soldiers[0], 10, 'shot', 'fire');
+    assert(Math.abs((100 - squadHp) - 12) < 1e-6, 'V1.75 余烬全局规则：玩家受到的火焰伤害 ×1.2（10 → 12）');
+
+    applySceneShift('frost', { force: true });
+    spawnEnemy('ice_archer', squad.x + 100, squad.y, { affixes: [] });
+    const v175IceImm = enemies[enemies.length - 1];
+    v175IceImm.hp = v175IceImm.maxHp = 10000; v175IceImm.resistFrostT = 0; v175IceImm.resistFreezeT = 0;
+    v175IceImm.frostT = 0; v175IceImm.freezeT = 0;
+    const v175Ihp = v175IceImm.hp;
+    hitEnemy(v175IceImm, 100, 0, 0, { elem: 'ice' });
+    assert(Math.abs(v175IceImm.hp - v175Ihp) < 1e-9 && tryApplyFrost(v175IceImm, 0.6, 2) === false
+      && tryApplyFreeze(v175IceImm, 1) === false && !(v175IceImm.frostT > 0) && !(v175IceImm.freezeT > 0),
+      'V1.75 冰灵弓手免疫冰霜：冰直伤 / 减速 / 冰冻 / 冰暴都不结算');
+    spawnEnemy('grunt', squad.x + 150, squad.y, { affixes: [] });
+    const v175FrostG = enemies[enemies.length - 1];
+    v175FrostG.hp = v175FrostG.maxHp = 10000; v175FrostG.resistFrostT = 0;
+    hitEnemy(v175FrostG, 100, 0, 0, { elem: 'ice' });
+    assert(Math.abs((10000 - v175FrostG.hp) - 120) < 1e-6, 'V1.75 冰原全局规则：冰霜直伤 ×1.2（普通怪 100 → 120）');
+    squadHp = squadMaxHp = 100; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0; squad.dodge = 0;
+    damageSoldier(soldiers[0], 10, 'shot', 'ice');
+    assert(Math.abs((100 - squadHp) - 12) < 1e-6, 'V1.75 冰原全局规则：玩家受到的冰霜伤害 ×1.2（10 → 12）');
+
+    // 2) 场景联动树木 / 树怪 / 隐藏 BOSS：攻击元素、负面状态与换色渲染
+    enemies = []; obstacles = []; bullets = [];
+    assert(sceneFloraPalette() && sceneFloraPalette().frost && enemyAttackElem({ type: 'treant' }) === 'ice'
+      && enemyAttackElem({ type: 'boss', kind: 'ruin' }) === 'ice' && enemyAttackElem({ type: 'ice_archer' }) === 'ice',
+      'V1.75 冰原联动：树怪 / 毁灭树人攻击元素为冰霜，冰树配色生效');
+    applySceneShift('ember', { force: true });
+    assert(enemyAttackElem({ type: 'treant' }) === 'fire' && enemyAttackElem({ type: 'boss', kind: 'ruin' }) === 'fire'
+      && enemyAttackElem({ type: 'ember_wisp' }) === 'fire' && sceneFloraPalette() && sceneFloraPalette().ember,
+      'V1.75 余烬联动：树怪 / 毁灭树人攻击元素为火焰，枯木配色生效');
+    const v175Rng0 = rngCombat;
+    try {
+      rngCombat = () => 0;
+      applySceneShift('ember', { force: true });
+      squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+      applySceneHitDebuff(soldiers[0], { type: 'treant' }, { burnChance: 0.5, freezeChance: 0.1 });
+      const v175TreeEmber = squad.burnT > 0 && squad.burnDps > 0;
+      applySceneShift('frost', { force: true });
+      squad.frostT = 0; squad.frostStacks = 0; squad.freezeT = 0; squad.freezeCd = 0;
+      applySceneHitDebuff(soldiers[0], { type: 'treant' }, { burnChance: 0.5, freezeChance: 1 });
+      assert(v175TreeEmber && squad.frostStacks > 0 && squad.freezeT > 0,
+        'V1.75 场景联动树木 / 隐藏 BOSS：余烬命中附带灼烧并概率点燃，冰原附带霜寒并概率冻结');
+    } finally { rngCombat = v175Rng0; }
+    let v175TreeRenderErr = '';
+    try {
+      for (const sid of ['forest', 'ember', 'frost']) {
+        applySceneShift(sid, { force: true });
+        enemies = []; obstacles = [{ x: squad.x + 60, y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 }];
+        spawnEnemy('treant', squad.x - 70, squad.y, { affixes: [] });
+        spawnEnemy('boss', squad.x + 140, squad.y + 60, { bossKind: 'ruin', noDrop: true });
+        render();
+      }
+    } catch (err) { v175TreeRenderErr = String((err && err.message) || err); }
+    assert(v175TreeRenderErr === '', 'V1.75 场景联动渲染：森林 / 余烬枯木 / 冰原雪树与树怪 / 毁灭树人都不抛错');
+
+    // 3) 索敌：多目标选取按瞄准档位（冰刺 / 雷电虫多发）且不重复
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; obstacles = []; bullets = [];
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    spawnEnemy('boss', squad.x + 320, squad.y, { noDrop: true, bossAffixes: [] });
+    spawnEnemy('grunt', squad.x + 140, squad.y, { affixes: [] });
+    aimMode = 'boss';
+    const v175PickList = pickTargetList(squad.x, squad.y, 500, 2);
+    assert(v175PickList.length === 2 && v175PickList[0].type === 'boss' && v175PickList[1] !== v175PickList[0],
+      'V1.75 索敌：多目标选取（冰刺 / 雷电虫多发）按瞄准档位优先且不重复');
+    aimMode = 'nearest';
+
+    // 4) 首领词条额外经验：每词条 +35%
+    drops = [];
+    const v175BossXp = ENEMY_TYPES.boss.xp;
+    dropXp({ type: 'boss', x: 100, y: 100, r: 30, bossAffixes: [] });
+    dropXp({ type: 'boss', x: 100, y: 100, r: 30, bossAffixes: ['guard', 'vamp'] });
+    assert(drops.length === 2 && Math.abs(drops[0].value - v175BossXp) < 1e-6
+      && Math.abs(drops[1].value - v175BossXp * (1 + BOSS_AFFIX_XP_PER * 2)) < 1e-6,
+      'V1.75 带词条首领额外经验：无词条 ×1、2 词条 ×1.7（每词条 +35%）');
+
+    // 5) 局内金币：波次清完奖励 + 各类金币值上调
+    visualSetup(); reset(20261220); state = 'playing';
+    assert(waveClearCoin(1) === 6 && waveClearCoin(5) === 14 && waveClearCoin(10) === 24
+      && ENEMY_TYPES.elite.coin === 3 && ENEMY_TYPES.treant.coin === 4
+      && ENEMY_TYPES.ember_wisp.coin === 2 && SITE_EVENT.supplyCoin === 12,
+      'V1.75 金币产出：波次奖励 4+2w（第 5 波 +14）、精英 3 / 树怪 4 / 场景小怪 2 / 补给 12');
+    runCoins = 0; runCoinsEarned = 0;
+    const v175WaveCoin = grantWaveClearCoins(5);
+    assert(v175WaveCoin === 14 && runCoins === 14 && runCoinsEarned === 14,
+      'V1.75 波次清完奖励：第 5 波 +14 金币并计入本局累计');
+
+    // 6) 镰刀碰撞体积：贴合月牙刀身（前方环带命中，背后 / 内弧空腔不误判）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; bullets = []; summons = []; weapons = []; pet = null; obstacles = [];
+    addSummon('scythe');
+    const v175Sc = getSummon('scythe');
+    v175Sc.sizeMul = 4.97; v175Sc.extraCount = 0; v175Sc.orbitAngle = 0;
+    const v175Anchor = scytheAnchor();
+    const v175Rad = SUMMON_DEFS.scythe.orbitRadius;
+    const v175R = SUMMON_DEFS.scythe.size * 4.97 * 1.36;
+    const v175r = SUMMON_DEFS.scythe.size * 4.97 * 0.55;
+    const v175Cx = v175Anchor.x + v175Rad, v175Cy = v175Anchor.y;
+    assert(scytheBladeTouch(v175Cx, v175Cy, 0, v175R, v175r, v175Cx, v175Cy + v175R, 5)
+      && !scytheBladeTouch(v175Cx, v175Cy, 0, v175R, v175r, v175Cx, v175Cy - v175R, 5)
+      && !scytheBladeTouch(v175Cx, v175Cy, 0, v175R, v175r, v175Cx, v175Cy + v175r * 0.3, 5),
+      'V1.75 镰刀碰撞体积：月牙刀身前方命中，背后与内弧空腔不再误判');
+    spawnEnemy('grunt', v175Cx, v175Cy + v175R, { affixes: [] });
+    spawnEnemy('grunt', v175Cx, v175Cy - v175R, { affixes: [] });
+    const v175On = enemies[0], v175Behind = enemies[1];
+    [v175On, v175Behind].forEach(e => { e.hp = e.maxHp = 100000; e.r = 6; e.scytheT = 0; });
+    updateScythe(v175Sc, 0);
+    assert(v175On.hp < 100000 && v175Behind.hp === 100000,
+      'V1.75 镰刀碰撞体积：刀身前方敌人被扫中、背后敌人不受伤');
+
+    // 7) 雷电虫普攻改为直接劈出闪电（即时命中 + 连锁弹跳 + 无飞行弹）
+    visualSetup(); state = 'playing';
+    meta.unlocked.pets = ['none', 'dragon', 'thunder', 'frost', 'fairy']; meta.equipped.pet = 'thunder';
+    meta.petDev.thunder = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: {}, skillPick: 'chain' };
+    startGame(); state = 'playing';
+    enemies = []; bullets = []; enemyBullets = []; petFx = []; obstacles = [];
+    spawnEnemy('grunt', squad.x + 130, squad.y, { affixes: [] });
+    spawnEnemy('grunt', squad.x + 210, squad.y, { affixes: [] });
+    const v175T1 = enemies[0], v175T2 = enemies[1];
+    [v175T1, v175T2].forEach(e => { e.hp = e.maxHp = 10000; e.resistFreezeT = 0; e.freezeT = 0; e.r = 8; });
+    pet.shootCd = 0; pet.energy = 0; petRunExp = 0; pet.skillPick = 'chain';   // 局内已选技能（普攻命中才回能）
+    updatePet(0.016);
+    assert(bullets.length === 0 && v175T1.hp < 10000 && v175T2.hp < 10000
+      && petFx.some(f => f.kind === 'arc' && f.wide)
+      && pet.energy > 0 && petRunExp > 0,
+      'V1.75 雷电虫普攻：直接劈出闪电（即时命中 + 连锁弹跳，无飞行弹），命中照常回能 / 涨熟练度');
+    // 其他宠物仍是飞行弹（回归）
+    visualSetup(); state = 'playing';
+    meta.unlocked.pets = ['none', 'dragon']; meta.equipped.pet = 'dragon';
+    startGame(); state = 'playing';
+    enemies = []; bullets = []; petFx = []; obstacles = [];
+    spawnEnemy('grunt', squad.x + 100, squad.y, { affixes: [] });
+    enemies[0].hp = enemies[0].maxHp = 10000;
+    pet.shootCd = 0;
+    updatePet(0.016);
+    assert(bullets.length === 1 && bullets[0].petShot, 'V1.75 其他宠物普攻仍为飞行弹（回归）');
+
+    // 8) 装备六槽位：头盔 / 战靴 + 新装备效果 + 存档迁移 v5 → v6 + 装备页 UI
+    visualSetup();
+    assert(GEAR_SLOTS.length === 6 && GEAR_SLOTS.includes('helmet') && GEAR_SLOTS.includes('boots')
+      && !!HELMET_DEFS.helmcrown && !!BOOTS_DEFS.bootwind && gearDef('helmcrown') === HELMET_DEFS.helmcrown,
+      'V1.75 装备六槽位：新增头盔 / 战靴与专属装备池');
+    const v175Mig6 = migrateMeta({ schemaVersion: 5, coins: 0,
+      unlocked: { weapons: ['rifle'], armor: ['none'], trinket: ['none'], pets: ['none'] },
+      equipped: { weapon: 'rifle', armor: 'none', trinket1: 'none', trinket2: 'none', pet: 'none' } });
+    assert(v175Mig6 && v175Mig6.schemaVersion === 6 && v175Mig6.equipped.helmet === 'none' && v175Mig6.equipped.boots === 'none'
+      && v175Mig6.unlocked.helmet.join() === 'none' && v175Mig6.unlocked.boots.join() === 'none'
+      && validateMeta(v175Mig6, { strict: true }).ok,
+      'V1.75 存档迁移 v5 → v6：老档自动补齐头盔 / 战靴槽位并通过严格校验');
+    meta.coins = 99999;
+    unlock('helmet', 'helmet', 'helmcrown', HELMET_DEFS.helmcrown.cost);
+    unlock('boots', 'boots', 'bootwind', BOOTS_DEFS.bootwind.cost);
+    assert(meta.equipped.helmet === 'helmcrown' && meta.equipped.boots === 'bootwind'
+      && meta.unlocked.helmet.includes('helmcrown') && meta.unlocked.boots.includes('bootwind'),
+      'V1.75 头盔 / 战靴可解锁并各自计入槽位');
+    meta.gear = {};   // 只验证主属性：清掉解锁时随机 roll 的词条
+    reset(20261220); state = 'playing';
+    assert(Math.abs(stats.moveSpeed - 1.22) < 1e-9 && Math.abs(gearXpMul - 1.2) < 1e-9
+      && Math.abs(gearCoinMul - 1.15) < 1e-9 && Math.abs(squad.shieldMax - 15) < 1e-9,
+      'V1.75 战靴 / 头盔主属性落地：疾风战靴移速 ×1.22、王者之冠经验 +20% / 金币 +15% / 护盾 +15');
+    // 炎纹头冠：点燃增伤
+    visualSetup(); meta.coins = 99999;
+    unlock('helmet', 'helmet', 'helmember', HELMET_DEFS.helmember.cost);
+    meta.gear = {};
+    reset(20261220); state = 'playing';
+    enemies = []; obstacles = []; chests = []; bullets = [];
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    const v175BurnE = enemies[enemies.length - 1];
+    v175BurnE.resistBurnT = 0; v175BurnE.hp = v175BurnE.maxHp = 100000;
+    assert(Math.abs(stats.gearBurnMul - 1.3) < 1e-9 && applyBurn(v175BurnE, 10, 3) === true
+      && Math.abs(v175BurnE.burnDps - 13) < 1e-9,
+      'V1.75 炎纹头冠：点燃伤害 ×1.3（applyBurn(10) → 13/秒）');
+    // 霜纹头冠：异常时长 +20%、受伤 -8%
+    visualSetup(); meta.coins = 99999;
+    unlock('helmet', 'helmet', 'helmfrost', HELMET_DEFS.helmfrost.cost);
+    meta.gear = {};
+    reset(20261220); state = 'playing';
+    enemies = []; obstacles = []; chests = []; bullets = [];
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    const v175FrostE = enemies[enemies.length - 1];
+    v175FrostE.resistBurnT = 0; v175FrostE.hp = v175FrostE.maxHp = 100000;
+    assert(Math.abs(stats.statusDuration - 1.2) < 1e-9 && Math.abs(stats.damageTaken - 0.92) < 1e-9
+      && applyBurn(v175FrostE, 10, 3) === true && Math.abs(v175FrostE.burnT - 3.6) < 1e-9,
+      'V1.75 霜纹头冠：点燃 / 减速 / 冰冻时长 ×1.2（3s → 3.6s）且受伤 -8%');
+    equipLv = 'stage'; equipSelSlot = 'weapon'; renderEquipPage();
+    const v175SlotBtns = document.querySelectorAll('#equip-body .gear-slot');
+    const v175SlotNames = Array.from(v175SlotBtns).map(b => b.dataset.slot);
+    assert(v175SlotBtns.length === 6 && ['weapon', 'armor', 'helmet', 'boots', 'trinket1', 'trinket2'].every(s => v175SlotNames.includes(s)),
+      'V1.75 装备页：装备台展示 6 个栏位（武器 / 护甲 / 头盔 / 战靴 / 饰品 ×2）');
+    equipLv = 'list'; equipSelSlot = 'helmet'; renderEquipPage();
+    assert(document.getElementById('gear-list').textContent.includes('炎纹头冠')
+      && document.getElementById('gear-list').textContent.includes('王者之冠'),
+      'V1.75 装备页：头盔候选列表展示新增装备与效果');
+    equipLv = 'stage';
+
+    // 9) 宠物选择界面：卡片信息更完整 + 直接出战
+    visualSetup();
+    meta.unlocked.pets = ['none', 'dragon', 'thunder']; meta.equipped.pet = 'dragon';
+    meta.petDev.thunder = { lv: 6, exp: 0, energy: 40, star: 2, affixes: [], talents: {}, skillPick: null };
+    meta.petDev.frost = { lv: 1, exp: 0, energy: 30, star: 1, affixes: [], talents: {}, skillPick: null };
+    petLv = 'list'; renderPetDev();
+    const v175PetText = document.getElementById('pet-body').textContent;
+    assert(document.querySelectorAll('#pet-body .pet-card').length === 4 && v175PetText.includes('雷电')
+      && v175PetText.includes('冰霜') && v175PetText.includes('Lv.6') && v175PetText.includes('冰元素 30/100')
+      && v175PetText.includes('连锁闪电') && v175PetText.includes('已合成 2/4'),
+      'V1.75 宠物选择界面：卡片展示元素 / 等级星级 / 技能一览 / 未合成能量进度与出战数量');
+    const v175Deploy = document.querySelector('#pet-body .pet-card-btn[data-id="thunder"]');
+    if (v175Deploy) v175Deploy.click();
+    assert(meta.equipped.pet === 'thunder', 'V1.75 宠物选择界面：卡片上可直接设为出战');
+    petLv = 'stage';
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。

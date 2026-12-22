@@ -1304,6 +1304,18 @@ button:disabled {
   color: var(--gold);
 }
 
+/* V1.75：六槽位（左：武器 / 护甲 / 头盔，右：战靴 / 饰品 ×2）压缩单卡高度 */
+.gear-stage-6 .gear-slot {
+  min-height: 58px;
+  padding: 6px 4px;
+  gap: 1px;
+}
+.gear-stage-6 .gear-slot-ico,
+.gear-stage-6 .gear-slot-ico svg {
+  width: 16px;
+  height: 16px;
+}
+
 .gear-tip {
   margin-top: 8px;
   font-size: 10px;
@@ -1405,13 +1417,81 @@ button:disabled {
   margin-top: 10px;
 }
 
-/* ===== 宠物栏（V1.31）：四张宠物卡，带小头像 / 等级 / 进化阶段 ===== */
+/* ===== 宠物栏（V1.31 四张宠物卡；V1.75 重做为更丰富的选择卡） ===== */
 .pet-slots {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
-  gap: 8px;
-  margin-top: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
 }
+
+.pet-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 8px 9px;
+  background: #11262ad9;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  transition: border-color .15s, background .15s;
+}
+
+.pet-card:hover { border-color: #82d8b866; }
+.pet-card.cur { background: #82d8b814; border-color: #82d8b8aa; }
+.pet-card.on { border-color: var(--gold); }
+.pet-card.locked { opacity: .68; }
+
+.pet-card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pet-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.pet-card .pet-slot-face {
+  width: 54px;
+  height: 54px;
+}
+
+.pet-elem {
+  font-size: 9px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  line-height: 1.4;
+}
+.pet-elem-fire { color: #ffb06b; }
+.pet-elem-lightning { color: #9de0ff; }
+.pet-elem-ice { color: #8fe3ff; }
+
+.pet-card-skills {
+  font-size: 9px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.45;
+  min-height: 26px;
+}
+
+.pet-card-btn {
+  width: 100%;
+  margin-top: 2px;
+}
+.pet-card-btn.equipped { opacity: .75; }
 
 .pet-slot {
   position: relative;
