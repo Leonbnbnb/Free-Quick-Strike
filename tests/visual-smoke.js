@@ -6320,6 +6320,242 @@ async function visualChecks() {
     assert(buildUpgradePool().some(u => u.id === 'giant-lite') && buildUpgradePool().some(u => u.id === 'giant-big'),
       'V1.77 巨人线前置：选了「生命上限 +20%」后小小 / 大大巨人才进池（补 markPick）');
 
+    // ==================== V1.78：场景 Boss（熔核巨像 / 霜牙领主）+ 宝箱怪 ====================
+    // 1) 场景 Boss 替换规则：余烬替换「冲锋者」、冰原替换「分裂者」、森林保留原版
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; obstacles = []; chests = []; wave = 10;
+    sceneId = 'ember'; sceneFadeFrom = 'ember';
+    spawnEnemy('boss', squad.x + 400, squad.y, { noDrop: true, bossAffixes: [] });
+    assert(enemies[enemies.length - 1].kind === 'ember_colossus' && BOSS_KINDS.ember_colossus.name === '熔核巨像',
+      'V1.78 场景 Boss：余烬荒原遇到原 Boss「冲锋者」时替换为熔核巨像');
+    enemies = []; wave = 40; sceneId = 'frost'; sceneFadeFrom = 'frost';
+    spawnEnemy('boss', squad.x + 400, squad.y, { noDrop: true, bossAffixes: [] });
+    assert(enemies[enemies.length - 1].kind === 'frost_lord' && BOSS_KINDS.frost_lord.name === '霜牙领主',
+      'V1.78 场景 Boss：霜雾冰原遇到原 Boss「分裂者」时替换为霜牙领主');
+    enemies = []; wave = 10; sceneId = 'forest'; sceneFadeFrom = 'forest';
+    spawnEnemy('boss', squad.x + 400, squad.y, { noDrop: true, bossAffixes: [] });
+    assert(enemies[enemies.length - 1].kind === 'charge', 'V1.78 场景 Boss：森林保留原冲锋者不替换');
+
+    // 2) 熔核巨像：被动 + 六个常驻模块 + 狂暴只改数值 / 数量
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; obstacles = []; chests = []; wave = 10;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    spawnEnemy('boss', 1100, 800, { bossKind: 'ember_colossus', noDrop: true, bossAffixes: [] });
+    const v178Eb = enemies[0];
+    v178Eb.x = 1100; v178Eb.y = 800;
+    const v178EbHp0 = v178Eb.hp;
+    hitEnemy(v178Eb, 100, 0, 0, { elem: 'fire' });
+    assert(v178Eb.hp === v178EbHp0 && !applyBurn(v178Eb, 10, 3), 'V1.78 熔核巨像被动：免疫火焰伤害与点燃');
+    hitEnemy(v178Eb, 100, 0, 0, { elem: 'ice' });
+    assert(v178Eb.hp < v178EbHp0, 'V1.78 熔核巨像被动：非火伤害照常结算');
+    v178Eb.freezeT = 0; v178Eb.resistFreezeT = 0; v178Eb.sbStaggerCd = 0; v178Eb.sbStaggerT = 0;
+    v178Eb.skillState = 'charge'; v178Eb.skillT = 0.5;
+    assert(tryApplyFreeze(v178Eb, 3) && v178Eb.sbStaggerT === 0.5 && v178Eb.sbStaggerCd === 6 && v178Eb.skillState === 'idle',
+      'V1.78 熔核巨像被动：被冰冻时僵直 0.5s（6s 内置冷却）并打断冲锋蓄力');
+    v178Eb.freezeT = 0; v178Eb.sbStaggerT = 0; v178Eb.sbStaggerCd = 0;
+    // 地火喷发：P1 3 个红圈（1.0s 预警）
+    v178Eb.sbAoeCd = 0; v178Eb.sbFanCd = 99; v178Eb.sbChargeCd = 99; v178Eb.sbSummonCd = 99; v178Eb.sbCastCd = 0; v178Eb.sbBurstNext = 0;
+    enemyStrikes = [];
+    updateSceneBoss(v178Eb, soldiers[0], 0.016);
+    const v178Erupts = enemyStrikes.filter(s => s.kind === 'erupt');
+    assert(v178Erupts.length === 3 && v178Erupts[0].r === SCENE_BOSS_CFG.ember_colossus.aoe.r
+      && Math.abs(v178Erupts[0].t - SCENE_BOSS_CFG.ember_colossus.aoe.wind) < 1e-9 && v178Erupts[0].elem === 'fire',
+      'V1.78 熔核巨像 · 地火喷发：P1 生成 3 个 1.0s 火焰红圈');
+    // 地火喷发结算：伤害 + 点燃
+    squadHp = squadMaxHp = 200; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
+    squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    soldiers[0].x = 800; soldiers[0].y = 800;
+    resolveEnemyStrike(v178Erupts[0]);
+    assert(squadHp < 200 && squad.burnT > 0, 'V1.78 地火喷发：命中圈内玩家造成伤害并点燃');
+    // 熔岩弹幕：P1 5 发火焰弹
+    v178Eb.sbFanWind = 0; v178Eb.sbFanCd = 0; v178Eb.sbAoeCd = 99; v178Eb.sbCastCd = 0; enemyBullets = [];
+    updateSceneBoss(v178Eb, soldiers[0], 0.016);
+    const v178FanWindOk = v178Eb.sbFanWind > 0;
+    updateSceneBoss(v178Eb, soldiers[0], v178Eb.sbFanWind + 0.02);
+    assert(v178FanWindOk && enemyBullets.length === 5 && enemyBullets.every(b => b.fire && b.burnT > 0),
+      'V1.78 熔核巨像 · 熔岩弹幕：0.5s 前摇后朝玩家喷 5 发火焰弹（带点燃）');
+    // 召唤余烬小怪：P1 每次 2 只、同场上限 4 只
+    enemies = [v178Eb]; enemyBullets = [];
+    v178Eb.sbFanCd = 99; v178Eb.sbFanWind = 0; v178Eb.sbAoeCd = 99; v178Eb.sbChargeCd = 99; v178Eb.sbSummonCd = 0; v178Eb.sbCastCd = 0;
+    updateSceneBoss(v178Eb, soldiers[0], 0.016);
+    assert(enemies.filter(e => e.type === 'ember_wisp' && e.summonedBy === 'ember_colossus').length === 2,
+      'V1.78 熔核巨像 · 召唤余烬小怪：P1 召出 2 只余烬鬼火');
+    for (let k = 0; k < 2; k++) { v178Eb.sbSummonCd = 0; v178Eb.sbCastCd = 0; updateSceneBoss(v178Eb, soldiers[0], 0.016); }
+    assert(enemies.filter(e => e.summonedBy === 'ember_colossus').length === 4, 'V1.78 熔核巨像 · 召唤：P1 同场上限 4 只');
+    // 熔核冲锋：蓄力 → 冲刺路径留下岩浆带
+    v178Eb.sbChargeCd = 0; v178Eb.sbCastCd = 0; v178Eb.sbSummonCd = 99; v178Eb.sbAoeCd = 99; v178Eb.sbFanCd = 99;
+    enemyStrikes = [];
+    updateSceneBoss(v178Eb, soldiers[0], 0.016);
+    assert(v178Eb.skillState === 'charge' && v178Eb.skillT >= ENEMY_WARN_MIN, 'V1.78 熔核巨像 · 熔核冲锋：进入蓄力预警');
+    for (let i = 0; i < 40 && v178Eb.skillState === 'charge'; i++) updateBoss(v178Eb, soldiers[0], 0.05);
+    for (let i = 0; i < 8; i++) updateBoss(v178Eb, soldiers[0], 0.08);
+    assert(v178Eb.dashT <= 0 && enemyStrikes.some(s => s.kind === 'zone' && s.zone === 'lava'),
+      'V1.78 熔核巨像 · 熔核冲锋：冲刺结束并在路径留下岩浆带');
+    // 岩浆带持续伤害：每 0.5s 一跳 + 点燃
+    const v178LavaZ = enemyStrikes.find(s => s.kind === 'zone' && s.zone === 'lava');
+    v178LavaZ.x = 800; v178LavaZ.y = 800; v178LavaZ.t = 2; v178LavaZ.maxT = 2; v178LavaZ.tick = 0; v178LavaZ.tickEvery = 0.5; v178LavaZ.dmg = 6;
+    squadHp = squadMaxHp = 200; squad.shield = 0; squad.invulnT = 0; stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
+    squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    soldiers[0].x = 800; soldiers[0].y = 800;
+    enemyStrikes = [v178LavaZ];
+    updateEnemyStrikes(0.51);
+    assert(squadHp < 200 && squad.burnT > 0, 'V1.78 岩浆带：每 0.5s 对圈内玩家造成火伤并点燃');
+    // 熔核爆裂：P1 每损失 20% 血触发三波火爆裂圈
+    v178Eb.sbAoeCd = 99; v178Eb.sbFanCd = 99; v178Eb.sbChargeCd = 99; v178Eb.sbSummonCd = 99; v178Eb.sbCastCd = 99;
+    v178Eb.sbBurstNext = 0.8; v178Eb.hp = v178Eb.maxHp * 0.79; v178Eb.phase2 = false; enemyStrikes = [];
+    updateSceneBoss(v178Eb, soldiers[0], 0.016);
+    const v178Bursts = enemyStrikes.filter(s => s.kind === 'burst');
+    assert(v178Bursts.length === 3 && v178Bursts.every(s => s.elem === 'fire') && Math.abs(v178Eb.sbBurstNext - 0.6) < 1e-9,
+      'V1.78 熔核巨像 · 熔核爆裂：P1 每损失 20% 血触发三波火爆裂圈');
+    // 狂暴（≤50%）：技能组不换，进入二阶段、爆裂阈值改 15%、数量增加
+    v178Eb.phase2 = false; v178Eb.hp = v178Eb.maxHp * 0.49; enemyStrikes = [];
+    v178Eb.sbBurstNext = 0.6; v178Eb.sbAoeCd = 99; v178Eb.sbFanCd = 99; v178Eb.sbChargeCd = 99; v178Eb.sbSummonCd = 99; v178Eb.sbCastCd = 99;
+    updateBoss(v178Eb, soldiers[0], 0.016);
+    assert(v178Eb.phase2 && Math.abs(v178Eb.sbBurstNext - 0.35) < 1e-9, 'V1.78 场景 Boss 狂暴：50% 血进入二阶段，爆裂阈值改 15%');
+    v178Eb.sbAoeCd = 0; v178Eb.sbCastCd = 0; v178Eb.sbFanCd = 99; v178Eb.sbChargeCd = 99; v178Eb.sbSummonCd = 99; enemyStrikes = [];
+    updateSceneBoss(v178Eb, soldiers[0], 0.016);
+    assert(enemyStrikes.filter(s => s.kind === 'erupt').length === 5, 'V1.78 熔核巨像 · 地火喷发：狂暴后 5 个红圈');
+    v178Eb.sbFanCd = 0; v178Eb.sbAoeCd = 99; v178Eb.sbCastCd = 0; enemyBullets = [];
+    updateSceneBoss(v178Eb, soldiers[0], 0.016);
+    updateSceneBoss(v178Eb, soldiers[0], 2);
+    assert(enemyBullets.length === 7 && enemyBullets.every(b => b.fire), 'V1.78 熔核巨像 · 熔岩弹幕：狂暴后 7 发');
+    enemies = [v178Eb];
+    v178Eb.sbSummonCd = 0; v178Eb.sbCastCd = 0; v178Eb.sbFanCd = 99; v178Eb.sbAoeCd = 99; v178Eb.sbChargeCd = 99;
+    updateSceneBoss(v178Eb, soldiers[0], 0.016);
+    assert(enemies.filter(e => e.summonedBy === 'ember_colossus').length === 4, 'V1.78 熔核巨像 · 召唤：狂暴后单次召 4 只');
+
+    // 3) 霜牙领主：冰免疫 / 火融化 / 寒冰吐息 / 冰晶弹幕 / 霜寒带 / 寒潮爆裂第三波冻结
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; obstacles = []; chests = []; wave = 40;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    spawnEnemy('boss', 1100, 800, { bossKind: 'frost_lord', noDrop: true, bossAffixes: [] });
+    const v178Fb = enemies[0];
+    const v178FbHp0 = v178Fb.hp;
+    hitEnemy(v178Fb, 100, 0, 0, { elem: 'ice' });
+    assert(v178Fb.hp === v178FbHp0 && !tryApplyFrost(v178Fb, FROST_MUL, FROST_TIME) && !tryApplyFreeze(v178Fb, 3),
+      'V1.78 霜牙领主被动：免疫冰霜伤害 / 霜寒 / 冰冻');
+    hitEnemy(v178Fb, 100, 0, 0, { elem: 'fire' });
+    assert(v178Fb.hp < v178FbHp0, 'V1.78 霜牙领主被动：非冰伤害照常结算');
+    v178Fb.sbMeltCd = 0; v178Fb.sbMeltT = 0; v178Fb.resistBurnT = 0; v178Fb.burnT = 0;
+    assert(applyBurn(v178Fb, 6, 3) && v178Fb.sbMeltT === 2 && v178Fb.sbMeltCd === 4,
+      'V1.78 霜牙领主被动：被点燃触发「霜甲融化」（移速 -15% 2s / 4s 内置冷却）');
+    // 寒冰吐息：扇形预警锁定方向 → 命中扇形叠霜寒 + 2 块霜寒带
+    v178Fb.x = 1000; v178Fb.y = 800; squad.x = 900; squad.y = 800; soldiers.forEach(s => { s.x = 900; s.y = 800; });
+    squadHp = squadMaxHp = 500; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0;
+    squad.freezeT = 0; squad.freezeCd = 0; squad.frostT = 0; squad.frostStacks = 0; squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
+    v178Fb.sbBreathT = 0; v178Fb.sbAoeCd = 0; v178Fb.sbFanCd = 99; v178Fb.sbChargeCd = 99; v178Fb.sbSummonCd = 99; v178Fb.sbCastCd = 0; v178Fb.sbBurstNext = 0;
+    enemyStrikes = [];
+    updateSceneBoss(v178Fb, soldiers[0], 0.016);
+    assert(v178Fb.sbBreathT > 0 && Math.abs(v178Fb.sbBreathAng - Math.PI) < 1e-6,
+      'V1.78 霜牙领主 · 寒冰吐息：1.2s 扇形预警并锁定玩家方向');
+    updateSceneBoss(v178Fb, soldiers[0], v178Fb.sbBreathT + 0.02);
+    const v178FrostZones = enemyStrikes.filter(s => s.kind === 'zone' && s.zone === 'frost');
+    assert(squadHp < 500 && squad.frostStacks > 0 && v178FrostZones.length === 2,
+      'V1.78 霜牙领主 · 寒冰吐息：命中扇形内玩家叠霜寒，并留下 2 块霜寒带');
+    // 冰晶弹幕：P1 7 发冰锥
+    v178Fb.sbFanCd = 0; v178Fb.sbAoeCd = 99; v178Fb.sbCastCd = 0; enemyBullets = [];
+    updateSceneBoss(v178Fb, soldiers[0], 0.016);
+    updateSceneBoss(v178Fb, soldiers[0], 1);
+    assert(enemyBullets.length === 7 && enemyBullets.every(b => b.ice && b.frostStacks > 0),
+      'V1.78 霜牙领主 · 冰晶弹幕：P1 射 7 发冰锥（带霜寒）');
+    // 召唤霜牙狼：P1 2 只
+    enemies = [v178Fb]; v178Fb.sbSummonCd = 0; v178Fb.sbFanCd = 99; v178Fb.sbAoeCd = 99; v178Fb.sbChargeCd = 99; v178Fb.sbCastCd = 0;
+    updateSceneBoss(v178Fb, soldiers[0], 0.016);
+    assert(enemies.filter(e => e.type === 'frost_wolf' && e.summonedBy === 'frost_lord').length === 2,
+      'V1.78 霜牙领主 · 召唤霜牙狼：P1 召出 2 只霜牙狼');
+    // 霜寒带：路径 / 吐息留下的区域每 0.5s 叠霜寒
+    v178Fb.sbSummonCd = 99; v178Fb.sbCastCd = 99;
+    enemyStrikes = []; addBossZone(v178Fb, 900, 800);
+    const v178FZ = enemyStrikes[0];
+    v178FZ.tick = 0; v178FZ.tickEvery = 0.5; v178FZ.t = 2; v178FZ.maxT = 2;
+    squad.frostT = 0; squad.frostStacks = 0; soldiers[0].x = 900; soldiers[0].y = 800;
+    updateEnemyStrikes(0.51);
+    assert(enemyStrikes.length >= 1 && squad.frostStacks > 0, 'V1.78 霜寒带：每 0.5s 给圈内玩家叠霜寒');
+    // 寒潮爆裂：三波冰环，第三波附带 1.2s 冻结
+    enemyStrikes = []; v178Fb.sbBurstNext = 0.8; v178Fb.hp = v178Fb.maxHp * 0.79;
+    v178Fb.sbAoeCd = 99; v178Fb.sbFanCd = 99; v178Fb.sbChargeCd = 99; v178Fb.sbSummonCd = 99; v178Fb.sbCastCd = 99;
+    updateSceneBoss(v178Fb, soldiers[0], 0.016);
+    const v178IcyBursts = enemyStrikes.filter(s => s.kind === 'burst');
+    assert(v178IcyBursts.length === 3 && v178IcyBursts.every(s => s.elem === 'ice') && v178IcyBursts[2].freeze === 1.2,
+      'V1.78 霜牙领主 · 寒潮爆裂：三波冰环，第三波附带 1.2s 冻结');
+    const v178Third = v178IcyBursts[2];
+    squadHp = squadMaxHp = 500; squad.invulnT = 0; squad.freezeT = 0; squad.freezeCd = 0; squad.shield = 0;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
+    v178Third.x = 900; v178Third.y = 800; soldiers[0].x = 900; soldiers[0].y = 800;
+    resolveEnemyStrike(v178Third);
+    assert(squad.freezeT >= 1.2, 'V1.78 寒潮爆裂：第三波命中额外冻结 1.2s');
+
+    // 场景 Boss 渲染：模型 / 蓄力 / 吐息扇形 / 岩浆带 / 霜寒带 / 喷发与爆裂预警
+    v178Eb.phase2 = true; v178Fb.phase2 = true;
+    v178Eb.sbFanWind = 0.3;
+    v178Fb.sbBreathT = 0.6; v178Fb.sbBreathMax = 1.2; v178Fb.sbBreathAng = Math.PI;
+    enemies = [v178Eb, v178Fb];
+    enemyStrikes = [
+      { kind: 'zone', zone: 'lava', x: 900, y: 800, r: 34, t: 2, maxT: 2, phase: 'zone', tick: 0, tickEvery: 0.5 },
+      { kind: 'zone', zone: 'frost', x: 950, y: 800, r: 34, t: 2, maxT: 2, phase: 'zone', tick: 0, tickEvery: 0.5 },
+      { kind: 'erupt', x: 900, y: 820, r: 72, t: 0.5, maxT: 1, phase: 'warn', elem: 'fire' },
+      { kind: 'burst', x: 950, y: 820, r: 140, t: 0.5, maxT: 1, phase: 'warn', elem: 'ice' },
+    ];
+    let v178BossRenderErr = '';
+    try { render(); } catch (err) { v178BossRenderErr = String((err && err.message) || err); }
+    assert(v178BossRenderErr === '', 'V1.78 场景 Boss 渲染：模型 / 弹幕前摇 / 吐息扇形 / 地面带 / 喷发与爆裂预警不抛错');
+
+    // 4) 宝箱怪：伪装宝箱触发 → 变大 → 撕咬叠层减速 → 击杀奖励
+    visualSetup(); reset(20261220); state = 'playing';
+    const v178MimicChests = chests.filter(c => c.mimic);
+    assert(v178MimicChests.length >= 1 && v178MimicChests.length <= 2 && v178MimicChests.every(c => c.r === 13),
+      'V1.78 宝箱怪：每局随机藏 1~2 个伪装宝箱（外观同普通宝箱）');
+    const v178MC = v178MimicChests[0];
+    enemies = []; enemyBullets = []; enemyStrikes = [];
+    squad.x = v178MC.x; squad.y = v178MC.y + 40; soldiers.forEach(s => { s.x = squad.x; s.y = squad.y; });
+    updateDrops(0.016);
+    assert(!chests.includes(v178MC), 'V1.78 宝箱怪：靠近 60px 触发（不会当普通宝箱直接打开）');
+    const v178Mim = enemies.find(e => e.type === 'mimic');
+    assert(!!v178Mim && v178Mim.revealT > 0 && v178Mim.r === MIMIC_CFG.revealR0 && enemyAimTier(v178Mim) === 2,
+      'V1.78 宝箱怪：触发后以 0.35s 开盖前摇登场（初始半径 18、按精英档索敌）');
+    updateMimic(v178Mim, soldiers[0], MIMIC_CFG.revealTime + 0.01);
+    assert(v178Mim.r === MIMIC_CFG.r && v178Mim.revealT <= 0,
+      'V1.78 宝箱怪：开盖后瞬间变大到 28 半径并进入战斗');
+    // 撕咬：一口两口，每口叠 1 层咬伤（-6%/层）
+    v178Mim.x = 800; v178Mim.y = 800; squad.x = 800; squad.y = 815; soldiers.forEach(s => { s.x = 800; s.y = 815; });
+    squadHp = squadMaxHp = 200; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0;
+    squad.mimicStacks = 0; squad.mimicSlowT = 0; squad.freezeT = 0; squad.freezeCd = 0;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
+    v178Mim.atkCd = 0; v178Mim.swingT = 0; v178Mim.chompLeft = 0; v178Mim.chompT = 0;
+    for (let i = 0; i < 60; i++) updateMimic(v178Mim, soldiers[0], 1 / 60);
+    assert(squad.mimicStacks === 2 && Math.abs(playerSlowMul() - (1 - MIMIC_CFG.slowPct * 2)) < 1e-9 && squadHp < 200,
+      'V1.78 宝箱怪：连续撕咬 2 口叠 2 层咬伤（每层 -6% 移速）并造成伤害');
+    assert(activeForestBuffs().includes('player-mimic') && buffLiveStatus('player-mimic').badge === '-12%',
+      'V1.78 宝箱怪：咬伤减速进入 Buff 栏并显示角标');
+    // 上限 4 层
+    for (let i = 0; i < 6; i++) applyMimicSlow(soldiers[0]);
+    assert(squad.mimicStacks === MIMIC_CFG.stackMax && Math.abs(playerSlowMul() - (1 - MIMIC_CFG.slowPct * 4)) < 1e-9,
+      'V1.78 宝箱怪：咬伤最多叠 4 层（移速 -24%）');
+    // 停止被咬后逐层掉
+    squad.mimicStacks = 2; squad.mimicSlowT = 0.1;
+    updatePlayerCombat(activePlayer, 0.2);
+    assert(squad.mimicStacks === 1 && squad.mimicSlowT === MIMIC_CFG.stackDropGap,
+      'V1.78 宝箱怪：停止被咬 3 秒后开始逐层掉落（每 1 秒 1 层）');
+    // 快照 / 联机编码
+    const v178MimSnap = JSON.parse(JSON.stringify(snapshotRun()));
+    squad.mimicStacks = 0; squad.mimicSlowT = 0;
+    assert(restoreRun(v178MimSnap) && squad.mimicStacks === 1 && Math.abs(squad.mimicSlowT - MIMIC_CFG.stackDropGap) < 1e-9,
+      'V1.78 宝箱怪：咬伤层数 / 计时随对局快照恢复');
+    enemies = [v178Mim]; enemyStrikes = [{ kind: 'zone', zone: 'lava', x: 800, y: 800, r: 34, t: 2, maxT: 2, phase: 'zone', tick: 0, tickEvery: 0.5 }];
+    const v178NetStrike = netSnapshot().strikes[0];
+    assert(v178NetStrike[0] === 3 && v178NetStrike[6] === 2, 'V1.78 联机快照：岩浆带编码为 kind=3 / phase=zone');
+    // 渲染 + 击杀奖励
+    v178Mim.hp = v178Mim.maxHp; v178Mim.swingT = 0.2; v178Mim.chompLeft = 0;
+    let v178MimRenderErr = '';
+    try { render(); v178Mim.swingT = 0; v178Mim.chompLeft = 1; render(); } catch (err) { v178MimRenderErr = String((err && err.message) || err); }
+    assert(v178MimRenderErr === '', 'V1.78 宝箱怪渲染：开盖前摇 / 连续咬合动画不抛错');
+    const v178Coins0 = runCoins, v178Applied0 = appliedIds.size;
+    v178Mim.hp = 1; hitEnemy(v178Mim, 999, 0, 0);
+    assert(v178Mim.dead && runCoins - v178Coins0 >= 32 && appliedIds.size > v178Applied0,
+      'V1.78 宝箱怪：击杀必掉 1 张已选路线卡牌 + 大金币（32~60）');
+
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
     //   平时靠 loop() 里的 devTickHud（非对局态自动收起）兜底，但**同一页面里连着跑两遍**时，
