@@ -6112,6 +6112,115 @@ async function visualChecks() {
     assert(meta.equipped.pet === 'thunder', 'V1.75 宠物选择界面：卡片上可直接设为出战');
     petLv = 'stage';
 
+    // ==================== V1.76：弹幕者机制（缺口狙击 / 弹幕符印 / 二阶段咏唱打断） ====================
+    // 1) 缺口狙击：弹幕墙后 0.45s 朝缺口方向补一轮扇射
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; obstacles = []; chests = []; bossKills = 0;
+    spawnEnemy('boss', squad.x + 300, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: [] });
+    const v176Boss = enemies[0];
+    v176Boss.burstCd = 99; v176Boss.spiralT = 0; v176Boss.burstWarnT = 0; v176Boss.phase2 = false;
+    const v176RngOrig = rngCombat;
+    try {
+      rngCombat = () => 0;           // 固定缺口起点为 0 号格（0、1 两格为缺口）
+      fireBarrageWall(v176Boss);
+      assert(enemyBullets.length === 16 && Math.abs(v176Boss.gapShotT - BARRAGE_MECH.gapDelay) < 1e-9
+        && Math.abs(v176Boss.gapShotAng - (Math.PI * 2 / 18) * 0.5) < 1e-9,
+        'V1.76 缺口狙击：18 格弹幕墙留 2 格缺口，并记录 0.45s 后朝缺口中心的补射');
+      const v176Before = enemyBullets.length;
+      updateBarrageBoss(v176Boss, soldiers[0], BARRAGE_MECH.gapDelay + 0.01);
+      const v176Added = enemyBullets.slice(v176Before);
+      assert(v176Boss.gapShotT <= 0 && v176Added.length === BARRAGE_MECH.gapFan
+        && v176Added.every(b => b.barrage && !b.shard),
+        'V1.76 缺口狙击：延迟到点后朝缺口方向补 5 发奥术裂弹扇射');
+    } finally { rngCombat = v176RngOrig; }
+
+    // 2) 弹幕符印：裂弹命中叠层（最多 3 层 / 6 秒），缩小裂弹散布，满层延迟引爆
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; obstacles = []; chests = [];
+    squadHp = squadMaxHp; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0;
+    squad.barrageSigil = 0; squad.barrageSigilT = 0;
+    const v176S = soldiers[0];
+    enemyBullets = [{ x: v176S.x, y: v176S.y, vx: 0, vy: 0, r: 6, dmg: 1, barrage: true, shard: true }];
+    updateEnemyBullets(0.016);
+    assert(squad.barrageSigil === 1 && Math.abs(squad.barrageSigilT - BARRAGE_MECH.sigilDur) < 1e-9
+      && activeForestBuffs().includes('player-sigil') && buffLiveStatus('player-sigil').badge === '×1',
+      'V1.76 弹幕符印：被奥术裂弹命中叠 1 层（持续 6 秒）并进入 Buff 栏');
+    for (let i = 0; i < 2; i++) {
+      enemyBullets = [{ x: v176S.x, y: v176S.y, vx: 0, vy: 0, r: 6, dmg: 1, barrage: true, shard: true }];
+      updateEnemyBullets(0.016);
+    }
+    assert(squad.barrageSigil === 0 && squad.barrageSigilT === 0 && enemyStrikes.length === 1
+      && enemyStrikes[0].kind === 'sigil' && Math.abs(enemyStrikes[0].r - BARRAGE_MECH.sigilBurstR) < 1e-9,
+      'V1.76 弹幕符印：叠满 3 层后在当前位置刻下 72 半径符阵并清空层数');
+    // 符印引爆伤害 & 可躲：站在阵内扣血；0.8 秒后结算
+    const v176PoolMax = squadMaxHp;
+    squadHp = v176PoolMax; squad.invulnT = 0; stats.dodge = 0; stats.damageTaken = 1;
+    const v176StrikeDmg = enemyStrikes[0].dmg;
+    updateEnemyStrikes(BARRAGE_MECH.sigilBurstDelay);
+    assert(Math.abs((v176PoolMax - squadHp) - v176StrikeDmg) < 1e-6 && enemyStrikes.length === 0,
+      'V1.76 弹幕符印：符阵到点引爆对圈内玩家结算一次伤害');
+    // 移出圈外不受伤
+    enemyStrikes = [{ kind: 'sigil', x: squad.x + 500, y: squad.y, r: BARRAGE_MECH.sigilBurstR, t: 0.2, maxT: 0.2, phase: 'warn', dmg: 12 }];
+    squadHp = v176PoolMax;
+    updateEnemyStrikes(0.3);
+    assert(squadHp === v176PoolMax && enemyStrikes.length === 0, 'V1.76 弹幕符印：引爆前走出符阵范围不会受伤');
+    // 符印层数让裂弹扇面更集中
+    const v176ShardSpan = () => {
+      enemyBullets = [];
+      splitBarrageBullet({ x: squad.x + 10, y: squad.y, vx: 100, vy: 0, dmg: 10, barrage: true, shard: false, splitN: 4 });
+      const angs = enemyBullets.map(b => Math.atan2(b.vy, b.vx));
+      const ref = angs[0];
+      let lo = Infinity, hi = -Infinity;
+      for (const a of angs) {
+        let d = a - ref;
+        d = Math.atan2(Math.sin(d), Math.cos(d));
+        lo = Math.min(lo, d); hi = Math.max(hi, d);
+      }
+      return hi - lo;
+    };
+    squad.barrageSigil = 0; const v176Span0 = v176ShardSpan();
+    squad.barrageSigil = 3; const v176Span3 = v176ShardSpan();
+    assert(v176Span3 < v176Span0 - 1e-6, 'V1.76 弹幕符印：3 层符印让裂弹绽开扇面更集中（-36% 散布）');
+    // 6 秒未续层自动清空
+    squad.barrageSigil = 2; squad.barrageSigilT = 0.05;
+    withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 0.1));
+    assert(squad.barrageSigil === 0 && squad.barrageSigilT === 0, 'V1.76 弹幕符印：6 秒到期清空层数');
+
+    // 3) 二阶段咏唱打断：读条 2.5s；打掉 10% 最大生命打断并短虚弱，否则放双缺口弹幕墙
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; obstacles = []; chests = []; bossKills = 0;
+    spawnEnemy('boss', squad.x + 300, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: [] });
+    const v176Cast = enemies[0];
+    v176Cast.phase2 = true; v176Cast.hp = v176Cast.maxHp * 0.45;
+    v176Cast.barrageCastCd = 0; v176Cast.burstCd = 99; v176Cast.burstWarnT = 0; v176Cast.spiralT = 0;
+    updateBarrageBoss(v176Cast, soldiers[0], 0.016);
+    assert(v176Cast.barrageCastT > 0 && Math.abs(v176Cast.barrageCastHp - v176Cast.maxHp * BARRAGE_MECH.castHpPct) < 1e-6,
+      'V1.76 弹幕者二阶段：进入咏唱读条（2.5 秒，打断阈值 10% 最大生命）');
+    let v176CastRenderErr = '';
+    try {
+      enemyStrikes = [{ kind: 'sigil', x: squad.x + 60, y: squad.y, r: BARRAGE_MECH.sigilBurstR, t: 0.4, maxT: 0.8, phase: 'warn', dmg: 12 }];
+      v176Cast.gapShotT = 0.2; v176Cast.gapShotAng = 0;
+      render();
+    } catch (err) { v176CastRenderErr = String((err && err.message) || err); }
+    v176Cast.gapShotT = 0; enemyStrikes = [];
+    assert(v176CastRenderErr === '', 'V1.76 弹幕者机制渲染：缺口扇区预警 / 咏唱读条 / 符阵不抛错');
+    // 打断
+    const v176Need = v176Cast.barrageCastHp;
+    hitEnemy(v176Cast, v176Need * 0.5, 0, 0);
+    const v176StillCasting = v176Cast.barrageCastT > 0;
+    hitEnemy(v176Cast, v176Need, 0, 0);
+    assert(v176StillCasting && v176Cast.barrageCastT === 0 && v176Cast.burstCd === BARRAGE_MECH.castWeak
+      && v176Cast.barrageCastCd === BARRAGE_MECH.castCd,
+      'V1.76 弹幕者咏唱：承伤不足不断；打满 10% 最大生命后打断并进入 2 秒短虚弱');
+    // 未打断 → 双缺口弹幕墙
+    enemyBullets = [];
+    v176Cast.barrageCastT = 0.01; v176Cast.barrageCastHp = 100; v176Cast.barrageCastAcc = 0;
+    updateBarrageBoss(v176Cast, soldiers[0], 0.02);
+    assert(v176Cast.barrageCastT === 0 && v176Cast.barrageCastCd === BARRAGE_MECH.castCd
+      && enemyBullets.length === BARRAGE_MECH.castWallN - 4
+      && enemyBullets.every(b => b.barrage && !b.shard),
+      'V1.76 弹幕者咏唱：未打断则放出 22 格双缺口全屏弹幕墙（留 4 格缺口 → 18 发）');
+
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
     //   平时靠 loop() 里的 devTickHud（非对局态自动收起）兜底，但**同一页面里连着跑两遍**时，

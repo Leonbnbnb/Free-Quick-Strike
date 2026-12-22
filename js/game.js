@@ -1531,7 +1531,7 @@ const BOSS_AFFIX_DEFS = {
   haste: { tier: 1, name: '迅捷', color: '#7fe0c4', desc: '首领移速 +25%，技能冷却 -20%' },
   regen: { tier: 1, name: '再生', color: '#a8e06a', desc: '首领每秒回复 0.2% 最大生命' },
   ex_charge:   { tier: 2, name: '余震',     color: '#ff9d5c', kind: 'charge',   desc: '专属：冲锋落点震波范围 +40%' },
-  ex_barrage:  { tier: 2, name: '增殖弹幕', color: '#d09bff', kind: 'barrage',  desc: '专属：分裂弹绽开为 5 发（普通 3 发）' },
+  ex_barrage:  { tier: 2, name: '增殖弹幕', color: '#d09bff', kind: 'barrage',  desc: '专属：奥术裂弹绽开为 6 发（普通 4 发）' },
   ex_summoner: { tier: 2, name: '契约加固', color: '#6fe6b0', kind: 'summoner', desc: '专属：每只契约随从提供的免伤 8% → 12%' },
   ex_splitter: { tier: 2, name: '裂变',     color: '#ffb066', kind: 'splitter', desc: '专属：分裂上限 +1，分身血量 50% → 75%' },
 };
@@ -1549,6 +1549,16 @@ const CHARGE_VULN = { pct: 0.10, dur: 3 };
 const BARRAGE_SHOT = {
   splitTime: 0.62, shardDmgMul: 0.5, shardSpread: 0.32, shardSpeedMul: 1.15, cap: 280,
   normalN: 4, exN: 6, splitAim: true,
+};
+// V1.76 弹幕者机制：缺口狙击 / 弹幕符印 / 二阶段咏唱打断
+const BARRAGE_MECH = {
+  // 缺口狙击：弹幕墙后 0.45 秒朝缺口方向补一轮扇射
+  gapDelay: 0.45, gapFan: 5, gapFanP2: 7, gapSpread: 0.17, gapSpeed: 230, gapDmg: 9,
+  // 弹幕符印：被奥术裂弹命中叠层（最多 3 层 / 6 秒），缩小裂弹散布；满层在当前位置延迟引爆（可躲）
+  sigilMax: 3, sigilDur: 6, sigilSpreadShrink: 0.12,
+  sigilBurstDelay: 0.8, sigilBurstR: 72, sigilBurstDmg: 12,
+  // 二阶段咏唱：读条 2.5 秒，期间打掉 10% 最大生命可打断（短虚弱），否则放双缺口全屏弹幕墙
+  castWind: 2.5, castHpPct: 0.10, castCd: 12, castWeak: 2.0, castWallN: 22, castWallSpeed: 210, castWallDmg: 11,
 };
 // V1.67 召唤者：契约随从为召唤者提供免伤（每只 8%，最多 5 只；专属词条 → 12%）
 const SUMMONER_BOND = { dr: 0.08, drEx: 0.12, max: 5 };
@@ -5821,6 +5831,7 @@ const FOREST_BUFFS = {
   'player-burn': { name: '灼烧', desc: '持续掉血：每 0.5 秒受到灼烧伤害（每秒 2 + 0.3×（波次-1），最高 8/秒，持续 3 秒；刷新不叠层；护盾先吸收）。' },
   'player-frost': { name: '霜寒减速', desc: '每层移速 -8%，最多 3 层（-24%），持续 3 秒（再次命中刷新时长）。' },
   'player-freeze': { name: '冰冻', desc: '被冻住：0.6 秒内无法移动；冻结结束后有 7 秒内置冷却，期间不会被再次冻住。' },
+  'player-sigil': { name: '弹幕符印', desc: '被弹幕者的奥术裂弹命中叠加符印（最多 3 层，持续 6 秒）：每层让裂弹绽开扇面更集中（-12% 散布）；叠满 3 层时在当前位置刻下符阵，0.8 秒后引爆（半径 72，12 点范围伤害，走出圈即可躲开）。' },
 };
 function forestBuffIconSvg(id) {
   if (id === 'forest-blessing') {
@@ -5864,6 +5875,9 @@ function forestBuffIconSvg(id) {
   if (id === 'player-freeze') {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l7-4 7 4v8l-7 4-7-4z"/><path d="M12 8v8M8.5 10l7 4M15.5 10l-7 4"/></svg>';
   }
+  if (id === 'player-sigil') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 9-9 9-9-9z"/><circle cx="12" cy="12" r="3.4"/><path d="M12 8.6v6.8M8.6 12h6.8"/></svg>';
+  }
   if (id === 'terrain-ember') {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19l5-8 4 4 4-9 5 13z"/><path d="M10 15l2-3 2 3"/></svg>';
   }
@@ -5890,6 +5904,7 @@ function activeForestBuffs() {
     if ((squad.freezeT || 0) > 0) list.push('player-freeze');
     if ((squad.burnT || 0) > 0) list.push('player-burn');
     if ((squad.frostT || 0) > 0 && (squad.frostStacks || 0) > 0) list.push('player-frost');
+    if ((squad.barrageSigil || 0) > 0) list.push('player-sigil');
   }
   return list;
 }
@@ -5990,6 +6005,11 @@ function buffLiveStatus(id) {
   if (id === 'player-freeze') {
     return { badge: Math.max(0, squad.freezeT || 0).toFixed(1) + 's', state: 'debuff', debuff: true,
       line: `被冻住：剩余 ${Math.max(0, squad.freezeT || 0).toFixed(1)} 秒无法移动；冻结冷却剩余 ${Math.ceil(squad.freezeCd || 0)} 秒` };
+  }
+  if (id === 'player-sigil') {
+    const st = squad.barrageSigil || 0;
+    return { badge: '×' + st, state: 'debuff', debuff: true,
+      line: `弹幕符印 ${st}/${BARRAGE_MECH.sigilMax} 层，剩余 ${Math.ceil(squad.barrageSigilT || 0)} 秒；叠满 ${BARRAGE_MECH.sigilMax} 层会引爆符阵（0.8 秒后可走出圈躲避）` };
   }
   return null;
 }
@@ -6480,6 +6500,8 @@ function restoreRun(s) {
     if (!squad.frostStacks) squad.frostStacks = 0;
     if (!squad.freezeT) squad.freezeT = 0;
     if (!squad.freezeCd) squad.freezeCd = 0;
+    if (!squad.barrageSigil) squad.barrageSigil = 0;      // V1.76：弹幕符印层数 / 计时
+    if (!squad.barrageSigilT) squad.barrageSigilT = 0;
     if (squad.altarPacts && squad.altarPacts.grit) {
       // 旧档里已订立的愈战愈勇：按 V1.73 新规则补齐无法获得护盾 / 无敌
       stats.shieldMaxMul = 0;
@@ -6625,7 +6647,7 @@ function makePlayer(id) {
   return {
     id,
     name: '',
-    squad: { x: 0, y: 0, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandUsed: false, noShieldT: 0, noHealT: 0, thirstT: 0, thirstCd: 0, weakT: 0, burnT: 0, burnDps: 0, burnTick: 0, frostT: 0, frostStacks: 0, freezeT: 0, freezeCd: 0 },
+    squad: { x: 0, y: 0, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandUsed: false, noShieldT: 0, noHealT: 0, thirstT: 0, thirstCd: 0, weakT: 0, burnT: 0, burnDps: 0, burnTick: 0, frostT: 0, frostStacks: 0, freezeT: 0, freezeCd: 0, barrageSigil: 0, barrageSigilT: 0 },
     soldiers: [],
     hp: 0, hpMax: 0,
     rootedT: 0,
@@ -6919,7 +6941,7 @@ function sanitizeLoadout(raw) {
 function reset(seed) {
   seedRun(seed);      // 新对局：重掷本局种子（随机流从零开始，种子随存档写进 meta.run.seed）；传 seed 可复现同一局
   runMode = modeSelectable(meta.mode) ? meta.mode : 'standard';   // V1.32：本局模式（未解锁的无尽模式一律退回标准）
-  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0, cageT: 0, cageTick: 0, ironGuardCd: 0, petGuardCd: 0, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandUsed: false, noShieldT: 0, noHealT: 0, thirstT: 0, thirstCd: 0, weakT: 0, burnT: 0, burnDps: 0, burnTick: 0, frostT: 0, frostStacks: 0, freezeT: 0, freezeCd: 0 };   // V1.62：铁壁霰弹 / 宠物守护 内置冷却；V1.67：冲锋者易伤层数 / 计时；V1.69：血契 / 背水一战（V1.70 补禁疗 / 回盾停滞计时；V1.71 背水一战改为本局仅一次；V1.73 饮血体质渴血 / 虚弱计时；V1.74 场景负面状态：灼烧 / 霜寒 / 冰冻）
+  squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0, cageT: 0, cageTick: 0, ironGuardCd: 0, petGuardCd: 0, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandUsed: false, noShieldT: 0, noHealT: 0, thirstT: 0, thirstCd: 0, weakT: 0, burnT: 0, burnDps: 0, burnTick: 0, frostT: 0, frostStacks: 0, freezeT: 0, freezeCd: 0, barrageSigil: 0, barrageSigilT: 0 };   // V1.62：铁壁霰弹 / 宠物守护 内置冷却；V1.67：冲锋者易伤层数 / 计时；V1.69：血契 / 背水一战（V1.70 补禁疗 / 回盾停滞计时；V1.71 背水一战改为本局仅一次；V1.73 饮血体质渴血 / 虚弱计时；V1.74 场景负面状态：灼烧 / 霜寒 / 冰冻）
   soldiers = [];
   squadHp = 0;
   squadMaxHp = 0;
@@ -9938,6 +9960,7 @@ function hitEnemy(e, dmg, burnDps, burnTime, opts) {
   e.shieldRegenT = CFG.shieldRegenDelay;            // V1.59：破盾后继续掉血同样刷新恢复计时（须连续 5 秒未受击才回盾）
   e.hp -= dmg;
   spawnDamageNumber(e.x, e.y - e.r, shown, dmgColor, big);
+  if (e.type === 'boss' && e.kind === 'barrage') damageBarrageCast(e, dmg);   // V1.76：咏唱期间承伤累计，满阈值打断
   sfxHit();
   // V1.63 美术：命中火花（普通淡金 / 暴击金色 / 处决白色；树灵祝福的持续跳伤不刷火花避免刷屏）
   if (!(opts && opts.quiet)) spawnImpactFx(e.x, e.y, exec ? '#ffffff' : (crit ? '#ffb02e' : '#fff0c2'), big);
@@ -10177,17 +10200,20 @@ function drawEnemyStrikes() {
     const p = 1 - Math.max(0, s.t) / (s.maxT || 1);          // 0 → 1
     const hot = p > 0.7;
     const isNet = s.kind === 'net';
+    const isSigil = s.kind === 'sigil';
     ctx.save();
-    // V1.51：落点预警圈按招式分色 —— 藤网（控制）青绿、落石（普攻）橙红
-    ctx.fillStyle = isNet ? `rgba(80,210,140,${0.07 + p * 0.15})` : `rgba(255,70,60,${0.08 + p * 0.16})`;
+    // V1.51：落点预警圈按招式分色 —— 藤网（控制）青绿、落石（普攻）橙红；V1.76 符印引爆紫
+    ctx.fillStyle = isSigil ? `rgba(160,90,255,${0.08 + p * 0.18})` : (isNet ? `rgba(80,210,140,${0.07 + p * 0.15})` : `rgba(255,70,60,${0.08 + p * 0.16})`);
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = isNet
-      ? (hot ? `rgba(150,255,190,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(110,230,160,0.75)')
-      : (hot ? `rgba(255,130,120,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(255,90,80,0.75)');
+    ctx.strokeStyle = isSigil
+      ? (hot ? `rgba(225,180,255,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(190,130,255,0.8)')
+      : (isNet
+        ? (hot ? `rgba(150,255,190,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(110,230,160,0.75)')
+        : (hot ? `rgba(255,130,120,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(255,90,80,0.75)'));
     ctx.lineWidth = hot ? 3.5 : 2.5;
     ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
     // 内圈收缩读条（缩到中心 = 落地）
-    ctx.strokeStyle = isNet ? `rgba(215,255,230,${0.5 + p * 0.45})` : `rgba(255,215,200,${0.5 + p * 0.45})`;
+    ctx.strokeStyle = isSigil ? `rgba(244,230,255,${0.5 + p * 0.45})` : (isNet ? `rgba(215,255,230,${0.5 + p * 0.45})` : `rgba(255,215,200,${0.5 + p * 0.45})`);
     ctx.lineWidth = 1.6;
     ctx.setLineDash([6, 5]);
     ctx.beginPath(); ctx.arc(s.x, s.y, Math.max(5, s.r * (1 - p * 0.88)), 0, Math.PI * 2); ctx.stroke();
@@ -10230,6 +10256,27 @@ function drawEnemyStrikes() {
       ctx.beginPath(); ctx.arc(0, 0, s.r * 0.82, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
+    } else if (isSigil) {
+      // V1.76 弹幕符印：中央旋转菱形符文阵（缩圈倒计时 = 引爆）
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(gameTime * 1.3);
+      ctx.strokeStyle = `rgba(224,184,255,${0.55 + p * 0.4})`;
+      ctx.lineWidth = 1.8;
+      const rr = s.r * (0.3 + p * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(0, -rr); ctx.lineTo(rr, 0); ctx.lineTo(0, rr); ctx.lineTo(-rr, 0); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, rr * 0.56, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-rr * 0.72, 0); ctx.lineTo(rr * 0.72, 0);
+      ctx.moveTo(0, -rr * 0.72); ctx.lineTo(0, rr * 0.72);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = `rgba(232,210,255,${0.5 + p * 0.4})`;
+      for (let i = 0; i < 4; i++) {
+        const a = gameTime * 2 + i * Math.PI / 2;
+        ctx.beginPath(); ctx.arc(s.x + Math.cos(a) * s.r * 0.72, s.y + Math.sin(a) * s.r * 0.72, 2.4, 0, Math.PI * 2); ctx.fill();
+      }
     } else {
       // 落石：从上方朝落点砸下的石块（随读条下降；V1.53 美术：旋转石块 + 拖尾 + 落点碎裂纹）
       const fy = s.y - (1 - p) * 110;
@@ -10368,6 +10415,13 @@ function resolveEnemyStrike(s) {
     hits.forEach(so => applyNetRoot(so));
     spawnParticles(s.x, s.y, ELITE_NET.color, hits.length ? 16 : 8);
     if (hits.length) shake = Math.min(8, shake + 2);
+  } else if (s.kind === 'sigil') {
+    // V1.76 弹幕符印引爆：0.8 秒预警符阵后对圈内玩家结算一次低伤害范围伤害（可走出圈躲开）
+    hits.forEach(so => damageSoldier(so, s.dmg, 'skill'));
+    spawnParticles(s.x, s.y, '#d09bff', 22);
+    spawnParticles(s.x, s.y, '#f2e3ff', 10);
+    sfxExplode();
+    shake = Math.min(10, shake + (hits.length ? 3 : 1));
   } else {
     hits.forEach(so => damageSoldier(so, s.dmg, 'aoe'));
     spawnBlast(s.x, s.y, s.r);
@@ -10498,15 +10552,22 @@ function splitBarrageBullet(b) {
   if (enemyBullets.length >= BARRAGE_SHOT.cap) return;
   const spd = Math.hypot(b.vx, b.vy) || 1;
   let ang = Math.atan2(b.vy, b.vx);
+  let spreadMul = 1;
   // V1.75：裂弹绽开时朝当前玩家方向扇射（不再沿原弹道直散），逼玩家横向走位
+  // V1.76：目标身上的「弹幕符印」层数会让裂弹扇面更集中（每层 -12%，最多 3 层）
   if (BARRAGE_SHOT.splitAim) {
     const tgt = nearestSoldier(b.x, b.y);
-    if (tgt) ang = Math.atan2(tgt.y - b.y, tgt.x - b.x);
+    if (tgt) {
+      ang = Math.atan2(tgt.y - b.y, tgt.x - b.x);
+      const ow = playerOf(tgt);
+      const stacks = (ow && ow.squad && ow.squad.barrageSigil) || 0;
+      spreadMul = Math.max(0.4, 1 - BARRAGE_MECH.sigilSpreadShrink * stacks);
+    }
   }
   const n = b.splitN || BARRAGE_SHOT.normalN;
   for (let i = 0; i < n; i++) {
     if (enemyBullets.length >= BARRAGE_SHOT.cap) break;
-    const a = ang + (i - (n - 1) / 2) * BARRAGE_SHOT.shardSpread;
+    const a = ang + (i - (n - 1) / 2) * BARRAGE_SHOT.shardSpread * spreadMul;
     const s = spd * BARRAGE_SHOT.shardSpeedMul;
     enemyBullets.push({
       x: b.x, y: b.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
@@ -10514,6 +10575,30 @@ function splitBarrageBullet(b) {
       barrage: true, shard: true, vamp: b.vamp || 0,
     });
   }
+}
+
+// V1.76 弹幕符印：被弹幕者的奥术裂弹命中叠 1 层（最多 3 层 / 6 秒）；满层在当前位置刻下延迟符阵（0.8 秒后炸，可躲）
+function applyBarrageSigil(soldier) {
+  const owner = playerOf(soldier);
+  if (!owner) return;
+  withCtx(owner, () => {
+    if (!soldiers.length || (squad.invulnT || 0) > 0) return;
+    const st = Math.min(BARRAGE_MECH.sigilMax, (squad.barrageSigil || 0) + 1);
+    squad.barrageSigil = st;
+    squad.barrageSigilT = BARRAGE_MECH.sigilDur;
+    if (st >= BARRAGE_MECH.sigilMax) {
+      squad.barrageSigil = 0;
+      squad.barrageSigilT = 0;
+      enemyStrikes.push({
+        kind: 'sigil', x: squad.x, y: squad.y, r: BARRAGE_MECH.sigilBurstR,
+        t: BARRAGE_MECH.sigilBurstDelay, maxT: BARRAGE_MECH.sigilBurstDelay, phase: 'warn',
+        dmg: BARRAGE_MECH.sigilBurstDmg * enemyDmgScale(),
+      });
+      spawnFloatText(squad.x, squad.y - 42, '符印引爆！', '#d09bff');
+    } else {
+      spawnFloatText(squad.x, squad.y - 40, '弹幕符印 ×' + st, '#d09bff');
+    }
+  });
 }
 
 function fireBossBurst(e) {
@@ -10535,9 +10620,10 @@ function fireBossRing(e, count, speed, dmg, offset) {
   }
 }
 
-// 瞄准扇射：朝小兵方向铺开一排子弹
-function fireBossFan(e, target, count, spread, speed, dmg) {
-  const base = target ? Math.atan2(target.y - e.y, target.x - e.x) : rngCombat() * Math.PI * 2;
+// 瞄准扇射：朝小兵方向铺开一排子弹；baseAng 可指定固定扇心（V1.76 缺口狙击用）
+function fireBossFan(e, target, count, spread, speed, dmg, baseAng) {
+  const base = baseAng !== undefined ? baseAng
+    : (target ? Math.atan2(target.y - e.y, target.x - e.x) : rngCombat() * Math.PI * 2);
   for (let i = 0; i < count; i++) {
     const a = base + (i - (count - 1) / 2) * spread;
     if (e.kind === 'barrage') makeBarrageBullet(e, a, speed, dmg);
@@ -10545,16 +10631,32 @@ function fireBossFan(e, target, count, spread, speed, dmg) {
   }
 }
 
-// 弹幕墙：整圈铺满并随机留一个缺口，必须从缺口穿过去
-function fireBarrageWall(e) {
-  // V1.75：16 发（缺口 2 格）→ 18 发（缺口 2 格，更密），弹速 150 → 190
-  const n = 18, gap = Math.floor(rngCombat() * n);
+// 弹幕墙：整圈铺满并随机留缺口，必须从缺口穿过去
+// V1.76 支持 cfg：{ count, speed, dmg, gapCount, noGapShot }（咏唱双缺口弹幕墙复用同一函数）
+function fireBarrageWall(e, cfg) {
+  const c = cfg || {};
+  const n = c.count || 18;
+  const speed = c.speed || 190;
+  const dmg = c.dmg || 11;
+  const gapCount = c.gapCount || 1;
+  const gapCells = 1 + (c.gapCells || 1);           // 每个缺口占几格（默认 2 格）
+  const start = Math.floor(rngCombat() * n);
+  const skip = new Set();
+  for (let g = 0; g < gapCount; g++) {
+    const base = (start + Math.round(g * n / gapCount)) % n;
+    for (let k = 0; k < gapCells; k++) skip.add((base + k) % n);
+  }
   for (let i = 0; i < n; i++) {
-    if (i === gap || i === (gap + 1) % n) continue;
+    if (skip.has(i)) continue;
     const a = (Math.PI * 2 / n) * i;
-    makeBarrageBullet(e, a, 190, 11);
+    makeBarrageBullet(e, a, speed, dmg);
   }
   spawnParticles(e.x, e.y, '#c08bff', 16);
+  // V1.76 缺口狙击：0.45 秒后朝第一个缺口方向补一轮瞄准扇射
+  if (!c.noGapShot) {
+    e.gapShotT = BARRAGE_MECH.gapDelay;
+    e.gapShotAng = (Math.PI * 2 / n) * (start + 0.5);
+  }
 }
 
 // ==================== 首领 AI（V1.25） ====================
@@ -10628,6 +10730,12 @@ function updateBoss(e, target, dt) {
   if (e.castT > 0) {
     e.castT -= dt;
     if (e.castT <= 0) resolveBossCast(e);
+    return;
+  }
+
+  // V1.76 弹幕者二阶段咏唱：站桩读条（不移动、不普攻），交给弹幕模块推进/结算
+  if (e.kind === 'barrage' && e.barrageCastT > 0) {
+    updateBarrageBoss(e, target, dt);
     return;
   }
 
@@ -10838,7 +10946,7 @@ function enterBossPhase2(e) {
   else if (e.kind === 'splitter') spawnMinionsAround(e, 'elite', 2);      // 分裂者：再裂出两个精英
   else if (e.kind === 'summoner') spawnMinionsAround(e, 'fast', 4, { contractMinion: true });   // V1.67：同样算契约随从
   else if (e.kind === 'charge') enterBossCharge(e, Math.max(ENEMY_WARN_MIN, BOSS_SKILL.chargeTime * 0.5 * bossCdMul(e)));  // 冲锋者：立刻起手
-  else if (e.kind === 'barrage') e.burstCd = 0.4;                    // 弹幕者：立刻开一轮
+  else if (e.kind === 'barrage') { e.burstCd = 0.4; e.barrageCastCd = 4.0; }   // 弹幕者：立刻开一轮；V1.76 稍后进入首次咏唱
 }
 
 // 冲锋者：蓄力 → 冲刺（二阶段三段连冲）→ 落点震波
@@ -10940,9 +11048,68 @@ function tryBossSplitOff(e) {
   spawnParticles(e.x, e.y, '#d35400', 14);
 }
 
+// V1.76 二阶段「咏唱」：站桩读条 2.5 秒；期间对首领造成 10% 最大生命伤害可打断（短虚弱），否则放双缺口弹幕墙
+function startBarrageCast(e) {
+  e.barrageCastT = BARRAGE_MECH.castWind;
+  e.barrageCastHp = Math.max(1, e.maxHp * BARRAGE_MECH.castHpPct);
+  e.barrageCastAcc = 0;
+  e.burstWarnT = 0;
+  e.spiralT = 0;
+  e.spiralDual = false;
+  e.gapShotT = 0;
+  spawnParticles(e.x, e.y, '#c08bff', 18);
+  spawnFloatText(e.x, e.y - e.r - 26, '咏唱！', '#d09bff');
+}
+function resolveBarrageCast(e) {
+  e.barrageCastT = 0;
+  e.barrageCastHp = 0;
+  e.barrageCastAcc = 0;
+  fireBarrageWall(e, { count: BARRAGE_MECH.castWallN, speed: BARRAGE_MECH.castWallSpeed, dmg: BARRAGE_MECH.castWallDmg, gapCount: 2, noGapShot: true });
+  spawnParticles(e.x, e.y, '#e0b3ff', 24);
+  shake = Math.min(12, shake + 4);
+  e.burstCd = 1.8;
+  e.barrageCastCd = BARRAGE_MECH.castCd;
+}
+function damageBarrageCast(e, dmg) {
+  if (!(e.barrageCastT > 0) || !(e.barrageCastHp > 0)) return;
+  e.barrageCastAcc = (e.barrageCastAcc || 0) + dmg;
+  if (e.barrageCastAcc < e.barrageCastHp) return;
+  e.barrageCastT = 0;
+  e.barrageCastHp = 0;
+  e.barrageCastAcc = 0;
+  e.barrageCastCd = BARRAGE_MECH.castCd;
+  e.burstCd = BARRAGE_MECH.castWeak;       // 短虚弱：暂停出招 2 秒
+  spawnFloatText(e.x, e.y - e.r - 24, '咏唱打断！', '#ffe066');
+  spawnParticles(e.x, e.y, '#ffe066', 18);
+  shake = Math.min(10, shake + 3);
+}
+
 // 弹幕者技能模组：环形弹幕 → 瞄准扇射 → 螺旋扫射 → 弹幕墙（V1.25：弹幕墙提前到一阶段）
-// 二阶段追加第 5 招「交叉双螺旋」
+// 二阶段追加第 5 招「交叉双螺旋」+ V1.76「咏唱打断」；弹幕墙附带缺口狙击
 function updateBarrageBoss(e, target, dt) {
+  // V1.76 缺口狙击：延迟到点朝缺口方向补一轮扇射
+  if (e.gapShotT > 0) {
+    e.gapShotT -= dt;
+    if (e.gapShotT <= 0) {
+      fireBossFan(e, target, e.phase2 ? BARRAGE_MECH.gapFanP2 : BARRAGE_MECH.gapFan,
+        BARRAGE_MECH.gapSpread, BARRAGE_MECH.gapSpeed, BARRAGE_MECH.gapDmg, e.gapShotAng);
+      spawnParticles(e.x, e.y, '#d09bff', 10);
+    }
+  }
+  // V1.76 二阶段咏唱：读条期间站桩不打弹幕，可被打断
+  if (e.phase2) {
+    if (e.barrageCastT > 0) {
+      e.barrageCastT -= dt;
+      if (e.barrageCastT <= 0) resolveBarrageCast(e);
+      return;
+    }
+    if (e.barrageCastCd === undefined) e.barrageCastCd = BARRAGE_MECH.castCd;
+    if (e.barrageCastCd > 0) e.barrageCastCd -= dt;
+    else if (e.spiralT <= 0 && e.burstWarnT <= 0) {
+      startBarrageCast(e);
+      return;
+    }
+  }
   // 螺旋扫射进行中：连续甩出旋转弹幕（双螺旋 = 同时甩出一股反向的）
   if (e.spiralT > 0) {
     e.spiralT -= dt;
@@ -11396,6 +11563,7 @@ function updateEnemyBullets(dt) {
       else {
         const bElem = b.fire ? 'fire' : (b.ice ? 'ice' : (b.burnT > 0 ? 'fire' : (b.frostStacks > 0 ? 'ice' : '')));
         damageSoldier(victim, b.dmg, 'shot', bElem);
+        if (b.barrage) applyBarrageSigil(victim);        // V1.76：弹幕者的奥术裂弹命中叠「弹幕符印」
         if (b.vamp) bossVampHeal(b.dmg);                 // V1.67 词条「吸血」：首领子弹命中回血
         // V1.74 场景小怪子弹的负面效果（按命中者所属玩家的上下文落地）
         if (b.burnT > 0 || b.frostStacks > 0 || b.freezeChance > 0) {
@@ -11906,6 +12074,7 @@ function spawnEnemy(type, px, py, opts = {}) {
     shield, shieldMax: shield, shieldRegenT: 0,
     healCd: def.healInterval || 0, giftCd: def.giftInterval || 0, sumCd: t === 'boss' ? 4 : 0,
     phase2: false, spiral: 0, spiralT: 0, spiralFireT: 0, spiralDual: false, skillIdx: 0,
+    gapShotT: 0, gapShotAng: 0, barrageCastT: 0, barrageCastHp: 0, barrageCastAcc: 0, barrageCastCd: 0,   // V1.76 弹幕者机制
     skillCd: t === 'boss' ? (kind === 'charge' ? BOSS_SKILL.firstDelay : 2) : 0,   // 非冲锋者给 2s 起手缓冲（分裂者靠它）
     skillState: 'idle', skillT: 0, chargeWind: BOSS_SKILL.chargeTime, skillDirX: 0, skillDirY: 0, skillHit: null,
     warnT: 0, burstWarnT: 0, swingT: 0, biteWind: 0,   // 出招预警倒计时（V1.35：远程 / 弹幕 / 精英近战 / 撕咬）
@@ -17191,6 +17360,46 @@ function drawEnemyWarnings(e) {
     ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 12 + k * 30, 0, Math.PI * 2); ctx.stroke();
   }
+  // V1.76 弹幕者：缺口狙击扇区预警 + 二阶段咏唱读条
+  if (e.type === 'boss' && e.kind === 'barrage') {
+    if (e.gapShotT > 0) {
+      const k = 1 - Math.max(0, Math.min(1, e.gapShotT / BARRAGE_MECH.gapDelay));
+      const ang = e.gapShotAng || 0;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.fillStyle = `rgba(180,120,255,${0.06 + k * 0.12})`;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 300, ang - 0.36, ang + 0.36); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = `rgba(215,170,255,${0.35 + k * 0.5})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * e.r, Math.sin(ang) * e.r);
+      ctx.lineTo(Math.cos(ang) * 300, Math.sin(ang) * 300);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (e.barrageCastT > 0) {
+      const wind = BARRAGE_MECH.castWind;
+      const k = 1 - Math.max(0, Math.min(1, e.barrageCastT / wind));
+      const pulse = 0.5 + 0.5 * Math.abs(Math.sin(gameTime * 14));
+      ctx.strokeStyle = `rgba(205,140,255,${0.45 + k * 0.45})`;
+      ctx.lineWidth = 3 + k * 2;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 14 + k * 36 + pulse * 4, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = `rgba(250,235,255,${0.6 + pulse * 0.35})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      // 头顶两条读条：上 = 咏唱剩余进度，下 = 打断所需伤害进度
+      const bw = 66, bh = 5, bx = e.x - bw / 2, by = e.y - e.r - 30;
+      ctx.fillStyle = 'rgba(18,8,28,0.78)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      ctx.fillStyle = '#d09bff'; ctx.fillRect(bx, by, bw * k, bh);
+      const ip = Math.min(1, (e.barrageCastAcc || 0) / (e.barrageCastHp || 1));
+      ctx.fillStyle = 'rgba(18,8,28,0.78)'; ctx.fillRect(bx - 1, by + bh + 2, bw + 2, 5);
+      ctx.fillStyle = '#ffe066'; ctx.fillRect(bx, by + bh + 3, bw * ip, 3);
+    }
+  }
 }
 
 // ==================== 敌人模型贴图缓存（V1.59 性能） ====================
@@ -18337,6 +18546,11 @@ function updatePlayerCombat(p, dt) {
     if ((squad.chargeVulnT || 0) > 0) {
       squad.chargeVulnT = Math.max(0, squad.chargeVulnT - dt);
       if (squad.chargeVulnT <= 0) squad.chargeVulnStacks = 0;
+    }
+    // V1.76：弹幕符印计时（6 秒未续上就清空层数）
+    if ((squad.barrageSigilT || 0) > 0) {
+      squad.barrageSigilT = Math.max(0, squad.barrageSigilT - dt);
+      if (squad.barrageSigilT <= 0) squad.barrageSigil = 0;
     }
     // V1.69：背水一战锁血计时（V1.71 本局仅一次，不再有冷却）；V1.70：回盾停滞 / 禁疗计时
     if ((squad.lastStandT || 0) > 0) squad.lastStandT = Math.max(0, squad.lastStandT - dt);
@@ -20819,6 +21033,7 @@ function netSnapshot() {
       burnT: r1(p.squad.burnT || 0), burnDps: r1(p.squad.burnDps || 0),
       frostT: r1(p.squad.frostT || 0), frostStacks: p.squad.frostStacks || 0,
       freezeT: r1(p.squad.freezeT || 0),
+      barrageSigil: p.squad.barrageSigil || 0, barrageSigilT: r1(p.squad.barrageSigilT || 0),
       soldiers: p.soldiers.map(s => [r1(s.x), r1(s.y)]),
       weapon: (p.weapons[0] && p.weapons[0].type) || null,
     })),
@@ -20835,7 +21050,7 @@ function netSnapshot() {
     enemyBullets: enemyBullets.map(b => [r1(b.x), r1(b.y), b.r, b.color,
       (b.net ? 1 : 0) | (b.barrage ? 2 : 0) | (b.shard ? 4 : 0)]),   // V1.67：+ 弹幕者特殊弹标记
     // V1.50：织网者落点技能（补网 / 落石）—— [kind(1=网), x, y, r, t, maxT, active?1:0]
-    strikes: enemyStrikes.map(s => [s.kind === 'net' ? 1 : 0, r1(s.x), r1(s.y), s.r, r1(s.t), r1(s.maxT || 1), s.phase === 'active' ? 1 : 0]),
+    strikes: enemyStrikes.map(s => [s.kind === 'net' ? 1 : (s.kind === 'sigil' ? 2 : 0), r1(s.x), r1(s.y), s.r, r1(s.t), r1(s.maxT || 1), s.phase === 'active' ? 1 : 0]),
     // V1.51：毁灭树人投掷物 / 种子 / 友方树灵（客机表现层用）
     ruinShots: ruinShots.map(s => [s.kind === 'ruinKick' ? 1 : 0, r1(s.tx), r1(s.ty), r1(s.sx), r1(s.sy), s.r, r1(s.t), r1(s.dur || 1)]),
     seeds: ruinSeeds.map(s => [s.kind === 'shrub' ? 1 : 0, r1(s.x), r1(s.y), r1(s.t), r1(s.maxT || 1)]),
@@ -20927,6 +21142,7 @@ function netApplySnap(dt) {
     sq.burnT = sp.burnT || 0; sq.burnDps = sp.burnDps || 0;
     sq.frostT = sp.frostT || 0; sq.frostStacks = sp.frostStacks || 0;
     sq.freezeT = sp.freezeT || 0;              // V1.74：场景负面状态显示
+    sq.barrageSigil = sp.barrageSigil || 0; sq.barrageSigilT = sp.barrageSigilT || 0;   // V1.76：弹幕符印层数
     const arr = isLocal ? soldiers : p.soldiers;
     const want = sp.soldiers || [];
     if (arr.length !== want.length) {
@@ -20961,7 +21177,7 @@ function netApplySnap(dt) {
     e.r = a[2]; e.color = a[3];
     e.net = !!(a[4] & 1); e.barrage = !!(a[4] & 2); e.shard = !!(a[4] & 4);   // V1.67：特殊弹样式
   });
-  applySnapList(enemyStrikes, s.strikes || [], k, false, (e, a) => { e.kind = a[0] ? 'net' : 'rock'; e.r = a[3]; e.t = a[4]; e.maxT = a[5]; e.phase = a[6] ? 'active' : 'warn'; });
+  applySnapList(enemyStrikes, s.strikes || [], k, false, (e, a) => { e.kind = a[0] === 1 ? 'net' : (a[0] === 2 ? 'sigil' : 'rock'); e.r = a[3]; e.t = a[4]; e.maxT = a[5]; e.phase = a[6] ? 'active' : 'warn'; });
   applySnapList(ruinShots, s.ruinShots || [], k, false, (e, a) => { e.kind = a[0] ? 'ruinKick' : 'ruinTree'; e.tx = a[1]; e.ty = a[2]; e.sx = a[3]; e.sy = a[4]; e.r = a[5]; e.t = a[6]; e.dur = a[7]; });
   applySnapList(ruinSeeds, s.seeds || [], k, false, (e, a) => { e.kind = a[0] ? 'shrub' : 'treant'; e.t = a[3]; e.maxT = a[4]; });
   applySnapList(forestAllies, s.allies || [], k, false, (e, a) => { e.r = a[3]; e.hp = 1; });
