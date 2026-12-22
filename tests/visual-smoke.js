@@ -6556,6 +6556,329 @@ async function visualChecks() {
     assert(v178Mim.dead && runCoins - v178Coins0 >= 32 && appliedIds.size > v178Applied0,
       'V1.78 宝箱怪：击杀必掉 1 张已选路线卡牌 + 大金币（32~60）');
 
+    // ==================== V1.79：短时天气 + 天气元素（本源元素） ====================
+    const v179Reset = (w) => {
+      visualSetup(); reset(20261220); state = 'playing';
+      enemies = []; enemyBullets = []; enemyStrikes = []; obstacles = []; chests = []; drops = []; bulletGone();
+      wave = w || 5;
+      squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+      stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0;
+      squad.altarPacts = {}; squad.invulnT = 0; squad.shield = 0; squad.shieldMax = 0;
+      squad.paralyzeT = 0; squad.paralyzeCd = 0; squad.thunderMarkT = 0;
+      squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+      squad.frostT = 0; squad.frostStacks = 0; squad.freezeT = 0; squad.freezeCd = 0;
+      squadHp = squadMaxHp = 200;
+      updateCamera();
+    };
+    function bulletGone() { bullets = []; }
+
+    // 1) 天气框架：池 / 触发规则 / 时长 / 结束清理 / 存档恢复
+    v179Reset(2);
+    assert(!maybeStartWeatherOnWave(), 'V1.79 天气触发：第 3 波前不会出现天气');
+    wave = 10; weatherId = ''; weatherLastWave = -999;
+    assert(!maybeStartWeatherOnWave(), 'V1.79 天气触发：Boss 波（10 的倍数）不会出现天气');
+    let v179HitWave = 0;
+    for (let w = 3; w <= 120; w++) { if (w % 10 !== 0 && weatherWaveRand(w + 29) < WEATHER_CFG.chance) { v179HitWave = w; break; } }
+    assert(v179HitWave > 0, 'V1.79 天气触发：存在 22% 概率命中的普通波次');
+    wave = v179HitWave; weatherId = ''; weatherLastWave = -999;
+    assert(maybeStartWeatherOnWave() && !!WEATHER_DEFS[weatherId], 'V1.79 天气触发：第 3 波起普通波按 22% 概率出现天气');
+    assert(!maybeStartWeatherOnWave(), 'V1.79 天气触发：同屏只会有 1 种天气');
+    weatherId = ''; weatherLastWave = v179HitWave - 1;
+    assert(!maybeStartWeatherOnWave(), 'V1.79 天气触发：两次天气至少间隔 2 波');
+    sceneId = 'forest'; assert(weatherPool().includes('spirit_wind') && !weatherPool().includes('ember_rain'), 'V1.79 天气池：森林 = 通用 4 种 + 灵风');
+    sceneId = 'ember'; assert(weatherPool().includes('ember_rain') && !weatherPool().includes('blizzard'), 'V1.79 天气池：余烬 = 通用 4 种 + 火星雨');
+    sceneId = 'frost'; assert(weatherPool().includes('blizzard') && !weatherPool().includes('spirit_wind'), 'V1.79 天气池：冰原 = 通用 4 种 + 暴风雪');
+    sceneId = 'forest';
+    assert(startWeather('thunder') && weatherDur >= WEATHER_CFG.minDur && weatherDur <= WEATHER_CFG.maxDur, 'V1.79 天气持续：12~18 秒');
+    enemies = []; enemyStrikes = [];
+    spawnWeatherMob('thunder_elem', 800, 800);
+    addWeatherZone('fog', 800, 800, 120, 8);
+    endWeather(true);
+    assert(weatherId === '' && weatherZones.length === 0 && enemies.length === 0, 'V1.79 天气结束：清掉天气区域与该天气元素');
+    assert(WEATHER_CFG.thunder.weights.player === 30 && WEATHER_CFG.thunder.weights.playerMarked === 55, 'V1.79 落雷加权：引雷时玩家候选权重 30 → 55');
+
+    // 2) 雷暴：落雷（r56 / 0.8s）→ 未命中诞生雷元素；命中雷元素进化；精英免疫充能；上限 4 只
+    v179Reset(5); startWeather('thunder', { dur: 20 });
+    enemies = []; enemyStrikes = []; weatherStrikeT = 0;
+    updateWeather(0.001);
+    const v179Ts = enemyStrikes.find(s => s.kind === 'thunder');
+    assert(!!v179Ts && v179Ts.r === 56 && Math.abs(v179Ts.maxT - 0.8) < 1e-9 && v179Ts.weather && v179Ts.elem === 'lightning',
+      'V1.79 雷暴：每 2.2s 在视野内落雷（r56 蓝圈 / 0.8s 预警）');
+    soldiers[0].x = v179Ts.x; soldiers[0].y = v179Ts.y;
+    squadHp = squadMaxHp = 200; v179Ts.para = 0;
+    resolveEnemyStrike(v179Ts);
+    const v179Te = enemies.find(e => e.type === 'thunder_elem');
+    assert(!!v179Te && v179Te.weatherMob && enemyAimTier(v179Te) === 0 && squadHp < 200,
+      'V1.79 雷暴：未命中雷元素时诞生普通雷元素（普通档、强于小怪），并命中圈内玩家');
+    const v179TeHp = v179Te.hp;
+    hitEnemy(v179Te, 99, 0, 0, { elem: 'lightning' });
+    assert(v179Te.hp === v179TeHp, 'V1.79 雷元素：免疫雷电伤害');
+    hitEnemy(v179Te, 10, 0, 0, { elem: 'fire' });
+    assert(v179Te.hp < v179TeHp, 'V1.79 雷元素：非雷伤害照常结算');
+    const v179Te2 = spawnWeatherMob('thunder_elem', 900, 800);
+    resolveEnemyStrike({ kind: 'thunder', x: 900, y: 800, r: 56, phase: 'warn', dmg: 5, elem: 'lightning', para: 0, weather: true });
+    assert(v179Te2.type === 'thunder_elem_elite' && v179Te2.hp === v179Te2.maxHp && enemyAimTier(v179Te2) === 2 && v179Te2.wmEvolveT > 0,
+      'V1.79 雷元素：被落雷再次命中 → 进化为雷元素·精英（回满血、精英档、0.5s 进化演出）');
+    const v179CntBefore = enemies.length;
+    resolveEnemyStrike({ kind: 'thunder', x: v179Te2.x, y: v179Te2.y, r: 56, phase: 'warn', dmg: 5, elem: 'lightning', para: 0, weather: true });
+    assert(v179Te2.type === 'thunder_elem_elite' && v179Te2.wmChargeT > 0 && enemies.length === v179CntBefore,
+      'V1.79 雷元素·精英：免疫再次落雷（充能电弧）且不会额外诞生新雷元素');
+    for (let i = 0; i < 8; i++) spawnWeatherMob('thunder_elem', 1000 + i * 12, 900);
+    assert(weatherMobCount('thunder') === 4, 'V1.79 天气元素：同屏最多 4 只（普通 + 精英合计）');
+    assert(ENEMY_TYPES.thunder_elem.hp > ENEMY_TYPES.grunt.hp * 1.5 && ENEMY_TYPES.thunder_elem_elite.hp > ENEMY_TYPES.elite.hp * 1.3,
+      'V1.79 天气元素数值：普通强于普通怪、精英强于精英怪');
+    soldiers[0].x = 800; soldiers[0].y = 800;
+    const v179Spot = weatherPickSpot({ player: 55, elem: 0, elite: 0, enemy: 0, random: 0 });
+    assert(Math.hypot(v179Spot.x - 800, v179Spot.y - 800) <= 86, 'V1.79 落雷加权：玩家候选落在玩家 35~85px（引雷 40~80px）内');
+    // 直接落雷命中玩家：12% 麻痹（用 para=1 强制）→ 0.35s 麻痹 + 6s 引雷
+    v179Reset(5); startWeather('thunder', { dur: 20 });
+    enemies = []; enemyStrikes = []; squadHp = squadMaxHp = 200;
+    soldiers[0].x = 800; soldiers[0].y = 800;
+    resolveEnemyStrike({ kind: 'thunder', x: 800, y: 800, r: 56, phase: 'warn', dmg: 1, elem: 'lightning', para: 1, noSpawn: true, weather: false });
+    assert(squad.paralyzeT === 0.35 && squad.paralyzeCd === 1.5 && squad.thunderMarkT === 6 && squadHp < 200,
+      'V1.79 麻痹：落雷命中玩家 → 0.35s 麻痹（1.5s 内置冷却）+ 6s 引雷');
+    assert(activeForestBuffs().includes('weather-thunder') && activeForestBuffs().includes('player-paralyze') && activeForestBuffs().includes('player-thunder')
+      && buffLiveStatus('weather-thunder').badge.endsWith('s') && buffLiveStatus('player-thunder').badge === '引雷',
+      'V1.79 天气 / 麻痹 / 引雷：进入 Buff 图标栏并显示角标与状态');
+    assert(!applyPlayerParalyze(1), 'V1.79 麻痹：内置冷却期间不会再次麻痹');
+    keys['d'] = true;
+    const v179X0 = squad.x;
+    updateSquad(0.1);
+    keys['d'] = false;
+    assert(squad.x === v179X0, 'V1.79 麻痹：麻痹期间无法移动（停顿）');
+    const v179W0 = weapons[0]; v179W0.cd = 0.5;
+    updateWeapons(0.1);
+    assert(v179W0.cd === 0.5, 'V1.79 麻痹：暂停武器攻击计时（不打断召唤物 / 持续效果）');
+    assert(weatherMobEvolve(v179Te2) === false && v179Te2.type === 'thunder_elem_elite', 'V1.79 天气元素：精英不能被重复进化');
+    // 麻痹计时推进 + 宠物计时暂停
+    visualSetup(); meta.equipped.pet = 'dragon'; reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; wave = 5;
+    squad.paralyzeT = 0.2; squad.paralyzeCd = 1.0; squad.thunderMarkT = 5;
+    if (pet) { pet.shootCd = 0.5; updatePet(0.1); }
+    assert(!!pet && pet.shootCd === 0.5, 'V1.79 麻痹：暂停宠物攻击计时');
+    updatePlayerCombat(activePlayer, 0.1);
+    assert(Math.abs(squad.paralyzeT - 0.1) < 1e-9 && Math.abs(squad.paralyzeCd - 0.9) < 1e-9 && Math.abs(squad.thunderMarkT - 4.9) < 1e-9,
+      'V1.79 麻痹 / 引雷计时：每帧正常推进');
+    // 雷元素精英：雷驰（1.6s ×1.8 / CD 5s）→ 雷驰 CD 时远处引雷（0.25s 前摇 + 脚下 0.5s 蓝圈）
+    v179Reset(5);
+    const v179TeE = spawnWeatherMob('thunder_elem_elite', 1200, 800);
+    enemies = [v179TeE]; enemyStrikes = [];
+    updateWeatherMob(v179TeE, soldiers[0], 0.016);
+    assert(v179TeE.wmDashT > 0 && v179TeE.wmDashCd === 5, 'V1.79 雷元素·精英：距离远时先「雷驰」（1.6s 加速 ×1.8、内置 CD 5s）');
+    v179TeE.wmDashT = 0; v179TeE.wmDashCd = 3; v179TeE.wmStrikeCd = 0; v179TeE.x = 1200; v179TeE.y = 800;
+    updateWeatherMob(v179TeE, soldiers[0], 0.016);
+    assert(v179TeE.wmCastT > 0, 'V1.79 雷元素·精英：雷驰在 CD 且距离远 → 进入引雷前摇');
+    updateWeatherMob(v179TeE, soldiers[0], 0.3);
+    const v179CastStrike = enemyStrikes.find(s => s.kind === 'thunder');
+    assert(!!v179CastStrike && v179CastStrike.r === 50 && Math.abs(v179CastStrike.maxT - 0.5) < 1e-9
+      && v179CastStrike.noSpawn && v179CastStrike.src === v179TeE && v179CastStrike.para === 0.10,
+      'V1.79 雷元素·精英 · 引雷：0.25s 前摇后在玩家脚下生成 r50 / 0.5s 蓝色电圈（短前摇、10% 麻痹、不诞生新雷元素）');
+    // 普通雷元素近战：0.45s 前摇 → 80px 电苗
+    enemies = []; enemyStrikes = [];
+    const v179TeN = spawnWeatherMob('thunder_elem', 820, 800);
+    squadHp = squadMaxHp = 200; squad.shield = 0; squad.invulnT = 0; squad.paralyzeT = 0; squad.paralyzeCd = 0;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
+    soldiers[0].x = 800; soldiers[0].y = 800;
+    v179TeN.atkCd = 0; v179TeN.swingT = 0;
+    updateWeatherMob(v179TeN, soldiers[0], 0.016);
+    assert(v179TeN.swingT > 0, 'V1.79 雷元素：近战 0.45s 前摇（身体伸电苗）');
+    updateWeatherMob(v179TeN, soldiers[0], 0.5);
+    assert(squadHp < 200, 'V1.79 雷元素：近战电苗命中 80px 内的玩家');
+
+    // 3) 浓雾：雾区 r120 / 8s；雾区内射程 -20% / 弹速 -20% / 散布 +15%；雾灵被新雾区覆盖进化
+    v179Reset(5); startWeather('fog', { dur: 20 });
+    enemies = []; enemyStrikes = []; weatherZoneT = 0; weatherMobT = 99;
+    updateWeather(0.001);
+    const v179Fz = weatherZones.find(z => z.kind === 'fog');
+    assert(!!v179Fz && v179Fz.r === 120 && Math.abs(v179Fz.maxT - 8) < 1e-9, 'V1.79 浓雾：每 4s 凝出雾区（r120 / 8s）');
+    v179Fz.x = 800; v179Fz.y = 800; v179Fz.r = 120;
+    soldiers[0].x = 800; soldiers[0].y = 800;
+    assert(playerFogActive() && Math.abs(playerWeaponRange({ rangeMul: 1 }, WEAPON_DEFS.rifle) - WEAPON_DEFS.rifle.range * 0.8) < 1e-6,
+      'V1.79 浓雾：雾区内玩家武器射程 -20%');
+    bullets = [];
+    fireWeapon(weapons[0], 800, 800, { x: 900, y: 800 }, { spent: false });
+    const v179Fb = bullets[bullets.length - 1];
+    const v179RifleSpeed = WEAPON_DEFS[weapons[0].type].speed * (weapons[0].speedMul || 1) * 0.8;
+    assert(!!v179Fb && Math.abs(Math.hypot(v179Fb.vx, v179Fb.vy) - v179RifleSpeed) < 1e-6,
+      'V1.79 浓雾：雾区内弹速 -20%（散布 ×1.15）');
+    weatherZoneT = 99; weatherMobT = 0;
+    updateWeather(0.001);
+    const v179FogMob = enemies.find(e => e.type === 'fog_wisp');
+    assert(!!v179FogMob && weatherMobCount('fog') === 1, 'V1.79 浓雾：每 12s 凝出雾灵');
+    weatherAddZone('fog', { x: v179FogMob.x, y: v179FogMob.y });
+    assert(v179FogMob.type === 'fog_elder', 'V1.79 浓雾：雾灵被新雾区覆盖 → 进化为雾影长老');
+
+    // 4) 酸雨：酸池 r50 / 5s；池内虚弱（伤害 -10% / 治疗 -30% / 护盾恢复 -40%、无持续掉血）；酸蚀幼体进化
+    v179Reset(5); startWeather('acid', { dur: 20 });
+    enemies = []; enemyStrikes = []; weatherZoneT = 0; weatherMobT = 99;
+    updateWeather(0.001);
+    const v179Az = weatherZones.find(z => z.kind === 'acid');
+    assert(!!v179Az && v179Az.r === 50 && Math.abs(v179Az.maxT - 5) < 1e-9, 'V1.79 酸雨：每 3s 生成酸池（r50 / 5s）');
+    v179Az.x = 800; v179Az.y = 800; v179Az.r = 50;
+    squadHp = squadMaxHp = 1000; soldiers[0].x = 800; soldiers[0].y = 800;
+    assert(acidWeakOn(), 'V1.79 酸雨：站在酸池内进入虚弱');
+    const v179HpBeforeAcid = squadHp;
+    updateWeather(1);
+    assert(squadHp === v179HpBeforeAcid, 'V1.79 酸雨：酸池不造成持续掉血');
+    // 伤害 -10%
+    enemies = []; spawnEnemy('grunt', 900, 900, { hpMul: 80, devPeaceful: true });
+    const v179Dummy = enemies[0]; v179Dummy.hp = v179Dummy.maxHp = 10000;
+    soldiers[0].x = 400; soldiers[0].y = 400; squad.x = 400; squad.y = 400;
+    let v179HpA = v179Dummy.hp; hitEnemy(v179Dummy, 100, 0, 0); const v179DmgOut = v179HpA - v179Dummy.hp;
+    soldiers[0].x = 800; soldiers[0].y = 800; squad.x = 800; squad.y = 800;
+    v179HpA = v179Dummy.hp; hitEnemy(v179Dummy, 100, 0, 0); const v179DmgIn = v179HpA - v179Dummy.hp;
+    assert(Math.abs(v179DmgIn - v179DmgOut * 0.9) < 1e-6, 'V1.79 酸雨：酸池内虚弱 → 造成伤害 -10%');
+    // 治疗 -30%
+    squadHp = 100; healSquad(100);
+    assert(Math.abs(squadHp - 170) < 1e-6, 'V1.79 酸雨：酸池内治疗 -30%');
+    // 护盾恢复 -40%
+    squad.shieldMax = 100; squad.shield = 0; squad.shieldRegenTimer = 0; squad.noShieldT = 0;
+    updateShield(1);
+    assert(Math.abs(squad.shield - 7 * 0.6) < 1e-6, 'V1.79 酸雨：酸池内护盾恢复 -40%');
+    // 幼体 + 进化
+    enemies = []; weatherMobT = 0;
+    updateWeather(0.01);
+    const v179Grub = enemies.find(e => e.type === 'acid_grub');
+    assert(!!v179Grub, 'V1.79 酸雨：每 2.5s 冒酸蚀幼体');
+    weatherAddZone('acid', { x: v179Grub.x, y: v179Grub.y });
+    assert(v179Grub.type === 'acid_behemoth', 'V1.79 酸雨：酸蚀幼体被新酸池覆盖 → 进化为酸蚀巨怪');
+
+    // 5) 血月：敌方移速 +15% / 出怪量 -20%；血池 r60 / 6s 冒血仆；血仆被血池覆盖进化血卫
+    v179Reset(6);
+    const v179Int0 = spawnInterval();
+    startWeather('blood', { dur: 20 });
+    const v179Int1 = spawnInterval();
+    assert(Math.abs(v179Int1 / v179Int0 - 1.25) < 1e-9, 'V1.79 血月：出怪量 -20%（出怪间隔 ×1.25）');
+    enemies = []; spawnEnemy('grunt', 900, 800, {});
+    const v179Ge = enemies[0];
+    assert(Math.abs(enemySpeed(v179Ge) / v179Ge.speed - 1.15) < 1e-9, 'V1.79 血月：敌方移速 +15%');
+    weatherZoneT = 0; weatherMobT = 99;
+    updateWeather(0.001);
+    const v179Bz = weatherZones.find(z => z.kind === 'blood');
+    assert(!!v179Bz && v179Bz.r === 60 && Math.abs(v179Bz.maxT - 6) < 1e-9, 'V1.79 血月：每 5s 生成血池（r60 / 6s）');
+    v179Bz.x = 800; v179Bz.y = 800; v179Bz.spawnT = 0;
+    updateWeather(0.01);
+    const v179Thrall = enemies.find(e => e.type === 'blood_thrall');
+    assert(!!v179Thrall, 'V1.79 血月：血池持续冒出 ~ 血仆');
+    weatherAddZone('blood', { x: v179Thrall.x, y: v179Thrall.y });
+    assert(v179Thrall.type === 'blood_guard', 'V1.79 血月：血仆被血池覆盖 → 进化为血卫');
+    assert(WEATHER_CFG.blood.mimicChance === 0.30 && WEATHER_CFG.blood.eliteChance > 0, 'V1.79 血月：新宝箱 30% 为宝箱怪 / 普通出怪可提前出精英');
+
+    // 6) 火星雨：每 1.8s 3 个火星点（r55 / 0.9s）；命中点燃；余烬火灵免疫火并被命中进化
+    v179Reset(5); startWeather('ember_rain', { dur: 20 });
+    enemies = []; enemyStrikes = []; weatherMobT = 99; weatherStrikeT = 0;
+    updateWeather(0.001);
+    const v179Embers = enemyStrikes.filter(s => s.kind === 'ember');
+    assert(v179Embers.length === 3 && v179Embers.every(s => s.r === 55 && Math.abs(s.maxT - 0.9) < 1e-9 && s.elem === 'fire'),
+      'V1.79 火星雨：每 1.8s 在视野内落 3 个火星点（r55 / 0.9s 预警）');
+    soldiers[0].x = v179Embers[0].x; soldiers[0].y = v179Embers[0].y;
+    squadHp = squadMaxHp = 200; squad.shield = 0; squad.invulnT = 0; squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    enemies = [];
+    resolveEnemyStrike(v179Embers[0]);
+    assert(squadHp < 200 && squad.burnT > 0, 'V1.79 火星雨：命中圈内玩家造成火伤并点燃 2 秒');
+    enemies = [];
+    const v179Es = spawnWeatherMob('ember_sprite', 900, 800);
+    const v179EsHp = v179Es.hp;
+    hitEnemy(v179Es, 60, 0, 0, { elem: 'fire' });
+    assert(v179Es.hp === v179EsHp, 'V1.79 余烬火灵：免疫火焰伤害');
+    soldiers[0].x = 100; soldiers[0].y = 100;
+    resolveEnemyStrike({ kind: 'ember', x: 900, y: 800, r: 55, phase: 'warn', dmg: 5, elem: 'fire', burnT: 2, weather: true });
+    assert(v179Es.type === 'ember_lord' && enemyAimTier(v179Es) === 2, 'V1.79 火星雨：余烬火灵被火星点命中 → 进化为余烬领主');
+
+    // 7) 暴风雪：全场移速 -10% / 射程 -10% / 弹速 -15%；冰晶落点 + 霜灵进化
+    v179Reset(5); startWeather('blizzard', { dur: 20 });
+    assert(weatherEnemySpeedMul() === 0.9 && weatherPlayerMoveMul() === 0.9 && weatherWeaponRangeMul() === 0.9 && weatherBulletMul() === 0.85,
+      'V1.79 暴风雪：全场移速 -10% / 射程 -10% / 弹速 -15%');
+    enemies = []; enemyStrikes = []; weatherMobT = 99; weatherStrikeT = 0;
+    updateWeather(0.001);
+    const v179Ice = enemyStrikes.find(s => s.kind === 'blizzard');
+    assert(!!v179Ice && v179Ice.r === 52 && Math.abs(v179Ice.maxT - 0.8) < 1e-9 && v179Ice.elem === 'ice',
+      'V1.79 暴风雪：每 3.2s 落冰晶（r52 / 0.8s 预警）');
+    soldiers[0].x = v179Ice.x; soldiers[0].y = v179Ice.y;
+    squadHp = squadMaxHp = 200; squad.shield = 0; squad.invulnT = 0; squad.frostT = 0; squad.frostStacks = 0;
+    squad.freezeT = 0; squad.freezeCd = 0;
+    v179Ice.freezeChance = 1;
+    resolveEnemyStrike(v179Ice);
+    assert(squadHp < 200 && squad.frostStacks > 0 && squad.freezeT > 0, 'V1.79 暴风雪冰晶：命中圈内玩家造成冰伤 + 霜寒 + 低概率冻结');
+    enemies = [];
+    const v179Fw2 = spawnWeatherMob('frost_wraith', 900, 800);
+    const v179FwHp = v179Fw2.hp;
+    hitEnemy(v179Fw2, 60, 0, 0, { elem: 'ice' });
+    assert(v179Fw2.hp === v179FwHp && !tryApplyFrost(v179Fw2, 0.6, 2), 'V1.79 霜灵：免疫冰霜伤害 / 霜寒');
+    soldiers[0].x = 100; soldiers[0].y = 100;
+    resolveEnemyStrike({ kind: 'blizzard', x: 900, y: 800, r: 52, phase: 'warn', dmg: 5, elem: 'ice', frost: 1, freezeChance: 0, weather: true });
+    assert(v179Fw2.type === 'frost_elder', 'V1.79 暴风雪：霜灵被冰晶命中 → 进化为霜灵长老');
+    enemies = []; weatherMobT = 0;
+    updateWeather(0.01);
+    assert(!!enemies.find(e => e.type === 'frost_wraith'), 'V1.79 暴风雪：每 5s 诞生霜灵');
+
+    // 8) 灵风：每 6s 换风向；子弹受侧向加速度；不生成天气元素
+    v179Reset(5); startWeather('spirit_wind', { dur: 20 });
+    enemies = []; enemyStrikes = []; weatherWindT = 0; weatherWindAng = 0;
+    updateWeather(0.001);
+    assert(weatherWindT > 0 && Number.isFinite(weatherWindAng), 'V1.79 灵风：每 6s 切换一次风向');
+    for (let i = 0; i < 8; i++) updateWeather(1);
+    assert(enemies.length === 0 && weatherZones.length === 0, 'V1.79 灵风：不生成天气元素 / 区域');
+    weatherWindAng = Math.PI / 2;
+    const v179WindB = { x: 0, y: 0, vx: 300, vy: 0 };
+    applyWindToBullet(v179WindB, 0.1);
+    assert(v179WindB.vy > 0 && Math.abs(v179WindB.vx - 300) < 1e-6, 'V1.79 灵风：子弹受到约 110 px/s² 的侧向加速度');
+
+    // 9) 快照 / 旧档兼容 / 联机编码
+    v179Reset(5); startWeather('fog', { dur: 20 });
+    weatherAddZone('fog', { x: 800, y: 800 }); weatherT = 7.5; enemies = [];
+    const v179Snap = JSON.parse(JSON.stringify(snapshotRun()));
+    weatherId = ''; weatherT = 0; weatherZones = [];
+    assert(restoreRun(v179Snap) && weatherId === 'fog' && Math.abs(weatherT - 7.5) < 1e-9
+      && weatherZones.length === 1 && weatherZones[0].kind === 'fog',
+      'V1.79 天气：天气状态与区域随对局快照恢复');
+    const v179Old = JSON.parse(JSON.stringify(snapshotRun()));
+    delete v179Old.weatherId; delete v179Old.weatherT; delete v179Old.weatherDur; delete v179Old.weatherLastWave;
+    delete v179Old.weatherWindAng; delete v179Old.weatherWindT; delete v179Old.weatherStrikeT; delete v179Old.weatherZoneT;
+    delete v179Old.weatherMobT; delete v179Old.weatherZones;
+    delete v179Old.squad.paralyzeT; delete v179Old.squad.paralyzeCd; delete v179Old.squad.thunderMarkT;
+    weatherId = 'acid'; weatherZones = [{ kind: 'acid', x: 800, y: 800, r: 50, t: 4, maxT: 5 }];
+    assert(restoreRun(v179Old) && weatherId === '' && weatherZones.length === 0 && squad.paralyzeT === 0 && squad.thunderMarkT === 0,
+      'V1.79 旧快照（无天气 / 麻痹字段）→ 默认无天气、无麻痹');
+    weatherId = 'thunder'; weatherT = 5; weatherDur = 10; weatherWindAng = 1;
+    weatherZones = [{ kind: 'acid', x: 800, y: 800, r: 50, t: 4, maxT: 5 }];
+    enemyStrikes = [
+      { kind: 'thunder', x: 800, y: 800, r: 56, t: 0.5, maxT: 0.8, phase: 'warn' },
+      { kind: 'ember', x: 810, y: 800, r: 55, t: 0.5, maxT: 0.9, phase: 'warn' },
+      { kind: 'blizzard', x: 820, y: 800, r: 52, t: 0.5, maxT: 0.8, phase: 'warn' },
+    ];
+    const v179Net = netSnapshot();
+    assert(v179Net.weather === 'thunder' && v179Net.wzones.length === 1 && v179Net.wzones[0][0] === 1
+      && v179Net.strikes.map(a => a[0]).join(',') === '8,9,10',
+      'V1.79 联机快照：天气 id / 天气区域 / 雷暴·火星雨·暴风雪落点编码');
+
+    // 10) 渲染：6 系天气元素（含精英 / 前摇 / 雷驰 / 进化 / 充能）与天气滤镜 / 区域 / 落点 / 风向条
+    v179Reset(5);
+    enemies = [];
+    Object.keys(WEATHER_MOB_CFG).forEach((t, i) => spawnEnemy(t, 650 + (i % 4) * 70, 650 + Math.floor(i / 4) * 90, {}));
+    enemies.forEach((e, i) => {
+      e.swingT = 0.2; e.wmCastT = i % 3 === 0 ? 0.15 : 0; e.wmDashT = i % 4 === 0 ? 0.5 : 0;
+      e.wmEvolveT = i % 5 === 0 ? 0.25 : 0; e.wmChargeT = i % 6 === 0 ? 0.2 : 0; e.wmAttackFxT = i % 2 ? 0.1 : 0;
+    });
+    enemyStrikes = [
+      { kind: 'thunder', x: 800, y: 800, r: 56, t: 0.4, maxT: 0.8, phase: 'warn' },
+      { kind: 'ember', x: 760, y: 800, r: 55, t: 0.4, maxT: 0.9, phase: 'warn' },
+      { kind: 'blizzard', x: 840, y: 800, r: 52, t: 0.4, maxT: 0.8, phase: 'warn' },
+    ];
+    weatherZones = [
+      { kind: 'fog', x: 800, y: 820, r: 120, t: 5, maxT: 8 },
+      { kind: 'acid', x: 850, y: 820, r: 50, t: 3, maxT: 5 },
+      { kind: 'blood', x: 900, y: 820, r: 60, t: 3, maxT: 6 },
+    ];
+    let v179RenderErr = '';
+    try {
+      for (const wid of Object.keys(WEATHER_DEFS)) { weatherId = wid; weatherT = 10; weatherDur = 10; weatherWindAng = 0.5; render(); }
+      weatherId = 'thunder'; weatherT = 10; weatherDur = 10; render();
+    } catch (err) { v179RenderErr = String((err && err.message) || err); }
+    assert(v179RenderErr === '', 'V1.79 天气渲染：7 种天气滤镜 / 风向条 / 雾区酸池血池 / 天气落点 / 12 种天气元素与全部动作状态不抛错');
+    assert(forestBuffIconSvg('weather-thunder') !== forestBuffIconSvg('weather-fog') && forestBuffIconSvg('player-paralyze') !== forestBuffIconSvg('player-thunder'),
+      'V1.79 天气 / 麻痹 / 引雷：Buff 图标各自独立');
+
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
     //   平时靠 loop() 里的 devTickHud（非对局态自动收起）兜底，但**同一页面里连着跑两遍**时，
