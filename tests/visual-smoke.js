@@ -1341,7 +1341,12 @@ async function visualChecks() {
     }
     visualOrientation(false);
     assert(document.querySelectorAll('.dev-tab').length === 4, '调试面板有四个分页');
+    // V1.77：卡牌页默认「只看当前可选（遵守前置）」，取消勾选后才列出全量卡牌
+    const devStrictBox = document.getElementById('dev-card-strict');
+    assert(devStrictBox && devStrictBox.checked, '卡牌页默认只看当前可选（遵守前置）');
+    devStrictBox.checked = false;
     assert(devCardCatalog().length > 60, '忽略前置时列出全量卡牌');
+    devStrictBox.checked = true;
     document.querySelector('.dev-tab[data-devtab="card"]').click();
     assert(document.getElementById('dev-card-list').children.length > 20, '卡牌页渲染卡牌按钮');
     devClearEnemies();
@@ -1439,8 +1444,12 @@ async function visualChecks() {
     devTickHud(0.016);
     document.querySelector('.dev-tab[data-devtab="card"]').click();
     devSelectedCardId = '';
+    // V1.77：这里要覆盖「点一下选中 / 取消」，临时取消严格模式拿全量列表
+    const devStrictBox2 = document.getElementById('dev-card-strict');
+    devStrictBox2.checked = false;
     devRenderCards();
     assert(document.querySelectorAll('#dev-card-list .dev-card').length > 20, '卡牌页渲染卡牌按钮');
+    devStrictBox2.checked = true;
     assert(document.getElementById('dev-card-apply').disabled, '没选中时「应用选中」不可用');
     document.querySelectorAll('#dev-card-list .dev-card')[0].click();
     assert(devSelectedCardId !== '' && document.querySelectorAll('#dev-card-list .dev-card.picked').length === 1,
@@ -6220,6 +6229,96 @@ async function visualChecks() {
       && enemyBullets.length === BARRAGE_MECH.castWallN - 4
       && enemyBullets.every(b => b.barrage && !b.shard),
       'V1.76 弹幕者咏唱：未打断则放出 22 格双缺口全屏弹幕墙（留 4 格缺口 → 18 发）');
+
+    // ==================== V1.77：玩家地形判定按脚底落点 + 前置补齐 ====================
+    // 1) 地形判定统一用「脚底落点」（身体中心在圈外、脚底在圈内 → 命中；反之不命中）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; obstacles = []; chests = []; weapons = [];
+    wave = 1;
+    terrains = [{ type: 'miasma', x: 800, y: 800, r: 120, seed: 1 }];
+    squad.x = 800; squad.y = 800;
+    squadMaxHp = squadHp = 100; squad.shieldMax = 0; squad.shield = 0; squad.invulnT = 0;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; stats.bodyMul = 1;
+    const v177Foot = charRadius() * 0.95;
+    const v177Fp = playerFootPos();
+    assert(v177Fp.x === squad.x && Math.abs(v177Fp.y - (squad.y + v177Foot)) < 1e-9,
+      'V1.77 脚底落点：x 取身体中心、y 下移 0.95×角色半径');
+    // 身体中心在圈外（距圆心 124 > 120）、脚底在圈内（110.7 < 120）→ 照常受伤
+    squad.x = 800; squad.y = 800 - 120 - 4;
+    terrainTickT = 0;
+    updateTerrains(0.5);
+    assert(Math.abs((100 - squadHp) - 3) < 1e-6,
+      'V1.77 毒雾：身体中心在圈外但脚底在圈内时照常结算伤害');
+    // 身体中心在圈内（112 < 120）、脚底在圈外（125.3 > 120）→ 不再受伤
+    squadHp = 100; terrainTickT = 0;
+    squad.x = 800; squad.y = 800 + 120 - 8;
+    updateTerrains(0.5);
+    assert(squadHp === 100, 'V1.77 毒雾：身体中心在圈内但脚底在圈外时不受伤');
+    // 泥沼 / 冰面移速同样按脚底落点判定
+    terrains = [{ type: 'swamp', x: 800, y: 800, r: 120, seed: 1 }];
+    squad.y = 800 - 120 - 4;
+    const v177MulIn = terrainPlayerMoveMul();
+    squad.y = 800 + 120 - 8;
+    const v177MulOut = terrainPlayerMoveMul();
+    assert(Math.abs(v177MulIn - 0.85) < 1e-9 && v177MulOut === 1,
+      'V1.77 泥沼移速：脚底在圈内 ×0.85，仅身体中心在圈内（脚底在圈外）×1');
+    // 余烬裂缝喷发同样按脚底落点判定
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; drops = []; obstacles = []; chests = []; weapons = [];
+    wave = 1;
+    terrains = [{ type: 'ember', x: 800, y: 800, r: 120, seed: 1 }];
+    squadMaxHp = squadHp = 100; squad.shieldMax = 0; squad.shield = 0; squad.invulnT = 0;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; stats.bodyMul = 1;
+    sceneId = 'ember'; sceneFadeFrom = 'ember'; sceneFadeT = 0;   // 余烬场景才会结算裂缝喷发
+    const v177EmberT = terrains[0];
+    const v177EmberOff = terrainRand((v177EmberT.seed || 1) >>> 0, 7) * TERRAIN_DEFS.ember.cycle;
+    const v177SaveGT = gameTime;
+    gameTime = TERRAIN_DEFS.ember.cycle - v177EmberOff + TERRAIN_DEFS.ember.warn + 0.1;
+    squad.x = 800; squad.y = 800 + 120 - 8;         // 中心在圈内、脚底在圈外
+    terrainTickT = TERRAIN_DEFS.ember.tick - 0.01;
+    updateTerrains(0.02);
+    assert(squadHp === 100, 'V1.77 余烬裂缝：仅身体中心在圈内（脚底在圈外）不结算喷发伤害');
+    squadHp = 100; squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0; terrainTickT = TERRAIN_DEFS.ember.tick - 0.01;
+    squad.y = 800 - 120 - 4;                        // 中心在圈外、脚底在圈内
+    updateTerrains(0.02);
+    gameTime = v177SaveGT;
+    assert(Math.abs((100 - squadHp) - 3.6) < 1e-6 && squad.burnT > 2.9,
+      'V1.77 余烬裂缝：身体中心在圈外但脚底在圈内时照常喷发伤害并点燃');
+
+    // 2) 霜冻路线前置：霜冻附魔 → 冻伤 → 凛冬 严格逐级解锁（正常升级卡池）
+    visualSetup(); reset(20261220); state = 'playing';
+    const v177PoolIds = () => buildUpgradePool().map(u => u.id);
+    let v177Ids = v177PoolIds();
+    assert(v177Ids.includes('enchant-frost') && !v177Ids.includes('frostbite') && !v177Ids.includes('winter'),
+      'V1.77 霜冻路线前置：未选「霜冻附魔」时卡池只有霜冻附魔（没有冻伤 / 凛冬）');
+    applyUpgradeCard(buildUpgradePool().find(u => u.id === 'enchant-frost'));
+    v177Ids = v177PoolIds();
+    assert(v177Ids.includes('frostbite') && !v177Ids.includes('winter'),
+      'V1.77 霜冻路线前置：选了「霜冻附魔」后才出「冻伤」，还没选冻伤时不出「凛冬」');
+    applyUpgradeCard(buildUpgradePool().find(u => u.id === 'frostbite'));
+    v177Ids = v177PoolIds();
+    assert(v177Ids.includes('winter'), 'V1.77 霜冻路线前置：选了「冻伤」后才出「凛冬」');
+    assert(cardAffinityOf({ id: 'enchant-frost' }) === 'frost' && cardAffinityOf({ id: 'frostbite' }) === 'frost'
+      && cardAffinityOf({ id: 'winter' }) === 'frost', 'V1.77 霜冻路线：三张卡归入 frost 亲和线');
+
+    // 3) 调试面板「卡牌任选」默认遵守前置（不再默认列出冻伤 / 凛冬）
+    visualSetup(); reset(20261220); state = 'playing';
+    const v177Strict = document.getElementById('dev-card-strict');
+    assert(v177Strict && v177Strict.checked, 'V1.77 调试卡牌页默认只看当前可选（遵守前置）');
+    const v177CatStrict = devCardCatalog();
+    assert(!v177CatStrict.some(c => c.id === 'frostbite') && !v177CatStrict.some(c => c.id === 'winter'),
+      'V1.77 调试卡牌列表默认不列出前置未满足的冻伤 / 凛冬');
+    v177Strict.checked = false;
+    assert(devCardCatalog().some(c => c.id === 'frostbite'), 'V1.77 取消勾选后才列出全量卡牌（含冻伤）');
+    v177Strict.checked = true;
+
+    // 4) 巨人线前置补记：「生命上限 +20%」现在会写完 pickCount，小小 / 大大巨人才进池
+    visualSetup(); reset(20261220); state = 'playing';
+    assert(!buildUpgradePool().some(u => u.id === 'giant-lite' || u.id === 'giant-big'),
+      'V1.77 巨人线前置：没选「生命上限 +20%」时不出现小小 / 大大巨人');
+    applyUpgradeCard(buildUpgradePool().find(u => u.id === 'hp'));
+    assert(buildUpgradePool().some(u => u.id === 'giant-lite') && buildUpgradePool().some(u => u.id === 'giant-big'),
+      'V1.77 巨人线前置：选了「生命上限 +20%」后小小 / 大大巨人才进池（补 markPick）');
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。

@@ -3764,7 +3764,8 @@ function buildUpgradePool() {
 
   // 生存 / 功能型选项
   pool.push({ id: 'speed', name: '移速 +12%', desc: '部队移动更快', weight: W_LOW, apply() { stats.moveSpeed *= 1.12; } });
-  pool.push({ id: 'hp', name: '生命上限 +20%', desc: '小兵更抗打（血池上限同步提升）', weight: W_MED, apply() { stats.maxHp *= 1.2; const before = squadMaxHp; refreshSquadPool(); squadHp += Math.max(0, squadMaxHp - before); } });
+  // V1.77：补 markPick('hp') —— 之前漏记，导致巨人线前置 cardLv('hp') > 0 永远不成立
+  pool.push({ id: 'hp', name: '生命上限 +20%', desc: '小兵更抗打（血池上限同步提升）', weight: W_MED, apply() { markPick('hp'); stats.maxHp *= 1.2; const before = squadMaxHp; refreshSquadPool(); squadHp += Math.max(0, squadMaxHp - before); } });
   pool.push({ id: 'heal', name: '医疗包', desc: '全队回复 40% 生命', weight: W_LOW, apply() { healAll(CFG.healAmount); } });
   // V1.53：增援卡已移除（队伍规模固定）；弹速固定为武器数值（弹速卡已移除）
   pool.push({ id: 'pickup', name: '拾取范围 +30%', desc: '经验光球磁吸更远', weight: W_NORM, apply() { stats.pickupRange *= 1.3; } });
@@ -4406,9 +4407,18 @@ function terrainAt(x, y, type) {
   }
   return null;
 }
-function terrainPlayerMoveMul(x, y) {
+// V1.77：玩家地形判定统一用「脚底落点」——角色绘制以身体中心为原点，脚底在下方约 0.95×绘制半径处。
+// 之前用身体中心判毒雾 / 余烬 / 泥沼 / 冰面，会出现「看着人已经在圈外了还在掉血 / 减速」的错位。
+function playerFootPos() {
+  return { x: squad.x, y: squad.y + charRadius() * 0.95 };
+}
+function playerTerrainAt(type) {
+  const p = playerFootPos();
+  return terrainAt(p.x, p.y, type);
+}
+function terrainPlayerMoveMul() {
   if (!terrains.length) return 1;
-  const t = terrainAt(x, y);
+  const t = playerTerrainAt();
   if (!t) return 1;
   const d = TERRAIN_DEFS[t.type];
   return d && d.movePlayer !== undefined ? d.movePlayer : 1;
@@ -4620,7 +4630,7 @@ function updateTerrains(dt) {
     withCtx(p, () => {
       if (p.terrainTipCd > 0) p.terrainTipCd = Math.max(0, p.terrainTipCd - dt);
       if (!soldiers.length) { p.terrainIn = null; return; }
-      const t = terrainAt(squad.x, squad.y);
+      const t = playerTerrainAt();
       const type = t ? t.type : null;
       if (type && type !== p.terrainIn && !(p.terrainTipCd > 0)) {
         const def = TERRAIN_DEFS[type];
@@ -4641,7 +4651,7 @@ function updateTerrains(dt) {
   for (const p of players) {
     withCtx(p, () => {
       if (!soldiers.length) return;
-      if (!terrainAt(squad.x, squad.y, 'miasma')) return;
+      if (!playerTerrainAt('miasma')) return;
       damageSoldier(soldiers[0], playerDmg, 'terrain');
     });
   }
@@ -4660,7 +4670,7 @@ function updateTerrains(dt) {
     for (const p of players) {
       withCtx(p, () => {
         if (!soldiers.length) return;
-        const t = terrainAt(squad.x, squad.y, 'ember');
+        const t = playerTerrainAt('ember');
         if (!t || emberEruptPhase(t) !== 2) return;
         damageSoldier(soldiers[0], emberDmg, 'burn', 'fire');
         applyPlayerBurn(playerBurnDps(), edef.burnDur);
@@ -5982,7 +5992,7 @@ function buffLiveStatus(id) {
     return { badge: '冰', state: 'up', line: `当前场景：霜雾冰原。${SCENE_DEFS.frost.rule}` };
   }
   if (id === 'terrain-ember') {
-    const t = terrainAt(squad.x, squad.y, 'ember');
+    const t = playerTerrainAt('ember');
     const ph = t ? emberEruptPhase(t) : 0;
     const w = Math.max(1, wave || 1);
     const dmg = Math.round((TERRAIN_DEFS.ember.playerBase + TERRAIN_DEFS.ember.playerPerWave * (w - 1)) * 10) / 10;
@@ -7206,7 +7216,7 @@ function updateSquad(dt) {
   if (mx || my) {
     const l = Math.hypot(mx, my);
     const dx = mx / l, dy = my / l;
-    const step = moveSpeed() * terrainPlayerMoveMul(squad.x, squad.y) * playerSlowMul() * dt;   // V1.64：泥沼 / 浅水减速；V1.74：霜寒减速
+    const step = moveSpeed() * terrainPlayerMoveMul() * playerSlowMul() * dt;   // V1.64：泥沼 / 浅水减速；V1.74：霜寒减速；V1.77：按脚底落点判定地形
     squad.x += dx * step;
     squad.y += dy * step;
     // 首局引导第 1 步：累计走出一小段就算「会移动了」
