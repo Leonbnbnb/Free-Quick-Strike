@@ -71,8 +71,8 @@ async function visualChecks() {
     gameOver(); assert(state === 'gameover', '结算页');
     // V1.34：好友与头像
     // 存档结构 v2 → v3：老档自动补上头像，默认「用角色外观」
-    assert(META_SCHEMA === 6 && migrateMeta({ schemaVersion: 2 }).avatar.kind === 'char',
-      'V1.75 存档结构 v6；v2 老档迁移到 v3 时补上头像，默认「用角色外观」');
+    assert(META_SCHEMA === 7 && migrateMeta({ schemaVersion: 2 }).avatar.kind === 'char',
+      'V1.81 存档结构 v7；v2 老档迁移到 v3 时补上头像，默认「用角色外观」');
     assert(normalizeMeta({ avatar: { kind: 'monster', type: '不存在' } }).avatar.kind === 'char'
       && normalizeMeta({ avatar: 'oops' }).avatar.kind === 'char'
       && normalizeMeta({ avatar: { kind: 'monster', type: 'treant' } }).avatar.kind === 'char',
@@ -1541,7 +1541,7 @@ async function visualChecks() {
       '一局实战里世界 / 战斗 / 表现三条流都被取用（+'
       + (rngCount.world - rng0.world) + ' / +' + (rngCount.combat - rng0.combat) + ' / +' + (rngCount.fx - rng0.fx) + '）');
     // V1.32：存档结构版本 + 迁移流程（旧档自动迁移，不需要用户做任何事）
-    assert(META_SCHEMA === 6 && schemaVersionOf({}) === 1 && schemaVersionOf({ schemaVersion: 3 }) === 3,
+    assert(META_SCHEMA === 7 && schemaVersionOf({}) === 1 && schemaVersionOf({ schemaVersion: 3 }) === 3,
       '存档结构版本：没有版本号的老档按 v1 处理');
     const oldSave = migrateMeta({ coins: 5, run: { v: 1, squad: {}, stats: {} } });
     assert(!!oldSave && oldSave.schemaVersion === META_SCHEMA, '旧档读入时自动盖上当前结构版本号');
@@ -5242,18 +5242,18 @@ async function visualChecks() {
       && document.querySelector('#merchant-items [data-mact="craftmenu"]').disabled,
       'V1.73 献祭换取祭坛专属武器：再扣 20% 上限（80 → 64），换成祭焰炮，仍保留子弹加成；两项各自限一次');
     closeSiteEvent();
-    // 武器数值与开火：血月弩双发穿透 / 祭焰炮爆裂 60px + 点燃 4/s×1.5s
-    assert(WEAPON_DEFS.bloodbow.baseCount === 2 && WEAPON_DEFS.bloodbow.pierce === 1
-      && WEAPON_DEFS.pyre.aoe === 60 && WEAPON_DEFS.pyre.burnDps === 4 && WEAPON_DEFS.pyre.burnTime === 1.5,
-      'V1.73 祭坛专属武器数值：血月弩双发穿透、祭焰炮爆裂 60px + 点燃 4/s×1.5s');
+    // 武器数值与开火（V1.80 加强）：血月弩双发穿透（穿透 2）/ 祭焰炮爆裂 76px + 点燃 6/s×2s
+    assert(WEAPON_DEFS.bloodbow.baseCount === 2 && WEAPON_DEFS.bloodbow.pierce === 2
+      && WEAPON_DEFS.pyre.aoe === 76 && WEAPON_DEFS.pyre.burnDps === 6 && WEAPON_DEFS.pyre.burnTime === 2,
+      'V1.80 祭坛专属武器数值：血月弩双发穿透（穿透 2）、祭焰炮爆裂 76px + 点燃 6/s×2s');
     bullets = []; weapons = [makeWeapon('bloodbow')];
     fireWeapon(weapons[0], squad.x, squad.y, { x: squad.x + 120, y: squad.y }, { spent: false });
-    assert(bullets.length === 2 && bullets.every(b => b.wtype === 'bloodbow' && b.pierce === 1),
-      'V1.73 血月弩：一轮 2 发穿透弩矢');
+    assert(bullets.length === 2 && bullets.every(b => b.wtype === 'bloodbow' && b.pierce === 2),
+      'V1.80 血月弩：一轮 2 发穿透弩矢（穿透 2）');
     bullets = []; weapons = [makeWeapon('pyre')];
     fireWeapon(weapons[0], squad.x, squad.y, { x: squad.x + 120, y: squad.y }, { spent: false });
-    assert(bullets.length === 1 && bullets[0].aoe === 60 && bullets[0].burnDps === 4 && bullets[0].burnTime === 1.5,
-      'V1.73 祭焰炮：子弹带 60px 爆裂范围与 4/s×1.5s 点燃');
+    assert(bullets.length === 1 && bullets[0].aoe === 76 && bullets[0].burnDps === 6 && bullets[0].burnTime === 2,
+      'V1.80 祭焰炮：子弹带 76px 爆裂范围与 6/s×2s 点燃');
     let v173bArtThrew = false;
     try { render(); } catch (err) { v173bArtThrew = true; }
     assert(!v173bArtThrew, 'V1.73 渲染：祭坛专属武器（血月弩 / 祭焰炮）握持模型不抛错');
@@ -5270,8 +5270,9 @@ async function visualChecks() {
     devForcePool = true;
     const v173bDevPool = buildUpgradePool();
     devForcePool = v173bForce0;
-    assert(!v173bDevPool.some(c => /^(bloodbow|pyre)-/.test(c.id)),
-      'V1.73 祭坛专属武器不进调试卡池（不生成专属武器强化卡）');
+    const v173bAltarCards = v173bDevPool.filter(c => /^(bloodbow|pyre)-/.test(c.id)).map(c => c.id).sort().join(',');
+    assert(v173bAltarCards === 'bloodbow-extra,pyre-furnace',
+      'V1.80 祭坛专属武器：调试卡池只列出两张专属卡（不生成通用武器强化卡）');
     const v173bMeta = normalizeMeta({ unlocked: { weapons: ['rifle', 'bloodbow', 'pyre'] }, equipped: { weapon: 'bloodbow' } });
     assert(!v173bMeta.unlocked.weapons.includes('bloodbow') && !v173bMeta.unlocked.weapons.includes('pyre')
       && v173bMeta.equipped.weapon === 'rifle',
@@ -6055,7 +6056,7 @@ async function visualChecks() {
     const v175Mig6 = migrateMeta({ schemaVersion: 5, coins: 0,
       unlocked: { weapons: ['rifle'], armor: ['none'], trinket: ['none'], pets: ['none'] },
       equipped: { weapon: 'rifle', armor: 'none', trinket1: 'none', trinket2: 'none', pet: 'none' } });
-    assert(v175Mig6 && v175Mig6.schemaVersion === 6 && v175Mig6.equipped.helmet === 'none' && v175Mig6.equipped.boots === 'none'
+    assert(v175Mig6 && v175Mig6.schemaVersion === META_SCHEMA && v175Mig6.equipped.helmet === 'none' && v175Mig6.equipped.boots === 'none'
       && v175Mig6.unlocked.helmet.join() === 'none' && v175Mig6.unlocked.boots.join() === 'none'
       && validateMeta(v175Mig6, { strict: true }).ok,
       'V1.75 存档迁移 v5 → v6：老档自动补齐头盔 / 战靴槽位并通过严格校验');
@@ -6328,10 +6329,18 @@ async function visualChecks() {
     spawnEnemy('boss', squad.x + 400, squad.y, { noDrop: true, bossAffixes: [] });
     assert(enemies[enemies.length - 1].kind === 'ember_colossus' && BOSS_KINDS.ember_colossus.name === '熔核巨像',
       'V1.78 场景 Boss：余烬荒原遇到原 Boss「冲锋者」时替换为熔核巨像');
+    enemies = []; wave = 20; sceneId = 'ember'; sceneFadeFrom = 'ember';
+    spawnEnemy('boss', squad.x + 400, squad.y, { noDrop: true, bossAffixes: [] });
+    assert(enemies[enemies.length - 1].kind === 'ember_colossus',
+      'V1.79 修订：余烬荒原第 20 波（原弹幕者）同样替换为熔核巨像');
     enemies = []; wave = 40; sceneId = 'frost'; sceneFadeFrom = 'frost';
     spawnEnemy('boss', squad.x + 400, squad.y, { noDrop: true, bossAffixes: [] });
     assert(enemies[enemies.length - 1].kind === 'frost_lord' && BOSS_KINDS.frost_lord.name === '霜牙领主',
       'V1.78 场景 Boss：霜雾冰原遇到原 Boss「分裂者」时替换为霜牙领主');
+    enemies = []; wave = 10; sceneId = 'frost'; sceneFadeFrom = 'frost';
+    spawnEnemy('boss', squad.x + 400, squad.y, { noDrop: true, bossAffixes: [] });
+    assert(enemies[enemies.length - 1].kind === 'frost_lord',
+      'V1.79 修订：霜雾冰原第 10 波（原冲锋者）同样替换为霜牙领主');
     enemies = []; wave = 10; sceneId = 'forest'; sceneFadeFrom = 'forest';
     spawnEnemy('boss', squad.x + 400, squad.y, { noDrop: true, bossAffixes: [] });
     assert(enemies[enemies.length - 1].kind === 'charge', 'V1.78 场景 Boss：森林保留原冲锋者不替换');
@@ -6572,30 +6581,58 @@ async function visualChecks() {
     };
     function bulletGone() { bullets = []; }
 
-    // 1) 天气框架：池 / 触发规则 / 时长 / 结束清理 / 存档恢复
+    // 1) 天气框架（V1.79 修订）：小概率排期 / 动态时长 / 无播报 / 可跨波 / 结束清理
     v179Reset(2);
-    assert(!maybeStartWeatherOnWave(), 'V1.79 天气触发：第 3 波前不会出现天气');
-    wave = 10; weatherId = ''; weatherLastWave = -999;
-    assert(!maybeStartWeatherOnWave(), 'V1.79 天气触发：Boss 波（10 的倍数）不会出现天气');
-    let v179HitWave = 0;
-    for (let w = 3; w <= 120; w++) { if (w % 10 !== 0 && weatherWaveRand(w + 29) < WEATHER_CFG.chance) { v179HitWave = w; break; } }
-    assert(v179HitWave > 0, 'V1.79 天气触发：存在 22% 概率命中的普通波次');
-    wave = v179HitWave; weatherId = ''; weatherLastWave = -999;
-    assert(maybeStartWeatherOnWave() && !!WEATHER_DEFS[weatherId], 'V1.79 天气触发：第 3 波起普通波按 22% 概率出现天气');
-    assert(!maybeStartWeatherOnWave(), 'V1.79 天气触发：同屏只会有 1 种天气');
-    weatherId = ''; weatherLastWave = v179HitWave - 1;
-    assert(!maybeStartWeatherOnWave(), 'V1.79 天气触发：两次天气至少间隔 2 波');
+    assert(!maybeStartWeatherOnWave(), 'V1.79 修订：第 5 波前不会出现天气');
+    assert(WEATHER_CFG.fromWave === 5 && WEATHER_CFG.gapMin === 6 && WEATHER_CFG.gapMax === 12
+      && WEATHER_CFG.minDur === 8 && WEATHER_CFG.shortMax === 20 && WEATHER_CFG.midMax === 45 && WEATHER_CFG.maxDur === 90,
+      'V1.79 修订：天气改为排期式（首场第 5 波起、间隔 6~12 波）与动态时长（8~90 秒）');
+    assert(weatherNextWave >= 5 && weatherNextWave <= 8, 'V1.79 修订：首场天气排在第 5~8 波（随机抖动）');
+    weatherId = ''; wave = weatherNextWave; weatherLastWave = -999; weatherNextWave = wave;
+    const v179Ban0 = banner.text;
+    assert(maybeStartWeatherOnWave() && !!WEATHER_DEFS[weatherId] && banner.text === v179Ban0,
+      'V1.79 修订：到达排期波次才触发天气（不再每波掷概率），且不播报横幅');
+    assert(!maybeStartWeatherOnWave(), 'V1.79 修订：同屏只会有 1 种天气');
+    const v179DurNow = weatherDur;
+    assert(v179DurNow >= WEATHER_CFG.minDur && v179DurNow <= WEATHER_CFG.maxDur, 'V1.79 修订：天气持续时间动态落在 8~90 秒');
+    weatherId = ''; wave = 10; weatherNextWave = 10; weatherLastWave = -999;
+    assert(!maybeStartWeatherOnWave() && weatherNextWave === 11, 'V1.79 修订：Boss 波不触发天气，排期顺延到下一波');
+    // 动态分段时长：短 / 中 / 长三档都会出现
+    let v179DMin = 1e9, v179DMax = 0, v179DShort = 0, v179DLong = 0;
+    for (let i = 0; i < 240; i++) {
+      wave = 11 + i; weatherLastWave = i * 3;
+      const d = weatherDurRoll();
+      v179DMin = Math.min(v179DMin, d); v179DMax = Math.max(v179DMax, d);
+      if (d <= WEATHER_CFG.shortMax) v179DShort++;
+      if (d >= WEATHER_CFG.midMax) v179DLong++;
+    }
+    assert(v179DMin >= WEATHER_CFG.minDur - 1e-6 && v179DMax <= WEATHER_CFG.maxDur + 1e-6 && v179DShort > 0 && v179DLong > 0,
+      'V1.79 修订：天气时长动态分段随机（短 8~20s / 长 45~90s 都会出现）');
     sceneId = 'forest'; assert(weatherPool().includes('spirit_wind') && !weatherPool().includes('ember_rain'), 'V1.79 天气池：森林 = 通用 4 种 + 灵风');
     sceneId = 'ember'; assert(weatherPool().includes('ember_rain') && !weatherPool().includes('blizzard'), 'V1.79 天气池：余烬 = 通用 4 种 + 火星雨');
     sceneId = 'frost'; assert(weatherPool().includes('blizzard') && !weatherPool().includes('spirit_wind'), 'V1.79 天气池：冰原 = 通用 4 种 + 暴风雪');
     sceneId = 'forest';
-    assert(startWeather('thunder') && weatherDur >= WEATHER_CFG.minDur && weatherDur <= WEATHER_CFG.maxDur, 'V1.79 天气持续：12~18 秒');
+    weatherId = ''; weatherLastWave = 7; wave = 7;
+    assert(startWeather('thunder') && weatherDur >= WEATHER_CFG.minDur && weatherDur <= WEATHER_CFG.maxDur, 'V1.79 修订：默认天气时长落在 8~90 秒');
+    const v179Ban1 = banner.text;
     enemies = []; enemyStrikes = [];
     spawnWeatherMob('thunder_elem', 800, 800);
     addWeatherZone('fog', 800, 800, 120, 8);
-    endWeather(true);
+    endWeather(false);
     assert(weatherId === '' && weatherZones.length === 0 && enemies.length === 0, 'V1.79 天气结束：清掉天气区域与该天气元素');
+    assert(banner.text === v179Ban1 && weatherNextWave >= 13 && weatherNextWave <= 19,
+      'V1.79 修订：天气结束不播报横幅，并排下一次天气（间隔 6~12 波）');
     assert(WEATHER_CFG.thunder.weights.player === 30 && WEATHER_CFG.thunder.weights.playerMarked === 55, 'V1.79 落雷加权：引雷时玩家候选权重 30 → 55');
+    // 天气可跨普通波持续，仅在进入 Boss 波时提前结束
+    v179Reset(7);
+    startWeather('fog', { dur: 60 });
+    enemies = []; enemyStrikes = []; bossArena = null; spawnTimer = 999; waveT = WAVE_TIME - 0.001;
+    updateSpawning(0.01);
+    assert(wave === 8 && weatherId === 'fog', 'V1.79 修订：天气可跨普通波持续（不随清波提前结束）');
+    wave = 9; waveT = WAVE_TIME - 0.001; spawnTimer = 999; enemies = [];
+    updateSpawning(0.01);
+    assert(wave === 10 && weatherId === '', 'V1.79 修订：进入 Boss 波（10 的倍数）时提前结束天气');
+    enemies = []; enemyStrikes = [];
 
     // 2) 雷暴：落雷（r56 / 0.8s）→ 未命中诞生雷元素；命中雷元素进化；精英免疫充能；上限 4 只
     v179Reset(5); startWeather('thunder', { dur: 20 });
@@ -6878,6 +6915,387 @@ async function visualChecks() {
     assert(v179RenderErr === '', 'V1.79 天气渲染：7 种天气滤镜 / 风向条 / 雾区酸池血池 / 天气落点 / 12 种天气元素与全部动作状态不抛错');
     assert(forestBuffIconSvg('weather-thunder') !== forestBuffIconSvg('weather-fog') && forestBuffIconSvg('player-paralyze') !== forestBuffIconSvg('player-thunder'),
       'V1.79 天气 / 麻痹 / 引雷：Buff 图标各自独立');
+
+    // ==================== V1.79 修订：雷电麻痹独立表现 ====================
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; wave = 5;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
+    squad.paralyzeT = 0; squad.paralyzeCd = 0;
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    const vparE = enemies[0];
+    vparE.hp = vparE.maxHp = 5000;
+    assert(typeof tryApplyParalyze === 'function' && tryApplyParalyze(vparE, 0.45)
+      && Math.abs(vparE.paralyzeT - 0.45) < 1e-9 && vparE.freezeT === 0 && vparE.resistParaT > 0,
+      'V1.79 修订：雷电麻痹独立于冰冻（写 paralyzeT / resistParaT，不写 freezeT）');
+    const vparX = vparE.x;
+    moveEnemy(vparE, { x: 700, y: 800 }, 1);
+    assert(vparE.x === vparX, 'V1.79 修订：麻痹期间敌人无法移动');
+    const vparResistBefore = vparE.resistParaT;
+    assert(!tryApplyParalyze(vparE, 0.45) && vparE.resistParaT === vparResistBefore, 'V1.79 修订：麻痹抗性期间不会连续触发');
+    updateEnemies(0.1);
+    assert(Math.abs(vparE.paralyzeT - 0.35) < 1e-9, 'V1.79 修订：麻痹计时逐帧衰减');
+    const vparImm = spawnWeatherMob('thunder_elem', 1000, 800);
+    assert(!!vparImm && !tryApplyParalyze(vparImm, 0.45) && !vparImm.paralyzeT, 'V1.79 修订：免疫雷电的雷元素不吃麻痹');
+    // 雷电虫普攻（雷击）触发麻痹而不是冰冻
+    visualSetup(); meta.equipped.pet = 'thunder'; reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; wave = 5;
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    const vparPetE = enemies[0]; vparPetE.hp = vparPetE.maxHp = 5000;
+    const vparOldChance = PET_DEFS.thunder.stunChance;
+    PET_DEFS.thunder.stunChance = 1;
+    try { petBasicElement({ elem: 'lightning' }, vparPetE, 5); } finally { PET_DEFS.thunder.stunChance = vparOldChance; }
+    assert(!!pet && pet.type === 'thunder' && vparPetE.paralyzeT > 0 && vparPetE.freezeT === 0,
+      'V1.79 修订：雷电虫普攻触发麻痹（电弧停顿），不再套用冰冻');
+    // 雷电场持续结算：同样写麻痹、不写冰冻
+    spawnEnemy('grunt', 800, 800, { devPeaceful: true });
+    const vparFieldE = enemies[enemies.length - 1];
+    vparFieldE.paralyzeT = 0; vparFieldE.resistParaT = 0;
+    petFxTick({ x: 800, y: 800, r: 160, dmg: 1, stunChance: 1, stunTime: 0.4 });
+    assert(vparFieldE.paralyzeT > 0 && vparFieldE.freezeT === 0, 'V1.79 修订：雷电场触发麻痹而非冰冻');
+    // 渲染：麻痹走独立电弧，不画冰壳
+    enemies = []; spawnEnemy('grunt', 800, 800, { devPeaceful: true });
+    enemies[0].paralyzeT = 0.4; enemies[0].freezeT = 0;
+    let vparRenderErr = '';
+    try { render(); } catch (err) { vparRenderErr = String((err && err.message) || err); }
+    assert(vparRenderErr === '' && typeof drawEnemyParalyzed === 'function', 'V1.79 修订：麻痹独立电弧渲染不抛错');
+    // 联机快照 bitmask 第 8 位表示麻痹
+    enemies = []; spawnEnemy('grunt', 800, 800, { devPeaceful: true });
+    enemies[0].paralyzeT = 0.4; enemies[0].freezeT = 0;
+    const vparSnap = netSnapshot();
+    assert(vparSnap.enemies.length === 1 && (vparSnap.enemies[0][7] & 8) === 8 && (vparSnap.enemies[0][7] & 4) === 0,
+      'V1.79 修订：联机快照用独立状态位同步麻痹（不与冰冻位混用）');
+
+    // ==================== V1.79b：六张武器 / 冰系协同卡 ====================
+    visualSetup(); reset(20261220); state = 'playing';
+    const v179bIds = ['syn-arc-shot', 'syn-burn-shotgun', 'syn-laser-frost', 'syn-pierce-fire', 'syn-frost-scythe', 'syn-frost-sword'];
+    assert(v179bIds.every(id => { const b = BOSS_BUFFS.find(x => x.id === id); return !!b && b.synergy && b.once; }),
+      'V1.79b 协同：六张新协同卡全部进入 BOSS_BUFFS（均为一次性协同）');
+    assert(v179bIds.every(id => !BOSS_BUFFS.find(x => x.id === id).req()),
+      'V1.79b 协同：未满足前置时六张协同卡都不可选');
+    // 电弧连射
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; wave = 5;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    addSummon('lightning');
+    BOSS_BUFFS.find(b => b.id === 'syn-arc-shot').apply(); appliedIds.add('syn-arc-shot');
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    spawnEnemy('grunt', 1000, 800, { devPeaceful: true });
+    const v179bArcA = enemies[0], v179bArcB = enemies[1];
+    v179bArcA.hp = v179bArcA.maxHp = 5000; v179bArcB.hp = v179bArcB.maxHp = 5000;
+    const v179bArcB0 = v179bArcB.hp;
+    bulletSynergyAfterHit({ wtype: 'rifle' }, v179bArcA, 100, true, false, false);
+    assert(Math.abs((v179bArcB0 - v179bArcB.hp) - 40) < 1e-6, 'V1.79b 电弧连射：弱点暴击必触发，对 150px 内最近敌人造成 40% 电弧伤害');
+    // 燃霰：命中点燃目标 → 55px 溅射 30%（最多 3 个）
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; wave = 5;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    BOSS_BUFFS.find(b => b.id === 'syn-burn-shotgun').apply(); appliedIds.add('syn-burn-shotgun');
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    spawnEnemy('grunt', 930, 800, { devPeaceful: true });
+    const v179bBsA = enemies[0], v179bBsB = enemies[1];
+    v179bBsA.hp = v179bBsA.maxHp = 5000; v179bBsB.hp = v179bBsB.maxHp = 5000;
+    const v179bBsB0 = v179bBsB.hp;
+    bulletSynergyAfterHit({ wtype: 'shotgun' }, v179bBsA, 100, false, false, true);
+    assert(Math.abs((v179bBsB0 - v179bBsB.hp) - 30) < 1e-6, 'V1.79b 燃霰：弹丸命中点燃敌人时向 55px 内目标溅射 30% 伤害');
+    // 燃霰：110px 内击杀点燃敌人 → 90px 爆炸（2 层点燃、0.6s 内置冷却）
+    enemies = []; synZones = []; lastBurnShotgunBurstT = -999; gameTime = 10;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    spawnEnemy('grunt', 850, 800, { devPeaceful: true });
+    spawnEnemy('grunt', 870, 800, { devPeaceful: true });
+    const v179bBurstSrc = enemies[0], v179bBurstNear = enemies[1];
+    v179bBurstSrc.hp = 0; v179bBurstSrc.dead = true;
+    v179bBurstNear.hp = v179bBurstNear.maxHp = 5000;
+    const v179bBurstHp0 = v179bBurstNear.hp;
+    bulletSynergyAfterHit({ wtype: 'shotgun' }, v179bBurstSrc, 100, false, false, true);
+    assert(v179bBurstNear.hp < v179bBurstHp0 && (v179bBurstNear.burnExtra || []).length > 0 && lastBurnShotgunBurstT === 10,
+      'V1.79b 燃霰：110px 内击杀点燃敌人 → 90px 爆炸并按 2 层点燃结算');
+    // 霜冻累积
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; wave = 5;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    BOSS_BUFFS.find(b => b.id === 'syn-laser-frost').apply(); appliedIds.add('syn-laser-frost');
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    const v179bLf = enemies[0]; v179bLf.hp = v179bLf.maxHp = 5000;
+    for (let i = 0; i < 8; i++) bulletSynergyAfterHit({ wtype: 'laser' }, v179bLf, 10, false, false, false);
+    assert(Math.abs(v179bLf.frostAccum - 96) < 1e-6 && !(v179bLf.freezeT > 0), 'V1.79b 霜冻累积：每次命中 +12，未满 100 不冻结');
+    bulletSynergyAfterHit({ wtype: 'laser' }, v179bLf, 10, false, false, false);
+    assert(v179bLf.frostAccum === 0 && v179bLf.freezeT >= 1.2 - 1e-6, 'V1.79b 霜冻累积：满 100 冻结 1.2s 并清空累积');
+    // 贯穿火线
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; synZones = []; bullets = []; wave = 5;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    BOSS_BUFFS.find(b => b.id === 'syn-pierce-fire').apply(); appliedIds.add('syn-pierce-fire');
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    const v179bPfTarget = enemies[0]; v179bPfTarget.hp = 0; v179bPfTarget.dead = true;
+    bulletSynergyAfterHit({ wtype: 'sniper', vx: 100, vy: 0 }, v179bPfTarget, 100, false, true, false);
+    const v179bLine = synZones.find(z => z.kind === 'fireline');
+    const v179bCircle = synZones.find(z => z.kind === 'firecircle');
+    assert(!!v179bLine && v179bLine.w === PIERCE_FIRE_CFG.lineW && Math.abs(v179bLine.life - PIERCE_FIRE_CFG.lineLife) < 1e-9
+      && !!v179bCircle && v179bCircle.r === PIERCE_FIRE_CFG.circleR && Math.abs(v179bCircle.life - PIERCE_FIRE_CFG.circleLife) < 1e-9,
+      'V1.79b 贯穿火线：狙击命中留 1.5s 火线，斩首处决额外留 r70 火圈 3s');
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    const v179bPfVictim = enemies[1]; v179bPfVictim.hp = v179bPfVictim.maxHp = 5000;
+    v179bLine.x = 800; v179bLine.y = 800; v179bLine.x1 = 700; v179bLine.y1 = 800; v179bLine.x2 = 1000; v179bLine.y2 = 800;
+    v179bLine.tick = 0.01;
+    updateSynZones(0.02);
+    assert(v179bPfVictim.hp < 5000 && v179bPfVictim.burnT > 0, 'V1.79b 贯穿火线：火线每 0.5s 造成 6 火伤并点燃 1s');
+    // 霜华镰
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; wave = 5;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    addSummon('scythe');
+    BOSS_BUFFS.find(b => b.id === 'syn-frost-scythe').apply(); appliedIds.add('syn-frost-scythe');
+    assert(stats.frostScythe && getSummon('scythe').enchant === 'frost', 'V1.79b 霜华镰：获得后镰刀附魔改为冰霜');
+    spawnEnemy('grunt', 800, 800, { devPeaceful: true });
+    spawnEnemy('grunt', 860, 800, { devPeaceful: true });
+    spawnEnemy('grunt', 890, 800, { devPeaceful: true });
+    const v179bScSrc = enemies[0], v179bScN1 = enemies[1], v179bScN2 = enemies[2];
+    v179bScSrc.hp = 5000; v179bScSrc.maxHp = 5000; v179bScSrc.frostT = 1; v179bScSrc.frostMul = 0.75;
+    v179bScN1.hp = 5000; v179bScN1.maxHp = 5000; v179bScN2.hp = 5000; v179bScN2.maxHp = 5000;
+    assert(wasEnemySlowed(v179bScSrc), 'V1.79b 霜华镰：被霜寒减速的目标判定为减速');
+    frostScytheSpread(v179bScSrc);
+    assert(v179bScN1.frostT > 0 && Math.abs(v179bScN1.frostMul - FROST_SCYTHE_CFG.spreadMul) < 1e-9 && v179bScN2.frostT > 0,
+      'V1.79b 霜华镰：命中减速敌人时向 120px 内最多 3 名敌人扩散 0.75× 减速');
+    const v179bScN1Hp = v179bScN1.hp;
+    frostScytheNova(v179bScSrc, 100);
+    assert(Math.abs((v179bScN1Hp - v179bScN1.hp) - 100 * FROST_SCYTHE_CFG.ringPct) < 1e-6,
+      'V1.79b 霜华镰：命中冰冻敌人引爆 r80 小冰环（60% 镰刀伤害）');
+    // 寒霜剑冢
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; tombs = []; cages = []; wave = 5;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    addSummon('sword');
+    BOSS_BUFFS.find(b => b.id === 'syn-frost-sword').apply(); appliedIds.add('syn-frost-sword');
+    assert(stats.frostSword && getSummon('sword').enchant === 'frost' && tombCageKind(0) === 'frost' && ownerHasFrostSword(0),
+      'V1.79b 寒霜剑冢：获得后飞剑附魔 / 剑笼类型改为冰霜');
+    spawnEnemy('grunt', 800, 800, { devPeaceful: true });
+    const v179bTombE = enemies[0]; v179bTombE.hp = v179bTombE.maxHp = 5000;
+    tombs = []; cages = [];
+    spawnTomb(760, 780, 0); spawnTomb(840, 780, 0); spawnTomb(800, 840, 0);
+    updateTombs(0.02);
+    assert(cages.length === 1 && cages[0].kind === 'frost', 'V1.79b 寒霜剑冢：三冢成阵生成冰霜剑笼');
+    updateTombs(0.02);
+    assert(v179bTombE.frostT > 0 && v179bTombE.frostTombT > 0, 'V1.79b 寒霜剑冢：剑笼内敌人叠霜寒并标记移速 ×0.75');
+    cages[0].t = 0.001;
+    updateTombs(0.02);
+    assert(v179bTombE.freezeT >= 1.2 - 1e-6, 'V1.79b 寒霜剑冢：剑笼结束时冻结笼内敌人 1.2s');
+    tombs = []; cages = []; enemies = [];
+    spawnEnemy('grunt', 820, 800, { devPeaceful: true });
+    const v179bTombE2 = enemies[0]; v179bTombE2.hp = v179bTombE2.maxHp = 5000;
+    const v179bT = spawnTomb(800, 800, 0); v179bT.frostTickT = 0;
+    updateTombs(0.02);
+    assert(v179bTombE2.frostT > 0 && v179bTombE2.frostTombT > 0, 'V1.79b 寒霜剑冢：剑冢震荡圈内敌人叠霜寒并减速 ×0.75');
+
+    // ==================== V1.80：祭坛双武器加强 + 专属卡 ====================
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; synZones = []; wave = 5;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    assert(WEAPON_DEFS.bloodbow.altarOnly && WEAPON_DEFS.pyre.altarOnly
+      && WEAPON_DEFS.bloodbow.dmg === 12 && WEAPON_DEFS.bloodbow.reload === 0.85 && WEAPON_DEFS.bloodbow.baseCount === 2 && WEAPON_DEFS.bloodbow.pierce === 2
+      && WEAPON_DEFS.pyre.dmg === 34 && WEAPON_DEFS.pyre.reload === 1.65 && WEAPON_DEFS.pyre.aoe === 76,
+      'V1.80 祭坛武器：血月弩 / 祭焰炮新数值与祭坛专属标记');
+    // 血月弩：双发穿透 + 专属卡「血月连珠」
+    weapons = [];
+    addWeapon('bloodbow');
+    const v180Bb = getWeapon('bloodbow');
+    fireWeapon(v180Bb, 800, 800, { x: 1000, y: 800 }, { spent: false });
+    const v180BbShots = bullets.filter(b => b.wtype === 'bloodbow');
+    assert(v180BbShots.length === 2 && v180BbShots.every(b => b.pierce === 2), 'V1.80 血月弩：每次双发穿透弩矢（穿透 2）');
+    bullets = [];
+    const v180PoolBb = buildUpgradePool().find(u => u.id === 'bloodbow-extra');
+    assert(!!v180PoolBb && v180PoolBb.weaponCard && v180PoolBb.route === 'bloodbow', 'V1.80 血月弩：专属卡「血月连珠」进当前武器卡池');
+    v180PoolBb.apply(); appliedIds.add('bloodbow-extra');
+    assert(v180Bb.centerShot === 1 && Math.abs(v180Bb.eclipseMul - BLOODBOW_CFG.extraEclipseMul) < 1e-9,
+      'V1.80 血月弩：血月连珠 +1 居中弩矢 / 月蚀伤害 +25%');
+    fireWeapon(v180Bb, 800, 800, { x: 1000, y: 800 }, { spent: false });
+    const v180BbShots2 = bullets.filter(b => b.wtype === 'bloodbow');
+    assert(v180BbShots2.length === 3 && Math.abs(v180BbShots2[2].dmg - v180BbShots2[0].dmg * BLOODBOW_CFG.extraPct) < 1e-6,
+      'V1.80 血月弩：血月连珠实际多射 1 支居中弩矢（×0.8 伤害）');
+    enemies = []; spawnEnemy('grunt', 1000, 800, { devPeaceful: true });
+    const v180EclE = enemies[0]; v180EclE.hp = v180EclE.maxHp = 5000;
+    gameTime = 100;
+    bulletSynergyAfterHit({ wtype: 'bloodbow', bbEclMul: 1 }, v180EclE, 100, false, false, false);
+    const v180EclHp0 = v180EclE.hp;
+    gameTime = 100.5;
+    bulletSynergyAfterHit({ wtype: 'bloodbow', bbEclMul: 1 }, v180EclE, 100, false, false, false);
+    assert(Math.abs((v180EclHp0 - v180EclE.hp) - 40) < 1e-6, 'V1.80 血月弩：1.2s 内对同一目标连中两箭触发 40% 月蚀追击');
+    const v180EclHp1 = v180EclE.hp;
+    gameTime = 100.8;
+    bulletSynergyAfterHit({ wtype: 'bloodbow', bbEclMul: 1 }, v180EclE, 100, false, false, false);
+    assert(v180EclE.hp === v180EclHp1, 'V1.80 血月弩：月蚀追击每目标 1.5s 内置冷却');
+    // 祭焰炮：爆炸对已点燃 +25%、余烬回响、熔炉核心 & 每第 3 发大爆炸
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; bullets = []; synZones = []; wave = 5;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    weapons = [];
+    addWeapon('pyre');
+    const v180Py = getWeapon('pyre');
+    fireWeapon(v180Py, 800, 800, { x: 1000, y: 800 }, { spent: false });
+    const v180PyB = bullets[0];
+    assert(!!v180PyB && v180PyB.wtype === 'pyre' && v180PyB.aoe === WEAPON_DEFS.pyre.aoe && v180PyB.pyreBig === false,
+      'V1.80 祭焰炮：单发爆裂弹（范围 76、带点燃）');
+    enemies = [];
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    spawnEnemy('grunt', 960, 800, { devPeaceful: true });
+    const v180PyN = enemies[0], v180PyF = enemies[1];
+    v180PyN.hp = v180PyN.maxHp = 5000; v180PyF.hp = v180PyF.maxHp = 5000;
+    v180PyF.burnT = 2; v180PyF.burnDps = BURN_DPS;
+    synZones = [];
+    explode({ x: 900, y: 800, dmg: 100, aoe: 76, burnDps: 6, burnTime: 2, wtype: 'pyre' });
+    assert(Math.abs((5000 - v180PyN.hp) - 100) < 1e-6 && Math.abs((5000 - v180PyF.hp) - 125) < 1e-6,
+      'V1.80 祭焰炮：对已点燃目标爆炸伤害 +25%（100 vs 125）');
+    const v180Ember = synZones.find(z => z.kind === 'pyre_ember');
+    assert(!!v180Ember && v180Ember.r === PYRE_CFG.echoR && Math.abs(v180Ember.life - PYRE_CFG.echoLife) < 1e-9,
+      'V1.80 祭焰炮：爆炸留下余烬回响（r44 / 1.5s）');
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    const v180EmberVictim = enemies[2]; v180EmberVictim.hp = v180EmberVictim.maxHp = 5000;
+    v180Ember.tick = 0.01;
+    updateSynZones(0.02);
+    assert(v180EmberVictim.hp < 5000 && v180EmberVictim.burnT > 0, 'V1.80 祭焰炮：余烬回响每 0.5s 造成火伤并点燃');
+    // 专属卡「熔炉核心」
+    bullets = []; synZones = []; v180Py.shotN = 0;
+    const v180PoolPy = buildUpgradePool().find(u => u.id === 'pyre-furnace');
+    assert(!!v180PoolPy && v180PoolPy.weaponCard && v180PoolPy.route === 'pyre', 'V1.80 祭焰炮：专属卡「熔炉核心」进当前武器卡池');
+    v180PoolPy.apply(); appliedIds.add('pyre-furnace');
+    assert(v180Py.furnaceCore === true, 'V1.80 祭焰炮：熔炉核心已启用');
+    const v180AoeList = [], v180DmgList = [];
+    for (let i = 0; i < 3; i++) {
+      bullets = [];
+      fireWeapon(v180Py, 800, 800, { x: 1000, y: 800 }, { spent: false });
+      const pb = bullets[0];
+      v180AoeList.push(pb.aoe); v180DmgList.push(pb.dmg);
+      if (i === 2) assert(pb.pyreBig === true, 'V1.80 祭焰炮：每第 3 发射出大爆炸弹');
+    }
+    assert(Math.abs(v180AoeList[0] - WEAPON_DEFS.pyre.aoe * PYRE_CFG.coreRadiusMul) < 1e-6
+      && Math.abs(v180AoeList[2] - WEAPON_DEFS.pyre.aoe * PYRE_CFG.coreRadiusMul * PYRE_CFG.bigR) < 1e-6
+      && Math.abs(v180DmgList[2] / v180DmgList[0] - PYRE_CFG.bigDmg) < 1e-6,
+      'V1.80 祭焰炮：熔炉核心爆炸半径 +25%，每第 3 发大爆炸（半径 ×1.5、伤害 ×1.4）');
+    synZones = [];
+    explode({ x: 900, y: 800, dmg: 100, aoe: 76, burnDps: 6, burnTime: 2, wtype: 'pyre', pyreCore: true });
+    const v180EmberCore = synZones.find(z => z.kind === 'pyre_ember');
+    assert(!!v180EmberCore && v180EmberCore.r === PYRE_CFG.coreR && Math.abs(v180EmberCore.life - PYRE_CFG.coreLife) < 1e-9,
+      'V1.80 祭焰炮：熔炉核心余烬范围 r50 / 持续 2.5s');
+    // 祭坛获得演出
+    visualSetup(); reset(20261220); state = 'merchant';
+    siteEvent = { type: 'altar', x: 800, y: 800, r: SITE_EVENT.r, ttl: 99, bought: {}, cards: null, pickMode: false, offerId: null, offerN: 0, altarMode: 'craft', result: '' };
+    const v180BanBefore = banner.text;
+    assert(altarSetWeapon('pyre') && weapons[0].type === 'pyre' && banner.text !== v180BanBefore && banner.text.includes('祭焰炮'),
+      'V1.80 祭坛获得：换取祭坛武器触发横幅 + 光爆 / 粒子 / 震动演出');
+    state = 'playing';
+    // 新子弹 / 协同地面区渲染
+    enemies = []; enemyBullets = []; bullets = [];
+    bullets = [
+      { x: 820, y: 800, vx: 100, vy: 0, dmg: 10, r: 4, aoe: 76, color: '#ff9d4d', pierce: 0, hit: null, tracer: true, wtype: 'pyre', pyreBig: true, pyreCore: true },
+      { x: 840, y: 800, vx: 100, vy: 0, dmg: 10, r: 3, color: '#ff7b9c', pierce: 2, hit: null, wtype: 'bloodbow', bbEclMul: 1.25 },
+    ];
+    synZones = [
+      { kind: 'fireline', x: 800, y: 800, x1: 700, y1: 800, x2: 900, y2: 800, w: 18, life: 1, maxLife: 1.5, tick: 0, tickEvery: 0.5, dmg: 6, burnT: 1, owner: 0 },
+      { kind: 'pyre_ember', x: 820, y: 820, r: 44, life: 1, maxLife: 1.5, tick: 0, tickEvery: 0.5, dmg: 6, burnT: 1, owner: 0 },
+    ];
+    let v180RenderErr = '';
+    try { render(); } catch (err) { v180RenderErr = String((err && err.message) || err); }
+    assert(v180RenderErr === '', 'V1.80 美术：血月弩 / 祭焰炮子弹与协同地面区渲染不抛错');
+
+    // ==================== V1.81：七咒之戒 ====================
+    visualSetup(); state = 'menu';
+    assert(META_SCHEMA === 7 && Array.isArray(defaultMeta().ringCurses) && defaultMeta().ringCurses.length === 0,
+      'V1.81 七咒之戒：存档结构升到 v7，新增默认空的 ringCurses');
+    meta.bestWave = 24; meta.standardCleared = false;
+    assert(!ringUnlocked(meta), 'V1.81 七咒之戒：最高 24 波且未通关时未解锁');
+    meta.bestWave = 30;
+    assert(ringUnlocked(meta), 'V1.81 七咒之戒：最高纪录达到 30 波后解锁');
+    meta.bestWave = 0; meta.standardCleared = true;
+    assert(ringUnlocked(meta), 'V1.81 七咒之戒：标准模式通关后解锁');
+    const v181Old = normalizeMeta(defaultMeta());
+    delete v181Old.ringCurses; v181Old.schemaVersion = 6;
+    const v181Mig = migrateMeta(JSON.parse(JSON.stringify(v181Old)));
+    assert(v181Mig && v181Mig.schemaVersion === 7 && Array.isArray(v181Mig.ringCurses) && v181Mig.ringCurses.length === 0,
+      'V1.81 七咒之戒：v6 旧档迁移到 v7 自动补空诅咒列表');
+    // 开局拷贝 + 快照 + 未解锁不生效
+    meta.bestWave = 30; meta.standardCleared = false; meta.ringCurses = ['blood', 'swift'];
+    reset(20261220); state = 'playing';
+    assert(runRingCurses.length === 2 && ringCurseCount() === 2 && Math.abs(ringRewardMul() - 1.24) < 1e-9,
+      'V1.81 七咒之戒：开局拷贝所选诅咒，每条 = 1 咒值 → 金币 / 经验 ×1.24');
+    const v181Snap = JSON.parse(JSON.stringify(snapshotRun()));
+    runRingCurses = [];
+    assert(restoreRun(v181Snap) && runRingCurses.length === 2 && ringCurseOn('blood'), 'V1.81 七咒之戒：本局诅咒随对局快照保存 / 恢复');
+    meta.bestWave = 24; meta.ringCurses = ['blood'];
+    reset(20261220); state = 'playing';
+    assert(runRingCurses.length === 0, 'V1.81 七咒之戒：未解锁时即使存档里有选择也不生效');
+    // 七条诅咒逐条生效
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; enemyBullets = []; wave = 5; weatherId = ''; weatherZones = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    runRingCurses = [];
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    spawnEnemy('elite', 950, 800, { devPeaceful: true, affixes: [] });
+    const v181BaseGrunt = enemies[0].hp, v181BaseElite = enemies[1].hp, v181SpeedBase = enemies[0].speed;
+    enemies = []; runRingCurses = ['blood'];
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    assert(Math.abs(enemies[0].hp / v181BaseGrunt - 1.25) < 1e-9, 'V1.81 血咒：敌人生命 +25%');
+    enemies = []; runRingCurses = ['blood', 'iron'];
+    spawnEnemy('elite', 900, 800, { devPeaceful: true, affixes: [] });
+    assert(Math.abs(enemies[0].hp / v181BaseElite - 1.25 * 1.2) < 1e-9, 'V1.81 铁咒：精英生命 +20%（与血咒叠乘）');
+    enemies = []; runRingCurses = ['swift'];
+    spawnEnemy('grunt', 900, 800, { devPeaceful: true });
+    assert(Math.abs(enemies[0].speed / v181SpeedBase - 1.15) < 1e-9, 'V1.81 疾咒：敌人移速 +15%');
+    enemies = []; bossKills = 0; wave = 10; sceneId = 'forest'; sceneFadeFrom = 'forest'; runRingCurses = [];
+    spawnEnemy('boss', 1000, 800, { noDrop: true, bossAffixes: [] });
+    const v181BaseBoss = enemies[0].hp;
+    enemies = []; runRingCurses = ['blood', 'king'];
+    spawnEnemy('boss', 1000, 800, { noDrop: true });
+    const v181KingBoss = enemies[0];
+    assert(Math.abs(v181KingBoss.hp / v181BaseBoss - 1.25 * 1.15) < 1e-9 && v181KingBoss.bossAffixes.length >= 1,
+      'V1.81 王咒：首领生命 +15%（与血咒叠乘），且首王也额外 +1 词条');
+    enemies = []; bossArena = null; wave = 6; weatherId = ''; runRingCurses = [];
+    const v181IntBase = spawnInterval();
+    runRingCurses = ['tide'];
+    const v181IntTide = spawnInterval();
+    assert(Math.abs(v181IntBase / v181IntTide - 1.2) < 1e-9, 'V1.81 潮咒：出怪 +20%（间隔 ÷1.2）');
+    runRingCurses = [];
+    assert(isEliteWave(5) && isEliteWave(10) && !isEliteWave(3), 'V1.81 铁咒对照：无诅咒精英仍为 5/10/… 波');
+    runRingCurses = ['iron'];
+    assert(isEliteWave(3) && isEliteWave(8) && isEliteWave(13) && !isEliteWave(5), 'V1.81 铁咒：精英波次提前 2 波（3/8/13/18…）');
+    runRingCurses = ['rot']; squadHp = 100; squadMaxHp = 200; squad.shieldMax = 100; squad.shield = 0; squad.shieldRegenTimer = 0; squad.noShieldT = 0;
+    healSquad(100);
+    assert(Math.abs(squadHp - 160) < 1e-9, 'V1.81 蚀咒：玩家治疗 -40%');
+    updateShield(1);
+    assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.6) < 1e-9, 'V1.81 蚀咒：玩家护盾恢复 -40%');
+    runRingCurses = [];
+    const v181PickBase = pickupRange();
+    const v181RangeBase = playerWeaponRange({ rangeMul: 1 }, WEAPON_DEFS.rifle);
+    runRingCurses = ['blind'];
+    assert(Math.abs(pickupRange() / v181PickBase - 0.5) < 1e-9
+      && Math.abs(playerWeaponRange({ rangeMul: 1 }, WEAPON_DEFS.rifle) / v181RangeBase - 0.9) < 1e-9,
+      'V1.81 盲咒：拾取范围 -50%、武器射程 -10%');
+    assert(ringMimicMul() === 1.5, 'V1.81 盲咒：宝箱怪出现率 +50%');
+    weatherId = ''; weatherLastWave = 20; wave = 20;
+    runRingCurses = []; weatherPlanNext(20); const v181GapBase = weatherNextWave - 20;
+    runRingCurses = ['blind']; weatherLastWave = 20; weatherPlanNext(20); const v181GapBlind = weatherNextWave - 20;
+    assert(v181GapBlind < v181GapBase, 'V1.81 盲咒：天气间隔缩短（出现率 +50%）');
+    runRingCurses = []; runCoins = 0; runCoinsEarned = 0; gainCoins(100);
+    const v181CoinsBase = runCoins;
+    runRingCurses = ['blood', 'swift']; runCoins = 0; runCoinsEarned = 0; gainCoins(100);
+    assert(Math.abs(runCoins - v181CoinsBase * 1.24) < 1e-9, 'V1.81 咒值收益：金币 ×(1 + 0.12×咒值)');
+    runRingCurses = []; xp = 0; xpToNext = 1e9; level = 1; collectXp(100); const v181XpBase = xp;
+    runRingCurses = ['blood', 'swift']; xp = 0; xpToNext = 1e9; level = 1; collectXp(100);
+    assert(Math.abs(xp - v181XpBase * 1.24) < 1e-9, 'V1.81 咒值收益：经验 ×(1 + 0.12×咒值)');
+    // 戒指面板 / 结算行
+    visualSetup(); meta.bestWave = 30; meta.ringCurses = ['blood'];
+    renderMenu(); state = 'menu';
+    const v181Entry = document.getElementById('ring-entry');
+    assert(!!v181Entry && !v181Entry.classList.contains('hidden') && document.querySelectorAll('#ring-list [data-ring-curse]').length === 7,
+      'V1.81 七咒之戒：解锁后主页显示入口，戒指面板列出 7 条诅咒');
+    assert(document.getElementById('ring-entry-tag').textContent.includes('1 咒'), 'V1.81 七咒之戒：入口条显示已背负咒数与收益');
+    toggleRingCurse('swift');
+    assert(meta.ringCurses.includes('swift') && meta.ringCurses.includes('blood'), 'V1.81 七咒之戒：点击诅咒可切换背负列表并保存');
+    toggleRingCurse('blood');
+    assert(!meta.ringCurses.includes('blood'), 'V1.81 七咒之戒：再次点击取消背负');
+    renderGameOverPanel({ win: false, manual: true, wave: 5, kills: 1, level: 1, time: 10, coins: 10, stats: [], meId: 0, ringCount: 2 });
+    const v181RingLine = document.getElementById('go-ring-line');
+    assert(!!v181RingLine && !v181RingLine.classList.contains('hidden') && v181RingLine.textContent.includes('+24%'),
+      'V1.81 七咒之戒：结算页显示本局背负诅咒与金币 / 经验收益');
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。

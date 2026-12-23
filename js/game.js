@@ -759,34 +759,65 @@ function drawHoldWeapon(c, ang, type, detail) {
       box(20, -6.2, 3, 1.6, BRASS, false);                       // 拉栓
     }
   } else if (type === 'bloodbow') {
-    // —— 血月弩（V1.73 祭坛专属）：暗红弩身 + 弯月弩臂 + 双弦 + 上弦箭矢
-    poly([[2, -4], [12, -4], [15, -1], [15, 3], [11, 5], [2, 6]], '#4a1f2b');
-    box(10, -3.2, 14, 6.4, '#6b2a3b');
-    box(12, -1.4, 20, 2.8, STEEL, false);
-    ctx.strokeStyle = ink; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.moveTo(28, -8); ctx.quadraticCurveTo(45, -9, 46, 0); ctx.quadraticCurveTo(45, 9, 28, 8); ctx.stroke();
-    ctx.strokeStyle = '#ff7b9c'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(28, -8); ctx.quadraticCurveTo(44, -7.5, 45, 0); ctx.quadraticCurveTo(44, 7.5, 28, 8); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,220,230,0.85)'; ctx.lineWidth = 0.9;
-    ctx.beginPath(); ctx.moveTo(15, -4); ctx.lineTo(34, 0); ctx.lineTo(15, 4); ctx.stroke();
+    // —— 血月弩（V1.80 重做）：暗红弩身 + 鎏金弯月弩臂 + 血月宝石 + 双弦 + 猩红箭矢
+    poly([[1, -4.5], [10, -4.5], [14, -1.5], [14, 3.5], [10, 5.5], [1, 6.5]], '#3a1722');
+    poly([[2, -4.5], [10, -4.5], [10, -1.5], [2, -1.5]], '#5a2635', false);
+    box(9, -3.6, 15, 7.2, '#4d1f2d');
+    box(10, -5.2, 5, 10.4, '#7a3044');                 // 机匣箍
+    box(12, -1.6, 23, 3.2, STEEL);                     // 弩槽导轨
+    box(13, -2.2, 10, 4.4, '#8a3a4f', false);
+    // 弯月弩臂（外描边 + 鎏金内刃 + 高光）
+    ctx.strokeStyle = ink; ctx.lineWidth = 4.2; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(28, -9); ctx.quadraticCurveTo(46, -10, 47, 0); ctx.quadraticCurveTo(46, 10, 28, 9); ctx.stroke();
+    ctx.strokeStyle = '#8f3a51'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(28, -9); ctx.quadraticCurveTo(46, -10, 47, 0); ctx.quadraticCurveTo(46, 10, 28, 9); ctx.stroke();
+    ctx.strokeStyle = '#ffb0c6'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(29, -8); ctx.quadraticCurveTo(44.5, -8.6, 45.6, 0); ctx.quadraticCurveTo(44.5, 8.6, 29, 8); ctx.stroke();
+    // 弩臂两端月牙饰片
+    poly([[27, -11], [31, -12], [33, -9], [29, -8]], '#ffd0dc', false);
+    poly([[27, 11], [31, 12], [33, 9], [29, 8]], '#ffd0dc', false);
+    // 双弦（上下分开的暗红细弦）
+    ctx.strokeStyle = 'rgba(255,190,210,0.9)'; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(15, -4.6); ctx.lineTo(31, -8.5); ctx.lineTo(31, 8.5); ctx.lineTo(15, 4.6); ctx.stroke();
+    // 血月宝石（弩身中央）+ 高光
+    ctx.fillStyle = '#ff4d7d'; ctx.beginPath(); ctx.arc(11.6, 0, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = '#ffe0ea'; ctx.beginPath(); ctx.arc(10.8, -0.9, 1, 0, Math.PI * 2); ctx.fill();
     if (detail) {
-      box(17, -0.8, 25, 1.6, '#ffd0dc', false);
-      poly([[42, 0], [47, -2.4], [47, 2.4]], '#ffd0dc', false);
-      box(8, -5, 3, 10, '#8a3a4f', false);
+      box(17, -0.8, 26, 1.6, '#ffd0dc', false);        // 上弦箭矢
+      poly([[42, 0], [48, -2.6], [48, 2.6]], '#ff7b9c', false);
+      poly([[43, 0], [47, -1.2], [47, 1.2]], '#fff0f5', false);
+      box(4, -3.2, 3, 6.4, '#8a3a4f', false);          // 握把缠绳
+      box(6, -5.5, 2, 11, '#d2ae69', false);           // 鎏金护箍
+      box(32, -1.2, 5, 2.4, '#8a3a4f', false);         // 箭台
     }
   } else if (type === 'pyre') {
-    // —— 祭焰炮（V1.73 祭坛专属）：粗短炮管 + 熔炉核心 + 火焰纹
-    poly([[1, -5], [10, -5], [11, 5], [1, 7]], '#3b2318');
-    box(9, -7, 15, 14, GUN);
-    box(24, -5.5, 18, 11, '#5a3020');
-    box(25, -3.6, 16, 7.2, '#ff7a2f', false);
-    box(26.5, -2.2, 13, 4.4, '#ffd08a', false);
-    box(42, -6.4, 5, 12.8, MID);
-    box(43, -4.4, 3, 8.8, '#ff5a1a', false);
+    // —— 祭焰炮（V1.80 重做）：厚重炮膛 + 熔炉核心 + 双层炮管 + 散热片 + 火焰纹
+    poly([[0, -5.5], [9, -5.5], [11, 5.5], [0, 7.5]], '#3b2318');
+    poly([[2, -5.5], [9, -5.5], [9, -2.6], [2, -2.6]], '#6a3a24', false);
+    box(8, -8, 16, 16, GUN);                            // 主炮膛
+    box(9, -6, 7, 12, '#5a3020', false);
+    box(10, -4.6, 5.4, 9.2, '#ff7a2f', false);          // 熔炉核心外焰
+    box(11.2, -2.8, 3.4, 5.6, '#fff2c2', false);        // 白热核心
+    box(9.2, -6, 5.8, 1.4, '#ffb066', false);           // 顶面受光
+    box(22, -6.8, 15, 13.6, '#5a3020');                 // 加厚炮管
+    box(23, -4.8, 13, 9.6, STEEL, false);
+    box(24, -3.2, 11, 6.4, '#c56a3a', false);
+    box(25, -1.8, 9, 3.6, '#ffd08a', false);            // 内膛热光
+    box(36, -7.8, 4, 15.6, MID);                        // 炮口箍
+    box(37, -5.2, 2.4, 10.4, '#ff5a1a', false);         // 炮口炽热
+    box(39, -6, 6, 12, MID);
+    box(41, -4, 3, 8, '#ff9d4d', false);
+    // 炮口内部白热
+    box(42.5, -2.4, 1.4, 4.8, '#fff8dc', false);
     if (detail) {
-      box(11, -5, 5, 10, '#ff9d4d', false);
-      poly([[12, 7], [18, 7], [16.5, 12.5], [10, 11.5]], '#2c1a13');
-      for (let i = 0; i < 2; i++) box(27 + i * 6, 6.2, 2.4, 3.4, '#ffb066', false);
+      for (let i = 0; i < 3; i++) box(25.5 + i * 3.2, -7.6, 2, 2.4, '#ffb066', false);   // 散热片
+      poly([[12, 7.5], [18, 7.5], [16.5, 13.5], [10, 12]], '#2c1a13');                 // 握把
+      ctx.fillStyle = '#1b2f33'; ctx.beginPath(); ctx.arc(16, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#d2ae69'; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.fillStyle = '#ffb066'; ctx.beginPath(); ctx.arc(16, 0, 1.2, 0, Math.PI * 2); ctx.fill();
+      poly([[30, 5], [34, 5], [32.5, 9.5], [29, 9]], '#ff7a2f', false);                 // 火焰纹
+      box(14, -6.5, 3, 1.6, BRASS, false);
     }
   } else {
     // —— 步枪：木质枪托 + 长护木 + 直弹匣（默认造型）
@@ -1258,7 +1289,8 @@ function bountyDmgBonus() { return bountyPactOn() ? Math.floor(runCoinsEarned / 
 function bountyVulnBonus() { return bountyPactOn() ? Math.floor(runCoinsEarned / BOUNTY_PACT.vulnPer) * BOUNTY_PACT.vulnStep : 0; }
 // 入账金币统一走这里（同时累计 runCoinsEarned；赏金猎人期间金币获取 +20%）
 function gainCoins(amount) {
-  const add = amount * (bountyPactOn() ? BOUNTY_PACT.coinMul : 1);
+  // V1.81 七咒之戒：每条诅咒让本局金币 / 经验收益 +12%
+  const add = amount * (bountyPactOn() ? BOUNTY_PACT.coinMul : 1) * ringRewardMul();
   runCoins += add;
   runCoinsEarned += add;
   return add;
@@ -1546,9 +1578,10 @@ const BOSS_ORDER = ['charge', 'barrage', 'summoner', 'splitter'];
 // 场景 Boss 替换对应的原 Boss：余烬替换第 1 个「冲锋者」、冰原替换第 4 个「分裂者」。
 // 全程同一套 6 个模块（被动 + 区域 + 弹幕 + 冲锋 + 召唤 + 爆裂）；狂暴后只改冷却 / 前摇 / 数量 / 移速，
 // 技能组不删不换 —— 玩家学一次招式表就够。
+// V1.79 修订：特殊场景里任意原 Boss 都替换为对应场景 Boss（不再只替换某一个轮换位）
 const SCENE_BOSS_REPLACE = {
-  ember: { charge: 'ember_colossus' },
-  frost: { splitter: 'frost_lord' },
+  ember: 'ember_colossus',
+  frost: 'frost_lord',
 };
 const SCENE_BOSS_CFG = {
   ember_colossus: {
@@ -1597,8 +1630,9 @@ const MIMIC_CFG = {
 };
 
 // ==================== V1.79 短时天气（全局环境，无增益类 buff） ====================
-// 第 3 波起每次进新波按 22% 出现、持续 12~18 秒（到本波结束），同屏只会有 1 种、两次间隔 ≥2 波；
-// 天气池 = 通用 4 种（雷暴 / 浓雾 / 酸雨 / 血月）+ 当前场景天气（森林灵风 / 余烬火星雨 / 冰原暴风雪）。
+// 小概率事件：按「下一次天气波次」随机排期（首场约第 5~8 波，之后间隔 6~12 波），不再每波掷概率；
+// 持续时长动态随机（8~90 秒，短则 8~20s，偶发持续 45~90s 跨波），进入 Boss 波时提前结束；无开始 / 结束播报。
+// 同屏只会有 1 种天气；天气池 = 通用 4 种（雷暴 / 浓雾 / 酸雨 / 血月）+ 当前场景天气（森林灵风 / 余烬火星雨 / 冰原暴风雪）。
 // 天气效果全部作用在「敌方 / 环境 / 双方」，不提供任何玩家增益；天气元素按「本源元素」驱动，带动态美术。
 const WEATHER_DEFS = {
   thunder: { name: '雷暴', color: '#8fb8ff', desc: '每 2.2 秒在视野内加权落雷（r56，0.8s 蓝圈预警）：命中玩家造成 10 + 0.8×波数 雷伤并有 12% 概率麻痹 0.35 秒（1.5 秒内置冷却）；落雷未命中雷元素时（场上不足 4 只）诞生普通雷元素，命中普通雷元素使其进化为精英；麻痹会附带 6 秒「引雷」（更易招雷）。' },
@@ -1610,7 +1644,8 @@ const WEATHER_DEFS = {
   spirit_wind: { name: '灵风', color: '#9be0c8', desc: '每 6 秒改变风向；所有子弹（敌我）受到约 110 px/s² 的侧向加速度；不生成天气元素。' },
 };
 const WEATHER_CFG = {
-  fromWave: 3, chance: 0.22, minGapWaves: 2, minDur: 12, maxDur: 18,
+  fromWave: 5, firstJitter: 4, gapMin: 6, gapMax: 12,
+  minDur: 8, shortMax: 20, midMax: 45, maxDur: 90,
   maxMobs: 4, paralyzeTime: 0.35, paralyzeCd: 1.5, markTime: 6,
   thunder: {
     interval: 2.2, r: 56, warn: 0.8, dmgBase: 10, dmgPerWave: 0.8, para: 0.12,
@@ -1780,9 +1815,13 @@ const WEAPON_DEFS = {
   laser:  { name: '机枪', cost: 900, desc: '高速连射', affixCount: 3, dmg: 7.5, reload: 0.45, speed: 800, range: 420, color: '#ff4d8d', baseCount: 1 },
   sniper: { name: '狙击枪', cost: 1200, desc: '高额单发伤害 · 自带穿透 · 射速很慢', affixCount: 3, dmg: 34, reload: 2.2, speed: 1090, range: 520, color: '#c8b3ff', baseCount: 1, pierce: 1, tracer: true },
   // V1.73：鲜血祭坛专属武器（仅能在祭坛用 20% 生命换取，不在商店 / 装备页出现）
-  bloodbow: { name: '血月弩', cost: 0, desc: '祭坛专属 · 双发穿透弩矢', affixCount: 3, dmg: 10, reload: 1.0, speed: 820, range: 420, color: '#ff7b9c', baseCount: 2, spread: 0.10, pierce: 1, altarOnly: true },
-  pyre:     { name: '祭焰炮', cost: 0, desc: '祭坛专属 · 高伤爆裂弹（小范围爆炸 + 点燃）', affixCount: 3, dmg: 30, reload: 1.9, speed: 560, range: 430, color: '#ff9d4d', baseCount: 1, aoe: 60, burnDps: 4, burnTime: 1.5, tracer: true, altarOnly: true },
+  // V1.80：数值与机制全面加强（血月弩：双发穿透 + 月蚀追击；祭焰炮：爆裂 + 余烬回响）
+  bloodbow: { name: '血月弩', cost: 0, desc: '祭坛专属 · 双发穿透弩矢 · 月蚀追击（同一目标 1.2s 内连中两箭触发 40% 月牙追击）', affixCount: 3, dmg: 12, reload: 0.85, speed: 860, range: 460, color: '#ff7b9c', baseCount: 2, spread: 0.08, pierce: 2, altarOnly: true },
+  pyre:     { name: '祭焰炮', cost: 0, desc: '祭坛专属 · 高伤爆裂弹 · 余烬回响（爆炸留下余烬持续火伤 + 对已点燃目标爆炸 +25%）', affixCount: 3, dmg: 34, reload: 1.65, speed: 620, range: 460, color: '#ff9d4d', baseCount: 1, aoe: 76, burnDps: 6, burnTime: 2.0, tracer: true, altarOnly: true },
 };
+// V1.80 祭坛双武器被动 / 专属卡参数
+const BLOODBOW_CFG = { eclipseWindow: 1.2, eclipsePct: 0.4, eclipseCd: 1.5, extraPct: 0.8, extraEclipseMul: 1.25 };
+const PYRE_CFG = { burningBonus: 1.25, echoR: 44, echoLife: 1.5, echoTick: 0.5, echoDmgPct: 0.2, echoBurnT: 1, coreR: 50, coreLife: 2.5, coreEvery: 3, bigR: 1.5, bigDmg: 1.4, coreRadiusMul: 1.25 };
 
 // 机枪「狂暴」（V1.38）：开火时 15% 概率进入 3s 狂暴，期间射速 +50%；狂暴期间不重复触发 / 不刷新
 const LASER_BERZERK = { chance: 0.15, time: 3, rate: 1.5 };
@@ -2314,6 +2353,14 @@ const SYNERGY_SWORD_CHANCE = 0.4;                    // 金雷竹剑 / 火焰刀
 const SYNERGY_LIGHTNING_PCT = 0.7;                   // 金雷竹剑：追加雷击 = 雷击伤害的 70%
 const SYNERGY_SCYTHE_CHANCE = 0.4;                   // 紫电雷镰 / 烈焰镰：镰刀命中时的触发概率（V1.56）
 const SYNERGY_SCYTHE_LIGHTNING_PCT = 0.7;            // 紫电雷镰：追加雷击 = 雷击伤害的 70%（V1.56）
+// ===== V1.79b 武器 / 冰系协同卡参数 =====
+const ARC_SHOT_CFG = { chance: 0.25, range: 150, pct: 0.4, critExtra: 1 };                 // 电弧连射（步枪 + 雷电）
+const BURN_SHOTGUN_CFG = { splashR: 55, splashPct: 0.3, splashMax: 3, burstR: 90, burstCd: 0.6, burstStacks: 2 };   // 燃霰（散弹 + 火焰附魔）
+const LASER_FROST_CFG = { add: 12, max: 100, decay: 10, freezeTime: 1.2 };               // 霜冻累积（机枪 + 霜冻附魔）
+const PIERCE_FIRE_CFG = { lineLen: 140, lineW: 18, lineLife: 1.5, tick: 0.5, dmg: 6, burnT: 1, circleR: 70, circleLife: 3 };   // 贯穿火线（狙击 + 火焰附魔）
+const FROST_SCYTHE_CFG = { spreadR: 120, spreadMax: 3, spreadMul: 0.75, spreadTime: 2.5, ringR: 80, ringPct: 0.6 };   // 霜华镰（镰刀 + 霜冻附魔）
+const FROST_SWORD_CFG = { slowMul: 0.75, tick: 0.5, frostTime: 0.75, cageFreeze: 1.2 };   // 寒霜剑冢（飞剑 + 霜冻附魔）
+function hasWeaponType(t) { return weapons.some(w => w && w.type === t); }
 
 const BOSS_BUFFS = [
   // V1.44：子弹系 Boss 奖励修正「净 DPS 为负」的问题（狂暴旧 1.66×0.5=0.83、力量权柄旧 1.5×0.8=1.20），
@@ -2384,6 +2431,43 @@ const BOSS_BUFFS = [
     desc: '镰刀体型 +50%、镰刀转速 +50%、移速 +20%（需「召唤：镰刀」）',
     req: () => hasSummon('scythe'),
     apply() { const s = getSummon('scythe'); if (s) { s.sizeMul = (s.sizeMul || 1) * 1.5; s.rateMul = (s.rateMul || 1) * 1.5; } stats.moveSpeed *= 1.2; },
+  },
+  // ===== V1.79b 六张武器 / 冰系协同卡（首领奖励，先决前置） =====
+  {
+    id: 'syn-arc-shot', name: '电弧连射', synergy: true, once: true,
+    desc: `步枪命中时 ${Math.round(ARC_SHOT_CFG.chance * 100)}% 概率向 150px 内最近敌人放出电弧（${Math.round(ARC_SHOT_CFG.pct * 100)}% 伤害、不连锁）；弱点洞察暴击必定触发并额外 +1 目标（需「步枪」+「元素：雷电」，仅一次）`,
+    req: () => hasWeaponType('rifle') && hasSummon('lightning'),
+    apply() { stats.arcShot = true; },
+  },
+  {
+    id: 'syn-burn-shotgun', name: '燃霰', synergy: true, once: true,
+    desc: `散弹弹丸命中正在点燃的敌人时，向 ${BURN_SHOTGUN_CFG.splashR}px 内最多 ${BURN_SHOTGUN_CFG.splashMax} 名敌人溅射 ${Math.round(BURN_SHOTGUN_CFG.splashPct * 100)}% 伤害；在玩家 110px 内击杀点燃敌人会引爆 ${BURN_SHOTGUN_CFG.burstR}px 范围爆炸并挂 ${BURN_SHOTGUN_CFG.burstStacks} 层点燃（${BURN_SHOTGUN_CFG.burstCd}s 内置冷却）（需「散弹」+「火焰附魔」，仅一次）`,
+    req: () => hasWeaponType('shotgun') && cardLv('enchant-fire') > 0,
+    apply() { stats.burnShotgun = true; },
+  },
+  {
+    id: 'syn-laser-frost', name: '霜冻累积', synergy: true, once: true,
+    desc: `机枪每次命中叠 ${LASER_FROST_CFG.add} 点霜冻值（上限 ${LASER_FROST_CFG.max}，${LASER_FROST_CFG.decay} 秒未命中清空），满值冻结 ${LASER_FROST_CFG.freezeTime} 秒并清空；敌人血条下方显示冰蓝色累积条（需「机枪」+「霜冻附魔」，仅一次）`,
+    req: () => hasWeaponType('laser') && cardLv('enchant-frost') > 0,
+    apply() { stats.laserFrost = true; },
+  },
+  {
+    id: 'syn-pierce-fire', name: '贯穿火线', synergy: true, once: true,
+    desc: `狙击每次穿透 / 命中留下 ${PIERCE_FIRE_CFG.lineLife}s 火线（宽 ${PIERCE_FIRE_CFG.lineW}，每 ${PIERCE_FIRE_CFG.tick}s 造成 ${PIERCE_FIRE_CFG.dmg} 火伤并点燃 ${PIERCE_FIRE_CFG.burnT}s）；斩首处决留下 r${PIERCE_FIRE_CFG.circleR} 火圈 ${PIERCE_FIRE_CFG.circleLife}s（需「狙击枪」+「火焰附魔」，仅一次）`,
+    req: () => hasWeaponType('sniper') && cardLv('enchant-fire') > 0,
+    apply() { stats.pierceFire = true; },
+  },
+  {
+    id: 'syn-frost-scythe', name: '霜华镰', synergy: true, once: true, exclusive: 'scythe-enchant',
+    desc: `镰刀命中减速敌人时向 ${FROST_SCYTHE_CFG.spreadR}px 内最多 ${FROST_SCYTHE_CFG.spreadMax} 名敌人扩散减速（${FROST_SCYTHE_CFG.spreadMul}× 移速 ${FROST_SCYTHE_CFG.spreadTime}s）；命中冰冻敌人引爆小冰环（r${FROST_SCYTHE_CFG.ringR}，${Math.round(FROST_SCYTHE_CFG.ringPct * 100)}% 镰刀伤害），刀刃附带冰霜特效（需「召唤：镰刀」+「霜冻附魔」，与雷 / 火镰二选一）`,
+    req: () => hasSummon('scythe') && cardLv('enchant-frost') > 0,
+    apply() { stats.frostScythe = true; const s = getSummon('scythe'); if (s) s.enchant = 'frost'; },
+  },
+  {
+    id: 'syn-frost-sword', name: '寒霜剑冢', synergy: true, once: true, exclusive: 'sword-enchant',
+    desc: `剑冢 / 剑笼内敌人移速 ×${FROST_SWORD_CFG.slowMul} 并每 ${FROST_SWORD_CFG.tick}s 叠霜寒；剑笼结束时冻结笼内敌人 ${FROST_SWORD_CFG.cageFreeze}s，飞剑附带冰霜特效（需「召唤：飞剑」+「霜冻附魔」，与雷 / 火剑二选一）`,
+    req: () => hasSummon('sword') && cardLv('enchant-frost') > 0,
+    apply() { stats.frostSword = true; const s = getSummon('sword'); if (s) s.enchant = 'frost'; },
   },
   // ↓ 以下 5 张是**可重复补位卡**（数值高于普通升级卡），只在一次性奖励凑不满面板时补位
   { id: 'buff-hp', name: '生命上限 +50%', desc: '队伍血池上限提升，并立刻回复等量生命（可重复获得）', repeat: true, apply() { stats.maxHp *= 1.5; const before = squadMaxHp; refreshSquadPool(); squadHp += Math.max(0, squadMaxHp - before); } },
@@ -2665,7 +2749,7 @@ function rngRestore(snap) {
 }
 // 存档结构版本（V1.32）：换存档结构就把这个 +1，并在下面「存档结构版本与迁移」一节里补一步迁移。
 // 放在这里是因为 defaultMeta() 要带上它，而 defaultMeta() 在文件更早的位置就会被调用。
-const META_SCHEMA = 6;   // v1 = V1.31 及更早（存档里没有 schemaVersion 字段）；v2 = V1.32；v3 = V1.34（头像）；v4 = V1.35（首局引导）；v5 = V1.73（标准 / 无尽对局存档分离）；v6 = V1.75（装备新增头盔 / 战靴槽位）
+const META_SCHEMA = 7;   // v1 = V1.31 及更早（存档里没有 schemaVersion 字段）；v2 = V1.32；v3 = V1.34（头像）；v4 = V1.35（首局引导）；v5 = V1.73（标准 / 无尽对局存档分离）；v6 = V1.75（装备新增头盔 / 战靴槽位）；v7 = V1.81（七咒之戒）
 
 // ==================== 游戏模式（V1.32） ====================
 // 标准模式：**固定 20 波**，打完第 20 波即通关结算。首领波会冻结波次计时，
@@ -2680,6 +2764,56 @@ function modeDef(id) { return GAME_MODES.find(m => m.id === id) || GAME_MODES[0]
 function endlessUnlocked(m) { return !!(m || meta).standardCleared; }
 function modeSelectable(id) { return id === 'standard' || (id === 'endless' && endlessUnlocked()); }
 let runMode = 'standard';    // 本局模式（写进对局快照，读档时一并恢复）
+
+// ==================== 七咒之戒（V1.81） ====================
+// 解锁：标准 20 波通关，或最高纪录达到 30 波。开局前可任选背负若干条诅咒（每条 = 1 咒值），
+// 每条诅咒都会让本局更难，同时金币与经验获取按「1 + 0.12 × 咒值」放大（7 条全背 = +84%）。
+// 选中的诅咒记在 meta.ringCurses（偏好持久化），开局拷贝到 runRingCurses 并随对局快照保存。
+const RING_CFG = { unlockWave: 30, gainPerCurse: 0.12 };
+const RING_CURSES = [
+  { id: 'blood', name: '血咒', short: '血', desc: '敌人生命 +25%（含首领）' },
+  { id: 'iron',  name: '铁咒', short: '铁', desc: '精英提前 2 波出现，精英生命 +20%' },
+  { id: 'swift', name: '疾咒', short: '疾', desc: '敌人移动速度 +15%' },
+  { id: 'tide',  name: '潮咒', short: '潮', desc: '敌人出现速度 +20%' },
+  { id: 'king',  name: '王咒', short: '王', desc: '首领额外 +1 词条，首领生命 +15%' },
+  { id: 'rot',   name: '蚀咒', short: '蚀', desc: '玩家治疗与护盾恢复 -40%' },
+  { id: 'blind', name: '盲咒', short: '盲', desc: '拾取范围 -50%，武器射程 -10%，天气与宝箱怪出现率 +50%' },
+];
+const RING_CURSE_IDS = RING_CURSES.map(c => c.id);
+function ringCurseDef(id) { return RING_CURSES.find(c => c.id === id) || null; }
+function ringUnlocked(m) {
+  const mm = m || meta;
+  return !!(mm && (mm.standardCleared || (mm.bestWave || 0) >= RING_CFG.unlockWave));
+}
+function ringCursesOf(m) {
+  const raw = (m || meta).ringCurses;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((id, i) => RING_CURSE_IDS.includes(id) && raw.indexOf(id) === i);
+}
+let runRingCurses = [];      // 本局生效的诅咒（开局从 meta.ringCurses 拷贝，写入对局快照）
+function ringCurseOn(id) { return runRingCurses.includes(id); }
+function ringCurseCount() { return runRingCurses.length; }
+function ringRewardMul() { return 1 + RING_CFG.gainPerCurse * ringCurseCount(); }
+function ringEnemyHpMul(t) {
+  let m = 1;
+  if (ringCurseOn('blood')) m *= 1.25;
+  if (ringCurseOn('iron') && t === 'elite') m *= 1.2;
+  if (ringCurseOn('king') && t === 'boss') m *= 1.15;
+  return m;
+}
+function ringEnemySpeedMul() { return ringCurseOn('swift') ? 1.15 : 1; }
+function ringSpawnMul() { return ringCurseOn('tide') ? 1.2 : 1; }
+function ringHealMul() { return ringCurseOn('rot') ? 0.6 : 1; }
+function ringPickupMul() { return ringCurseOn('blind') ? 0.5 : 1; }
+function ringWeaponRangeMul() { return ringCurseOn('blind') ? 0.9 : 1; }
+function ringWeatherGapMul() { return ringCurseOn('blind') ? 2 / 3 : 1; }
+function ringMimicMul() { return ringCurseOn('blind') ? 1.5 : 1; }
+function ringEliteShift() { return ringCurseOn('iron') ? 2 : 0; }
+function ringEliteFirstWave() { return 5 - ringEliteShift(); }
+function isEliteWave(w) {
+  const first = ringEliteFirstWave();
+  return w >= first && (w - first) % 5 === 0;
+}
 // 局外装备词条带来的全局倍率（V1.29）：经验 / 金币 / 开局额外重抽
 let gearXpMul = 1, gearCoinMul = 1, gearRerollBonus = 0;
 let soundTapCount = 0;        // 开发者模式入口：音效开关的连续切换计数
@@ -2736,6 +2870,8 @@ let decorations = [];
 let lightningBolts = [];
 let iceSpikes = [];  // 冰刺命中特效（碎冰炸裂）
 let petFx = [];      // 宠物技能特效与持续判定（喷火 / 火龙卷 / 熔岩 / 静电场 / 龙威…）
+let synZones = [];   // V1.79b 协同地面持续区（贯穿火线 / 处决火圈）
+let lastBurnShotgunBurstT = -999;   // 燃霰：点燃击杀爆炸内置冷却
 let blasts = [];     // 火球爆炸特效
 let impactFx = [];   // V1.63 美术：命中火花 / 击杀扩散环（纯表现）
 let swordSlashes = [];  // 飞剑贯穿斩痕
@@ -2765,6 +2901,7 @@ let weatherId = '';
 let weatherT = 0;
 let weatherDur = 0;
 let weatherLastWave = -999;
+let weatherNextWave = 5;   // V1.79 修订：下一场天气的排期波次（随机间隔，非每波概率）
 let weatherWindAng = 0;
 let weatherWindT = 0;
 let weatherStrikeT = 0;
@@ -2826,6 +2963,13 @@ let stats = {
   scytheLightning: false,  // 协同「紫电雷镰」（V1.56）
   scytheFire: false,       // 协同「烈焰镰」（V1.56）
   atomicGuard: false,      // 协同「原子守护」
+  // ===== V1.79b 武器 / 冰系协同 =====
+  arcShot: false,          // 电弧连射
+  burnShotgun: false,      // 燃霰
+  laserFrost: false,       // 霜冻累积
+  pierceFire: false,       // 贯穿火线
+  frostScythe: false,      // 霜华镰
+  frostSword: false,       // 寒霜剑冢
 };
 
 // ==================== 伤害乘区 ====================
@@ -3040,6 +3184,7 @@ function defaultMeta() {
     guide: { done: false, seen: {} },   // V1.35 首局引导：done = 五步全走完；seen = 各步是否已触发过
     // V1.73：标准 / 无尽各自独立保存未结束对局（meta.runs.standard / meta.runs.endless）
     runs: { standard: null, endless: null },
+    ringCurses: [],      // V1.81 七咒之戒：玩家开局前选择背负的诅咒 id 列表
   };
 }
 
@@ -3049,6 +3194,9 @@ function normalizeMeta(m) {
   if (typeof m.bestWave !== 'number') m.bestWave = 0;
   if (!modeSelectable(m.mode)) m.mode = 'standard';       // V1.32：模式只认 standard / endless
   if (typeof m.standardCleared !== 'boolean') m.standardCleared = false;
+  // V1.81 七咒之戒：老档 / 手改档只保留合法的诅咒 id，去重
+  if (!Array.isArray(m.ringCurses)) m.ringCurses = [];
+  m.ringCurses = m.ringCurses.filter((id, i) => RING_CURSE_IDS.includes(id) && m.ringCurses.indexOf(id) === i);
   // V1.73：标准 / 无尽对局存档分离；旧档的单份 meta.run 按快照 mode 归入对应槽位
   if (m.run && typeof m.run === 'object' && !Array.isArray(m.run)) {
     if (!m.runs || typeof m.runs !== 'object' || Array.isArray(m.runs)) m.runs = { standard: null, endless: null };
@@ -3240,6 +3388,13 @@ const META_MIGRATIONS = [
       }
     },
   },
+  {
+    to: 7,
+    name: 'v6 → v7：新增七咒之戒诅咒选择（V1.81，默认未背负）',
+    migrate(m) {
+      if (!Array.isArray(m.ringCurses)) m.ringCurses = [];
+    },
+  },
 ];
 
 function schemaVersionOf(m) {
@@ -3263,6 +3418,7 @@ function validateMeta(m, opts = {}) {
   if (has('schemaVersion') && !(typeof m.schemaVersion === 'number' && Number.isFinite(m.schemaVersion))) problems.push('schemaVersion 不是数字');
   if (has('run') && (typeof m.run !== 'object' || Array.isArray(m.run))) problems.push('run 快照不是对象');
   if (has('runs') && (typeof m.runs !== 'object' || Array.isArray(m.runs))) problems.push('runs 不是对象');
+  if (has('ringCurses') && !Array.isArray(m.ringCurses)) problems.push('ringCurses 不是数组');
   if (strict) {
     if (!m.unlocked || typeof m.unlocked !== 'object') problems.push('unlocked 缺失');
     else ['weapons', 'armor', 'helmet', 'boots', 'trinket', 'pets'].forEach(k => {
@@ -3884,10 +4040,10 @@ function moveSpeed() {
   const g = squad.shield > 0 ? 1 + (stats.guardianMove || 0) : 1;
   return CFG.moveSpeed * stats.moveSpeed * g;
 }
-function pickupRange() { return CFG.pickupBase * stats.pickupRange; }
+function pickupRange() { return CFG.pickupBase * stats.pickupRange * ringPickupMul(); }   // V1.81 盲咒：拾取 -50%
 
 // ==================== 武器 / 召唤物工具 ====================
-function makeWeapon(type) { return { type, dmgMul: 1, extraCount: 0, rateMul: 1, speedMul: 1, spreadMul: 1, cd: 0, pierce: WEAPON_DEFS[type].pierce || 0, berserk: false, berserkT: 0, weakspot: false, closeBlast: false, falloffSoft: false, overheat: false, execute: false, twinT: 0, twinPending: false }; }
+function makeWeapon(type) { return { type, dmgMul: 1, extraCount: 0, rateMul: 1, speedMul: 1, spreadMul: 1, cd: 0, pierce: WEAPON_DEFS[type].pierce || 0, berserk: false, berserkT: 0, weakspot: false, closeBlast: false, falloffSoft: false, overheat: false, execute: false, twinT: 0, twinPending: false, centerShot: 0, eclipseMul: 1, furnaceCore: false, shotN: 0 }; }
 function addWeapon(type) { weapons.push(makeWeapon(type)); }
 function getWeapon(type) { return weapons.find(w => w.type === type); }
 function weaponMul(type, mul) { const w = getWeapon(type); if (w) w.dmgMul *= mul; }
@@ -4119,6 +4275,22 @@ function buildUpgradePool() {
         apply() { const w = getWeapon('laser'); if (w) w.overheat = true; },
       });
     }
+  }
+  if (devW('bloodbow') && !appliedIds.has('bloodbow-extra')) {
+    pool.push({
+      id: 'bloodbow-extra', name: '血月弩：血月连珠',
+      desc: `每次攻击多射 1 支居中弩矢（${Math.round(BLOODBOW_CFG.extraPct * 100)}% 伤害）；「月蚀追击」伤害 +${Math.round((BLOODBOW_CFG.extraEclipseMul - 1) * 100)}%（仅一次）`,
+      weight: 0.4, route: 'bloodbow', weaponCard: true,
+      apply() { const w = getWeapon('bloodbow'); if (!w) return; w.centerShot = (w.centerShot || 0) + 1; w.eclipseMul = (w.eclipseMul || 1) * BLOODBOW_CFG.extraEclipseMul; },
+    });
+  }
+  if (devW('pyre') && !appliedIds.has('pyre-furnace')) {
+    pool.push({
+      id: 'pyre-furnace', name: '祭焰炮：熔炉核心',
+      desc: `爆炸半径 +${Math.round((PYRE_CFG.coreRadiusMul - 1) * 100)}%；余烬回响持续 ${PYRE_CFG.coreLife}s、半径 ${PYRE_CFG.coreR}；每第 ${PYRE_CFG.coreEvery} 发触发大爆炸（半径 ×${PYRE_CFG.bigR}、伤害 +${Math.round((PYRE_CFG.bigDmg - 1) * 100)}%）（仅一次）`,
+      weight: 0.4, route: 'pyre', weaponCard: true,
+      apply() { const w = getWeapon('pyre'); if (w) w.furnaceCore = true; },
+    });
   }
   if (devW('sniper')) {
     pool.push({ id: 'sniper-range', name: '狙击枪：射程 +20%', desc: '可以在更远处开火', weight: W_NORM, route: 'sniper', weaponCard: true, apply() { const w = getWeapon('sniper'); if (!w) return; w.rangeMul = (w.rangeMul || 1) * 1.2; } });
@@ -4454,7 +4626,8 @@ function healSquad(amount) {
   // V1.70 血契「狂血」副作用：治疗效果打折（吸血 / 回血 / 治疗包 / 补给 / 祝福都走这里）
   // V1.79 酸雨虚弱：酸池内治疗 -30%
   const acidHeal = acidWeakOn() ? 1 - WEATHER_CFG.acid.weakHeal : 1;
-  squadHp = Math.min(squadMaxHp, squadHp + amount * (stats.healMul || 1) * acidHeal);
+  // V1.81 蚀咒：玩家治疗 -40%
+  squadHp = Math.min(squadMaxHp, squadHp + amount * (stats.healMul || 1) * acidHeal * ringHealMul());
 }
 
 function healAll(ratio) {
@@ -4522,7 +4695,8 @@ function damageObstacle(o, dmg, crushed) {
     // V1.55：木桶 / 箱子被摧毁时有概率爆出宝箱（石柱 / 树木不可破坏，走不到这里）
     // V1.79 血月：新宝箱 30% 为宝箱怪（伪装成普通宝箱，靠近才触发）
     if (rngCombat() < CHEST_CFG.chance + (bountyPactOn() ? BOUNTY_PACT.chestAdd : 0)) {
-      const mimic = weatherId === 'blood' && rngCombat() < WEATHER_CFG.blood.mimicChance;
+      // V1.81 盲咒：宝箱怪出现率 +50%
+      const mimic = weatherId === 'blood' && rngCombat() < Math.min(1, WEATHER_CFG.blood.mimicChance * ringMimicMul());
       chests.push({ x: o.x, y: o.y, r: 13, mimic });
     }
   }
@@ -4903,13 +5077,25 @@ function weatherPool() {
   return base.concat('spirit_wind');
 }
 // 生成不消耗世界/战斗流：种子由波次与上次天气波次派生
+// 时长动态随机：55% 短（8~20s）、30% 中（20~45s）、15% 长（45~90s），可以很短也可以持续很久
 function weatherDurRoll() {
   const r = weatherWaveRand((wave | 0) * 7 + (weatherLastWave | 0) * 13 + 401);
-  return WEATHER_CFG.minDur + r * (WEATHER_CFG.maxDur - WEATHER_CFG.minDur);
+  const c = WEATHER_CFG;
+  if (r < 0.55) return c.minDur + (r / 0.55) * (c.shortMax - c.minDur);
+  if (r < 0.85) return c.shortMax + ((r - 0.55) / 0.30) * (c.midMax - c.shortMax);
+  return c.midMax + ((r - 0.85) / 0.15) * (c.maxDur - c.midMax);
+}
+// 随机排下一场天气：间隔 6~12 波（由本局种子派生，不掷每波概率）
+function weatherPlanNext(baseWave) {
+  const r = weatherWaveRand((baseWave | 0) * 11 + (weatherLastWave | 0) * 5 + 977);
+  const gap = WEATHER_CFG.gapMin + Math.floor(r * (WEATHER_CFG.gapMax - WEATHER_CFG.gapMin + 1));
+  // V1.81 盲咒：天气出现率 +50%（间隔 ×2/3，至少 3 波）
+  weatherNextWave = (baseWave | 0) + Math.max(3, Math.round(gap * ringWeatherGapMul()));
+  return weatherNextWave;
 }
 function startWeather(id, opts) {
   if (!WEATHER_DEFS[id]) return false;
-  endWeather(true);
+  endWeather(true, true);
   weatherId = id;
   weatherDur = weatherT = (opts && opts.dur) || weatherDurRoll();
   weatherLastWave = wave;
@@ -4919,10 +5105,9 @@ function startWeather(id, opts) {
   weatherStrikeT = id === 'thunder' ? 0.6 : id === 'ember_rain' ? 0.5 : id === 'blizzard' ? 1.2 : 0;
   weatherZoneT = id === 'fog' || id === 'acid' ? 1.0 : id === 'blood' ? 1.2 : 0;
   weatherMobT = id === 'fog' ? 4 : id === 'acid' ? 1.0 : 4;
-  showBanner(`天气 · ${WEATHER_DEFS[id].name}`, 2.4);
   return true;
 }
-function endWeather(silent) {
+function endWeather(silent, keepNext) {
   if (!weatherId) return;
   const id = weatherId;
   weatherId = ''; weatherT = 0; weatherDur = 0;
@@ -4930,19 +5115,18 @@ function endWeather(silent) {
   // 清除该天气尚未落地的落点（天气标记）与该天气元素（无奖励，不触发击杀类效果）
   enemyStrikes = enemyStrikes.filter(s => !s.weather);
   enemies = enemies.filter(e => !(WEATHER_MOB_CFG[e.type] && WEATHER_MOB_CFG[e.type].weather === id));
-  if (!silent) showBanner(`天气结束 · ${WEATHER_DEFS[id].name}`, 1.6);
+  if (!keepNext) weatherPlanNext(wave);
 }
-// 新波次推进时调用：第 3 波起、非 Boss 波、无首领存活、间隔 ≥2 波、22% 概率
+// 新波次推进时调用：按排期波次到来、非 Boss 波、无首领存活时触发（无播报）；Boss 波把排期顺延到下一波
 function maybeStartWeatherOnWave() {
   if (hiddenBossActive || hiddenBossState || bossArena) return false;
-  if (enemies.some(e => e.type === 'boss' && !e.dead)) return false;
-  if (wave % 10 === 0) return false;
   if (wave < WEATHER_CFG.fromWave) return false;
   if (weatherId) return false;
-  if (wave - weatherLastWave < WEATHER_CFG.minGapWaves) return false;
-  if (weatherWaveRand(wave + 29) >= WEATHER_CFG.chance) return false;
+  if (wave < weatherNextWave) return false;
+  if (wave % 10 === 0) { weatherNextWave = wave + 1; return false; }
+  if (enemies.some(e => e.type === 'boss' && !e.dead)) return false;
   const pool = weatherPool();
-  const idx = Math.min(pool.length - 1, Math.floor(weatherWaveRand(wave + 61) * pool.length));
+  const idx = Math.min(pool.length - 1, Math.floor(weatherWaveRand((wave | 0) * 17 + 61) * pool.length));
   return startWeather(pool[idx]);
 }
 function weatherViewPoint() {
@@ -5020,7 +5204,7 @@ function weatherWeaponRangeMul() { return weatherId === 'blizzard' ? WEATHER_CFG
 function weatherBulletMul() { return weatherId === 'blizzard' ? WEATHER_CFG.blizzard.bulletMul : 1; }
 // 武器射程：暴风雪全场 -10%；站在浓雾雾区内再 -20%
 function playerWeaponRange(w, def) {
-  let m = weatherWeaponRangeMul();
+  let m = weatherWeaponRangeMul() * ringWeaponRangeMul();   // V1.81 盲咒：武器射程 -10%
   if (playerFogActive()) m *= 0.8;
   return def.range * (w.rangeMul || 1) * m;
 }
@@ -5103,14 +5287,15 @@ function weatherMobEvolve(e) {
   const nextType = WEATHER_EVOLVE[e.type];
   if (!nextType) return false;
   const def = ENEMY_TYPES[nextType];
-  const hp = scaledEnemyHp(nextType) * coopHpMul();
+  const hp = scaledEnemyHp(nextType) * coopHpMul() * ringEnemyHpMul(nextType);
   e.type = nextType;
   e.maxHp = hp; e.hp = hp;
   e.r = def.r;
-  e.speed = def.speed * enemySpeedScale() * earlySpeedMul() * ENEMY_SPEED_MUL;
+  e.speed = def.speed * enemySpeedScale() * earlySpeedMul() * ENEMY_SPEED_MUL * ringEnemySpeedMul();
   e.dmg = def.dmg * enemyDmgScale() * earlyDmgMul();
   e.atkCd = 0; e.swingT = 0; e.wmCastT = 0; e.wmDashT = 0;
   e.freezeT = 0; e.resistFreezeT = 0;
+  e.paralyzeT = 0; e.resistParaT = 0;
   e.wmEvolveT = 0.5; e.wmEvolveMax = 0.5;
   spawnParticles(e.x, e.y, def.color, 18);
   spawnParticles(e.x, e.y, '#ffffff', 8);
@@ -7086,6 +7271,7 @@ function snapshotRun() {
     enemies: enemies.map(e => Object.assign({}, e, { skillHit: null })),
     bullets: bullets.map(b => Object.assign({}, b, { hit: null, target: null })),
     enemyBullets, enemyStrikes, drops, chests, tombs, cages, tombSeq, obstacles, vines, terrains,
+    synZones: synZones.map(z => Object.assign({}, z)),
     // V1.69：事件点 / 雇佣商人（事件点只存纯数据字段；打开面板时的临时卡牌不写入快照）
     siteEvent: siteEvent ? { type: siteEvent.type, x: siteEvent.x, y: siteEvent.y, r: siteEvent.r, ttl: siteEvent.ttl } : null,
     siteSeq,
@@ -7108,8 +7294,10 @@ function snapshotRun() {
     // V1.74 场景变换状态
     sceneId, sceneFadeFrom, sceneFadeT, sceneRollChance, sceneShiftCount, sceneLastShiftWave,
     // V1.79 短时天气状态
-    weatherId, weatherT, weatherDur, weatherLastWave, weatherWindAng, weatherWindT,
+    weatherId, weatherT, weatherDur, weatherLastWave, weatherNextWave, weatherWindAng, weatherWindT,
     weatherStrikeT, weatherZoneT, weatherMobT, weatherZones,
+    // V1.81 七咒之戒：本局背负的诅咒随快照保存（读档不会按当前菜单重算）
+    ringCurses: runRingCurses.slice(),
   };
 }
 
@@ -7211,6 +7399,7 @@ function restoreRun(s) {
     scytheKillDepth = 0;
     obstacles = s.obstacles || [];
     vines = s.vines || [];
+    synZones = Array.isArray(s.synZones) ? s.synZones.filter(z => z && z.kind && z.life > 0) : [];
     terrainTickT = 0;
     // V1.74 场景与玩家负面状态：旧快照没有这些字段 → 默认暮色森林 / 无负面状态
     sceneId = SCENE_DEFS[s.sceneId] ? s.sceneId : 'forest';
@@ -7219,11 +7408,14 @@ function restoreRun(s) {
     sceneRollChance = Number.isFinite(s.sceneRollChance) ? s.sceneRollChance : SCENE_CFG.baseChance;
     sceneShiftCount = Number.isFinite(s.sceneShiftCount) ? s.sceneShiftCount : 0;
     sceneLastShiftWave = Number.isFinite(s.sceneLastShiftWave) ? s.sceneLastShiftWave : -999;
+    // V1.81 七咒之戒：旧快照没有该字段 → 本局不背诅咒
+    runRingCurses = Array.isArray(s.ringCurses) ? s.ringCurses.filter((id, i) => RING_CURSE_IDS.includes(id) && s.ringCurses.indexOf(id) === i) : [];
     // V1.79 短时天气：旧快照没有这些字段 → 默认无天气
     weatherId = WEATHER_DEFS[s.weatherId] ? s.weatherId : '';
     weatherT = Number.isFinite(s.weatherT) ? Math.max(0, s.weatherT) : 0;
     weatherDur = Number.isFinite(s.weatherDur) ? Math.max(0, s.weatherDur) : 0;
     weatherLastWave = Number.isFinite(s.weatherLastWave) ? s.weatherLastWave : -999;
+    weatherNextWave = Number.isFinite(s.weatherNextWave) ? s.weatherNextWave : (wave + WEATHER_CFG.gapMin);
     weatherWindAng = Number.isFinite(s.weatherWindAng) ? s.weatherWindAng : 0;
     weatherWindT = Number.isFinite(s.weatherWindT) ? s.weatherWindT : WEATHER_CFG.spirit_wind.switchEvery;
     weatherStrikeT = Number.isFinite(s.weatherStrikeT) ? s.weatherStrikeT : 0;
@@ -7278,6 +7470,12 @@ function restoreRun(s) {
     stats.scytheLightning = !!stats.scytheLightning;
     stats.scytheFire = !!stats.scytheFire;
     stats.atomicGuard = !!stats.atomicGuard;
+    stats.arcShot = !!stats.arcShot;
+    stats.burnShotgun = !!stats.burnShotgun;
+    stats.laserFrost = !!stats.laserFrost;
+    stats.pierceFire = !!stats.pierceFire;
+    stats.frostScythe = !!stats.frostScythe;
+    stats.frostSword = !!stats.frostSword;
     refreshGearGlobals();                      // 倍率不进快照：按当前装备重算
     rngRestore({ seed: s.seed, counts: s.rngCounts });   // 随机流推回存档时的位置（旧档没有 seed 则保持当前流）
     runMode = s.mode === 'endless' ? 'endless' : 'standard';   // V1.32：接着原来的模式打
@@ -7373,6 +7571,7 @@ function restoreRun(s) {
     lightningBolts = [];
     iceSpikes = [];
     petFx = [];
+    synZones = [];
     blasts = [];
     impactFx = [];
     swordSlashes = [];
@@ -7397,11 +7596,13 @@ function restoreRun(s) {
       // V1.56 / V1.57：镰刀、飞剑的进化 / 协同视觉标记按已获得状态补齐（旧快照没有 evolved / enchant）
       if (s.type === 'scythe') {
         if (appliedIds.has('evo-scythe')) s.evolved = true;
-        if (stats.scytheLightning) s.enchant = 'lightning';
+        if (stats.frostScythe) s.enchant = 'frost';
+        else if (stats.scytheLightning) s.enchant = 'lightning';
         else if (stats.scytheFire) s.enchant = 'fire';
       } else if (s.type === 'sword') {
         if (appliedIds.has('evo-sword')) s.evolved = true;
-        if (stats.swordLightning) s.enchant = 'lightning';
+        if (stats.frostSword) s.enchant = 'frost';
+        else if (stats.swordLightning) s.enchant = 'lightning';
         else if (stats.swordFire) s.enchant = 'fire';
         if (!Array.isArray(s.tempBlades)) s.tempBlades = [];
       }
@@ -7459,6 +7660,7 @@ function defaultStats() {
     guardianShieldAdd: 0, guardianMove: 0, shieldThornsPct: 0, shieldBurstPct: 0, shieldRegenCut: 0,
     bodyMul: 1,
     frostfire: false, overload: false, swordLightning: false, swordFire: false, scytheLightning: false, scytheFire: false, atomicGuard: false,
+    arcShot: false, burnShotgun: false, laserFrost: false, pierceFire: false, frostScythe: false, frostSword: false,
   };
 }
 
@@ -7788,6 +7990,8 @@ function sanitizeLoadout(raw) {
 function reset(seed) {
   seedRun(seed);      // 新对局：重掷本局种子（随机流从零开始，种子随存档写进 meta.run.seed）；传 seed 可复现同一局
   runMode = modeSelectable(meta.mode) ? meta.mode : 'standard';   // V1.32：本局模式（未解锁的无尽模式一律退回标准）
+  // V1.81 七咒之戒：解锁后按局外选择拷贝本局诅咒（未解锁一律不生效；已进行的存档由快照自带）
+  runRingCurses = ringUnlocked(meta) ? ringCursesOf(meta) : [];
   squad = { x: WORLD.w / 2, y: WORLD.h / 2, tx: WORLD.w / 2, ty: WORLD.h / 2, moving: false, shield: 0, shieldMax: 0, shieldRegenTimer: 0, invulnT: 0, invulnCdT: 0, aimAng: -Math.PI / 2, netT: 0, rootImmuneT: 0, cageT: 0, cageTick: 0, ironGuardCd: 0, petGuardCd: 0, chargeVulnStacks: 0, chargeVulnT: 0, altarPacts: {}, lastStandT: 0, lastStandUsed: false, noShieldT: 0, noHealT: 0, thirstT: 0, thirstCd: 0, weakT: 0, burnT: 0, burnDps: 0, burnTick: 0, frostT: 0, frostStacks: 0, freezeT: 0, freezeCd: 0, barrageSigil: 0, barrageSigilT: 0, mimicStacks: 0, mimicSlowT: 0, paralyzeT: 0, paralyzeCd: 0, thunderMarkT: 0 };   // V1.62：铁壁霰弹 / 宠物守护 内置冷却；V1.67：冲锋者易伤层数 / 计时；V1.69：血契 / 背水一战（V1.70 补禁疗 / 回盾停滞计时；V1.71 背水一战改为本局仅一次；V1.73 饮血体质渴血 / 虚弱计时；V1.74 场景负面状态：灼烧 / 霜寒 / 冰冻；V1.79：麻痹 / 引雷）
   soldiers = [];
   squadHp = 0;
@@ -7811,16 +8015,17 @@ function reset(seed) {
   particles = [];
   lightningBolts = [];
   iceSpikes = [];
-  petFx = [];
-  blasts = [];
-  impactFx = [];
-  swordSlashes = [];
-  swordQiFx = [];
-  pendingLightning = [];
-  lightningCdT = 0;
-  lightningPending = false;
-  hitStop = 0;
-  obstacles = [];
+    petFx = [];
+    synZones = [];
+    blasts = [];
+    impactFx = [];
+    swordSlashes = [];
+    swordQiFx = [];
+    pendingLightning = [];
+    lightningCdT = 0;
+    lightningPending = false;
+    hitStop = 0;
+    obstacles = [];
   vines = [];
   squadRootedT = 0;
   stats = defaultStats();
@@ -7896,8 +8101,9 @@ function reset(seed) {
   terrainTickT = 0;
   sceneId = 'forest'; sceneFadeFrom = 'forest'; sceneFadeT = 0;   // V1.74：新局从暮色森林开始
   sceneRollChance = SCENE_CFG.baseChance; sceneShiftCount = 0; sceneLastShiftWave = -999;
-  // V1.79 短时天气：新局从无天气开始
+  // V1.79 短时天气：新局从无天气开始；首场排期约第 5~8 波，后续随机间隔
   weatherId = ''; weatherT = 0; weatherDur = 0; weatherLastWave = -999;
+  weatherNextWave = WEATHER_CFG.fromWave + Math.floor(weatherWaveRand(3) * WEATHER_CFG.firstJitter);
   weatherWindAng = 0; weatherWindT = 0; weatherStrikeT = 0; weatherZoneT = 0; weatherMobT = 0;
   weatherZones = [];
   initTerrains();   // V1.64：地形（独立种子派生，不消耗世界 / 战斗随机流）
@@ -8095,7 +8301,7 @@ function updateShield(dt) {
     if ((squad.noShieldT || 0) > 0) return;
     // V1.79 酸雨虚弱：酸池内护盾恢复 -40%
     const acidShield = acidWeakOn() ? 1 - WEATHER_CFG.acid.weakShield : 1;
-    squad.shield = Math.min(squad.shieldMax, squad.shield + CFG.shieldRegenRate * (stats.shieldRegenMul || 1) * acidShield * dt);
+    squad.shield = Math.min(squad.shieldMax, squad.shield + CFG.shieldRegenRate * (stats.shieldRegenMul || 1) * acidShield * ringHealMul() * dt);   // V1.81 蚀咒：护盾恢复 -40%
   }
 }
 
@@ -8349,6 +8555,16 @@ function fireWeapon(w, x, y, target, volleyTag) {
   const baseCnt = Math.max(1, def.baseCount || 1);
   const groups = Math.max(1, Math.ceil(cnt / baseCnt));   // V1.62：按「组」排布（每次弹丸 +N 叠一组同宽扇形）
   const gap = baseCnt > 1 ? spread / (baseCnt - 1) : 0;
+  // V1.80：祭焰炮「熔炉核心」每第 3 发大爆炸（半径 ×1.5、伤害 +40%）；普通 / 核心爆炸半径
+  let shotDmg = dmg;
+  let shotAoe = def.aoe || 0;
+  let pyreBig = false;
+  if (w.type === 'pyre') {
+    w.shotN = (w.shotN || 0) + 1;
+    if (w.furnaceCore) shotAoe *= PYRE_CFG.coreRadiusMul;
+    pyreBig = !!w.furnaceCore && (w.shotN % PYRE_CFG.coreEvery === 0);
+    if (pyreBig) { shotDmg *= PYRE_CFG.bigDmg; shotAoe *= PYRE_CFG.bigR; }
+  }
   for (let i = 0; i < cnt; i++) {
     // 多发弹道：每颗弹丸在散布锥里占一个**固定角度**（按编号从一侧排到另一侧），同时沿垂直方向错开枪口位置，
     // 两者同号 → 弹丸自枪口起就是发散的扇形，编号顺序永远不变、**彼此不会交叉**。
@@ -8364,7 +8580,7 @@ function fireWeapon(w, x, y, target, volleyTag) {
     const bx = x + Math.cos(volley + Math.PI / 2) * off;
     const by = y + Math.sin(volley + Math.PI / 2) * off;
     let ang = volley + t * spread + gOff + (rngCombat() - 0.5) * gap * 0.8;   // 锥内固定角 + 组间错位 + 少量抖动
-    const b = { x: bx, y: by, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, dmg, r: def.tracer ? 4 : 3, aoe: def.aoe || 0, burnDps: def.burnDps || 0, burnTime: def.burnTime || 0, color: def.color, pierce, split, splitCount, hit: null, tracer: !!def.tracer, volley: volleyTag, wtype: w.type };
+    const b = { x: bx, y: by, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed, dmg: shotDmg, r: def.tracer ? 4 : 3, aoe: shotAoe, burnDps: def.burnDps || 0, burnTime: def.burnTime || 0, color: def.color, pierce, split, splitCount, hit: null, tracer: !!def.tracer, volley: volleyTag, wtype: w.type };
     if (def.falloff) {                 // 距离衰减：命中时按飞行距离结算（贴脸增伤、远距减伤）
       b.sx = bx; b.sy = by;
       b.fo = def.falloff;
@@ -8376,7 +8592,21 @@ function fireWeapon(w, x, y, target, volleyTag) {
     if (w.falloffSoft) b.falloffSoft = true;
     if (w.overheat) b.overheat = true;
     if (w.execute) b.exec = true;
+    if (w.type === 'bloodbow') b.bbEclMul = w.eclipseMul || 1;   // V1.80：血月连珠强化月蚀追击
+    if (w.type === 'pyre') { b.pyreCore = !!w.furnaceCore; b.pyreBig = pyreBig; }
     bullets.push(b);
+  }
+  // V1.80 血月弩专属卡「血月连珠」：每次多射 1 支居中弩矢（×0.8 伤害）
+  if (w.type === 'bloodbow' && (w.centerShot || 0) > 0) {
+    for (let k = 0; k < w.centerShot; k++) {
+      const b2 = {
+        x, y, vx: Math.cos(baseAng) * speed, vy: Math.sin(baseAng) * speed,
+        dmg: dmg * BLOODBOW_CFG.extraPct, r: 3, aoe: 0, burnDps: 0, burnTime: 0,
+        color: def.color, pierce, split: 0, splitCount: 2, hit: null, tracer: false,
+        volley: volleyTag, wtype: 'bloodbow', bbEclMul: w.eclipseMul || 1,
+      };
+      bullets.push(b2);
+    }
   }
 }
 
@@ -8395,7 +8625,7 @@ function closeKillReward() {
   if ((squad.ironGuardCd || 0) > 0) return;     // V1.62：内置冷却 IRON_GUARD_CD（秒），避免多颗弹丸同时击杀时瞬间回满
   squad.ironGuardCd = IRON_GUARD_CD;
   healSquad(3);
-  if (squad.shieldMax > 0 && !((squad.noShieldT || 0) > 0)) squad.shield = Math.min(squad.shieldMax, squad.shield + 1);   // V1.61：击杀回盾 +2 → +1；V1.70：背水一战触发后 6 秒不回盾
+  if (squad.shieldMax > 0 && !((squad.noShieldT || 0) > 0)) squad.shield = Math.min(squad.shieldMax, squad.shield + 1 * ringHealMul());   // V1.61：击杀回盾 +2 → +1；V1.70：背水一战触发后 6 秒不回盾；V1.81 蚀咒：护盾恢复 -40%
   if (gameTime - lastGuardText > 0.5) {
     lastGuardText = gameTime;
     spawnFloatText(squad.x, squad.y - 38, '生命 +3', HEAL_COLOR);
@@ -8499,6 +8729,9 @@ function updateScythe(s, prevAngle) {
         }
         const reapLv = e.bleedT > 0 ? cardLv('scythe-reap') : 0;
         const dealt = reapLv > 0 ? dmg * (1 + SCYTHE_REAP_DMG[reapLv - 1]) : dmg;
+        // V1.79b 霜华镰：命中前记录目标是否减速 / 冰冻，命中后触发扩散或小冰环
+        const wasSlowed = wasEnemySlowed(e);
+        const wasFrozen = (e.freezeT || 0) > 0;
         // 以下命中窗口内的击杀都记作「镰刀击杀」（灵魂收割 +1）
         scytheKillDepth++;
         try {
@@ -8514,6 +8747,8 @@ function updateScythe(s, prevAngle) {
           if (e.hp > 0 && stats.scytheFire && rngCombat() < SYNERGY_SCYTHE_CHANCE) {
             applyBurn(e, BURN_DPS, BURN_TIME);
           }
+          if (stats.frostScythe && wasSlowed && e.hp > 0) frostScytheSpread(e);
+          if (stats.frostScythe && wasFrozen) frostScytheNova(e, dmg);
           const reaped = !!(s.evolved && tryEvoScytheReap(e));     // 进化 · 死神镰刀：1% 概率直接秒杀（Boss 改为 10% 最大生命）
           if (!reaped) {
             tryExecute(e);                                        // 死神降临：处决线以下直接斩落
@@ -8529,6 +8764,33 @@ function updateScythe(s, prevAngle) {
         e.scytheT = gameTime;
       }
     }
+  }
+}
+
+// V1.79b 霜华镰：减速 / 冰冻判定与扩散、小冰环
+function wasEnemySlowed(e) {
+  return (e.frostT || 0) > 0 || enemySlowT > 0 || (e.frostTombT || 0) > 0;
+}
+function frostScytheSpread(src) {
+  const cand = enemies.filter(o => !o.dead && o !== src && Math.hypot(o.x - src.x, o.y - src.y) <= FROST_SCYTHE_CFG.spreadR + o.r)
+    .sort((a, b) => Math.hypot(a.x - src.x, a.y - src.y) - Math.hypot(b.x - src.x, b.y - src.y));
+  let n = 0;
+  for (const o of cand) {
+    if (n >= FROST_SCYTHE_CFG.spreadMax) break;
+    if (tryApplyFrost(o, FROST_SCYTHE_CFG.spreadMul, FROST_SCYTHE_CFG.spreadTime)) n++;
+  }
+  if (n > 0) spawnParticles(src.x, src.y, '#bfe8ff', 8);
+  return n;
+}
+function frostScytheNova(src, baseDmg) {
+  spawnBlast(src.x, src.y, FROST_SCYTHE_CFG.ringR);
+  spawnParticles(src.x, src.y, '#dff6ff', 14);
+  sfxIce();
+  const dmg = baseDmg * FROST_SCYTHE_CFG.ringPct;
+  for (const o of enemies.slice()) {
+    if (o.dead || o === src) continue;
+    if (Math.hypot(o.x - src.x, o.y - src.y) > FROST_SCYTHE_CFG.ringR + o.r) continue;
+    hitEnemy(o, dmg, 0, 0, { elem: 'ice' });
   }
 }
 
@@ -9161,7 +9423,7 @@ function petOnHit(b, e, dmg, charge = true) {
   if (pet.hitHeal > 0) healSquad(pet.hitHeal);
   if (e.dead && pet.killShield > 0 && squad.shieldMax > 0 && !((squad.petGuardCd || 0) > 0)) {
     squad.petGuardCd = PET_GUARD_CD;   // V1.62：内置冷却 PET_GUARD_CD（秒）
-    if (!((squad.noShieldT || 0) > 0)) squad.shield = Math.min(squad.shieldMax, squad.shield + pet.killShield);   // V1.70：背水一战触发后 6 秒不回盾
+    if (!((squad.noShieldT || 0) > 0)) squad.shield = Math.min(squad.shieldMax, squad.shield + pet.killShield * ringHealMul());   // V1.70：背水一战触发后 6 秒不回盾；V1.81 蚀咒
   }
   if (b.igniteSpread && b.burnDps > 0) {
     for (const o of enemies) {
@@ -9258,7 +9520,7 @@ function petBasicElement(b, e, dmg) {
       from = next;
     }
     if (def.stunChance > 0 && !e.dead && rngCombat() < def.stunChance) {
-      tryApplyFreeze(e, (def.stunTime || 0.4) * (pet.stunMul || 1));   // 麻痹 = 极短冰冻
+      tryApplyParalyze(e, (def.stunTime || 0.4) * (pet.stunMul || 1));   // 雷电麻痹：独立电击停顿表现，不再套冰冻冰壳
     }
   } else if (b.elem === 'ice') {
     tryApplyFrost(e, def.slowMul, (def.slowTime || 1.5) * (pet.slowTimeMul || 1));
@@ -9373,7 +9635,7 @@ function castPetSkill(sk, st) {
       seen.add(from);
       petSkillHit(from, dmg * mul, 0, 0);
       if (!from.dead && rngCombat() < (sk.stunChance || 0)) {
-        tryApplyFreeze(from, (sk.stunTime || 0.5) * (pet.stunMul || 1));
+        tryApplyParalyze(from, (sk.stunTime || 0.5) * (pet.stunMul || 1));
       }
       const nxt = nearestEnemyExcept(from.x, from.y, 200, seen);
       if (nxt) petFx.push({ kind: 'arc', x1: from.x, y1: from.y, x2: nxt.x, y2: nxt.y, life: 0.18, maxLife: 0.18 });
@@ -9483,7 +9745,7 @@ function petFxTick(f) {
     if (f.dmg) petSkillHit(e, f.dmg, f.burnDps, f.burnTime);
     if (f.slowMul && !e.dead) tryApplyFrost(e, f.slowMul, (f.slowTime || 0.8) * (pet.slowTimeMul || 1));
     if (f.stunChance && !e.dead && rngCombat() < f.stunChance) {
-      tryApplyFreeze(e, (f.stunTime || 0.4) * (pet.stunMul || 1));       // 雷电场：概率麻痹
+      tryApplyParalyze(e, (f.stunTime || 0.4) * (pet.stunMul || 1));       // 雷电场：概率麻痹
     }
     if (f.freezeChance && !e.dead && rngCombat() < f.freezeChance) {
       tryApplyFreeze(e, (f.freezeTime || 1) * (pet.freezeTimeMul || 1));  // 冰霜领域：概率冻结
@@ -9548,7 +9810,7 @@ function petFxStep(f, i, dt) {
           if (Math.hypot(e.x - tx, e.y - ty) > f.r + e.r) continue;
           petSkillHit(e, f.dmg, 0, 0);
           if (!e.dead && rngCombat() < (f.stunChance || 0.4)) {
-            tryApplyFreeze(e, (f.stunTime || 0.45) * (pet.stunMul || 1));
+            tryApplyParalyze(e, (f.stunTime || 0.45) * (pet.stunMul || 1));
           }
         }
       }
@@ -9897,6 +10159,143 @@ function updateBullets(dt) {
   bullets = bullets.filter(b => !b.dead);
 }
 
+// V1.79b 协同：子弹命中后的附加效果（电弧连射 / 燃霰 / 霜冻累积 / 贯穿火线）
+function bulletSynergyAfterHit(b, e, dmg, crit, exec, wasBurning) {
+  if (!e) return;
+  const wtype = b.wtype;
+  // 电弧连射：步枪 + 雷电
+  if (stats.arcShot && wtype === 'rifle') {
+    const must = !!crit;   // 弱点洞察暴击必触发
+    if (must || rngCombat() < ARC_SHOT_CFG.chance) {
+      const targets = 1 + (must ? ARC_SHOT_CFG.critExtra : 0);
+      const hit = new Set([e]);
+      let from = e;
+      const arcDmg = dmg * ARC_SHOT_CFG.pct;
+      for (let i = 0; i < targets; i++) {
+        const t = nearestEnemyExcept(from.x, from.y, ARC_SHOT_CFG.range, hit);
+        if (!t) break;
+        hit.add(t);
+        petFx.push({ kind: 'arc', x1: from.x, y1: from.y, x2: t.x, y2: t.y, life: 0.18, maxLife: 0.18, color: '#9de0ff', owner: idOfActive() });
+        hitEnemy(t, arcDmg, 0, 0, { elem: 'lightning' });
+        from = t;
+      }
+      if (hit.size > 1) sfxThunder();
+    }
+  }
+  // 燃霰：散弹 + 火焰附魔
+  if (stats.burnShotgun && wtype === 'shotgun') {
+    const burning = wasBurning || (e.burnT > 0) || !!(e.burnExtra && e.burnExtra.length);
+    if (burning) {
+      // 弹丸命中点燃敌人 → 55px 溅射，最多 3 个目标
+      const cand = enemies.filter(o => !o.dead && o !== e && Math.hypot(o.x - e.x, o.y - e.y) <= BURN_SHOTGUN_CFG.splashR + o.r)
+        .sort((a, c) => Math.hypot(a.x - e.x, a.y - e.y) - Math.hypot(c.x - e.x, c.y - e.y));
+      let n = 0;
+      for (const o of cand) {
+        if (n >= BURN_SHOTGUN_CFG.splashMax) break;
+        n++;
+        hitEnemy(o, dmg * BURN_SHOTGUN_CFG.splashPct, 0, 0, { elem: 'fire' });
+      }
+      if (e.dead && gameTime - lastBurnShotgunBurstT >= BURN_SHOTGUN_CFG.burstCd
+        && Math.hypot(e.x - squad.x, e.y - squad.y) <= 110) {
+        lastBurnShotgunBurstT = gameTime;
+        burnShotgunBurst(e);
+      }
+    }
+  }
+  // 霜冻累积：机枪 + 霜冻附魔
+  if (stats.laserFrost && wtype === 'laser') {
+    e.frostAccum = Math.min(LASER_FROST_CFG.max, (e.frostAccum || 0) + LASER_FROST_CFG.add);
+    e.frostAccumT = 0;
+    if (e.frostAccum >= LASER_FROST_CFG.max) {
+      e.frostAccum = 0; e.frostAccumT = 0;
+      if (tryApplyFreeze(e, LASER_FROST_CFG.freezeTime)) {
+        spawnParticles(e.x, e.y, '#bfe8ff', 12);
+        spawnFloatText(e.x, e.y - e.r - 18, '霜冻冻结', '#9fe4ff');
+      }
+    }
+  }
+  // 贯穿火线：狙击 + 火焰附魔
+  if (stats.pierceFire && wtype === 'sniper') {
+    const ang = Math.atan2(b.vy, b.vx);
+    spawnPierceFireLine(e.x, e.y, ang);
+    if (exec) spawnPierceFireCircle(e.x, e.y);
+  }
+  // V1.80 血月弩被动「月蚀追击」：同一目标 1.2s 内被两支命中 → 40% 月牙追击（每目标 1.5s CD）
+  if (wtype === 'bloodbow') {
+    const last = typeof e.bowHitT === 'number' ? e.bowHitT : -999;
+    if (gameTime - last <= BLOODBOW_CFG.eclipseWindow && gameTime >= (e.bowEclCd || 0)) {
+      e.bowEclCd = gameTime + BLOODBOW_CFG.eclipseCd;
+      const fd = dmg * BLOODBOW_CFG.eclipsePct * (b.bbEclMul || 1);
+      spawnParticles(e.x, e.y, '#ff7b9c', 10);
+      hitEnemy(e, fd, 0, 0);
+      spawnFloatText(e.x, e.y - e.r - 16, '月蚀', '#ff7b9c');
+      sfxHit();
+    }
+    e.bowHitT = gameTime;
+  }
+}
+// 燃霰：击杀点燃敌人时引爆 90px 范围（立即火伤 + 2 层点燃）
+function burnShotgunBurst(src) {
+  spawnBlast(src.x, src.y, BURN_SHOTGUN_CFG.burstR);
+  spawnParticles(src.x, src.y, '#ff9d3b', 18);
+  sfxExplode();
+  const burstDmg = BURN_DPS * BURN_SHOTGUN_CFG.burstStacks * (1 + (stats.burnDamage || 0)) * stats.elementalDamage * sceneElemDmgMul('fire') * (stats.gearBurnMul || 1);
+  for (const o of enemies.slice()) {
+    if (o.dead) continue;
+    if (Math.hypot(o.x - src.x, o.y - src.y) > BURN_SHOTGUN_CFG.burstR + o.r) continue;
+    hitEnemy(o, burstDmg, 0, 0, { elem: 'fire' });
+    if (!o.dead) pushBurnStacks(o, BURN_SHOTGUN_CFG.burstStacks);
+  }
+}
+// 贯穿火线 / 处决火圈：地面持续区（每 0.5s 6 火伤 + 1s 点燃）
+function spawnPierceFireLine(x, y, ang) {
+  const half = PIERCE_FIRE_CFG.lineLen / 2;
+  synZones.push({
+    kind: 'fireline', x, y, x1: x - Math.cos(ang) * half, y1: y - Math.sin(ang) * half,
+    x2: x + Math.cos(ang) * half, y2: y + Math.sin(ang) * half,
+    w: PIERCE_FIRE_CFG.lineW, life: PIERCE_FIRE_CFG.lineLife, maxLife: PIERCE_FIRE_CFG.lineLife,
+    tick: 0.5, tickEvery: PIERCE_FIRE_CFG.tick, dmg: PIERCE_FIRE_CFG.dmg, burnDps: BURN_DPS, burnT: PIERCE_FIRE_CFG.burnT,
+    owner: idOfActive(),
+  });
+}
+function spawnPierceFireCircle(x, y) {
+  synZones.push({
+    kind: 'firecircle', x, y, r: PIERCE_FIRE_CFG.circleR,
+    life: PIERCE_FIRE_CFG.circleLife, maxLife: PIERCE_FIRE_CFG.circleLife,
+    tick: 0.5, tickEvery: PIERCE_FIRE_CFG.tick, dmg: PIERCE_FIRE_CFG.dmg, burnDps: BURN_DPS, burnT: PIERCE_FIRE_CFG.burnT,
+    owner: idOfActive(),
+  });
+}
+function pointSegDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const l2 = dx * dx + dy * dy || 1;
+  let t = ((px - x1) * dx + (py - y1) * dy) / l2;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (x1 + dx * t), py - (y1 + dy * t));
+}
+function updateSynZones(dt) {
+  if (!synZones.length) return;
+  for (const z of synZones) {
+    z.life -= dt;
+    z.tick -= dt;
+    if (z.tick <= 0) {
+      z.tick += z.tickEvery || 0.5;
+      const owner = players[z.owner] || activePlayer;
+      withCtx(owner, () => {
+        for (const e of enemies.slice()) {
+          if (e.dead) continue;
+          const hit = z.kind === 'fireline'
+            ? pointSegDist(e.x, e.y, z.x1, z.y1, z.x2, z.y2) <= z.w / 2 + e.r
+            : Math.hypot(e.x - z.x, e.y - z.y) <= z.r + e.r;
+          if (!hit) continue;
+          hitEnemy(e, z.dmg, z.burnDps || BURN_DPS, z.burnT || 1, { elem: 'fire' });
+        }
+      });
+    }
+  }
+  synZones = synZones.filter(z => z.life > 0);
+}
+
 // 单颗子弹的一帧（原 updateBullets 的循环体，`continue` 改成 `return`）
 function stepBullet(b, dt) {
   // 追踪：冰刺会缓慢修正方向，保证高速移动的敌人也能命中
@@ -9944,6 +10343,7 @@ function stepBullet(b, dt) {
       if (hitElem) hitOpts.elem = hitElem;
       const hasOpts = Object.keys(hitOpts).length > 0;
       const near = b.guard && b.fo && Math.hypot(b.x - b.sx, b.y - b.sy) <= b.fo.near;
+      const wasBurning = (e.burnT > 0) || !!(e.burnExtra && e.burnExtra.length);
       if (b.pierce > 0) {
         b.pierce--;                       // 消耗一次穿透，子弹继续飞行
         applyBulletKnockback(e, b);
@@ -9951,6 +10351,7 @@ function stepBullet(b, dt) {
         if (!b.petShot) rollEnchants(e);  // 子弹附魔：命中时按概率挂点燃 / 减速
         if (near && e.dead) closeKillReward();
         if (b.frost) applyIceHit(b, e);
+        if (!b.petShot) bulletSynergyAfterHit(b, e, dmg, crit, exec, wasBurning);
         if (e.dead && b.split) tryShotgunSplit(e, b);
       } else {
         if (b.aoe > 0) {
@@ -9962,6 +10363,7 @@ function stepBullet(b, dt) {
           if (b.petShot) petOnHit(b, e, dmg);
           if (near && e.dead) closeKillReward();
           if (b.frost) applyIceHit(b, e);
+          if (!b.petShot) bulletSynergyAfterHit(b, e, dmg, crit, exec, wasBurning);
           if (e.dead && b.split) tryShotgunSplit(e, b);
         }
         b.dead = true;
@@ -10020,12 +10422,27 @@ function explode(b) {
   spawnParticles(b.x, b.y, '#ff9d3b', 18);
   const elem = b.elem || (b.fireball ? 'fire' : '');
   const opts = elem ? { elem } : null;
+  const isPyre = b.wtype === 'pyre';
   for (const e of enemies) {
     if (Math.hypot(e.x - b.x, e.y - b.y) < b.aoe + e.r) {
-      hitEnemy(e, b.dmg, b.burnDps, b.burnTime, opts);
+      // V1.80 祭焰炮被动：对已点燃目标爆炸伤害 +25%
+      const wasBurning = (e.burnT > 0) || !!(e.burnExtra && e.burnExtra.length);
+      const dmgOut = isPyre && wasBurning ? b.dmg * PYRE_CFG.burningBonus : b.dmg;
+      hitEnemy(e, dmgOut, b.burnDps, b.burnTime, opts);
       // 宠物子弹有两类：普攻（攒能量）与技能（火球，skillShot —— 不攒，口径同 petSkillHit）
       if (b.petShot && pet && !e.dead) petOnHit({ burnDps: b.burnDps || 0, burnTime: b.burnTime || 0, elem: b.elem, igniteSpread: pet.igniteSpread }, e, b.dmg, !b.skillShot);
     }
+  }
+  // V1.80 祭焰炮被动「余烬回响」：爆炸留余烬，每 0.5s 火伤 + 点燃（熔炉核心强化范围 / 时长）
+  if (isPyre) {
+    const zr = b.pyreCore ? PYRE_CFG.coreR : PYRE_CFG.echoR;
+    const zl = b.pyreCore ? PYRE_CFG.coreLife : PYRE_CFG.echoLife;
+    synZones.push({
+      kind: 'pyre_ember', x: b.x, y: b.y, r: zr, life: zl, maxLife: zl,
+      tick: PYRE_CFG.echoTick, tickEvery: PYRE_CFG.echoTick,
+      dmg: Math.max(4, b.dmg * PYRE_CFG.echoDmgPct), burnDps: BURN_DPS, burnT: PYRE_CFG.echoBurnT,
+      owner: idOfActive(),
+    });
   }
 }
 
@@ -10339,7 +10756,12 @@ function swordSingleHitDmg() {
 }
 function tombCageKind(owner) {
   const p = players[owner] || activePlayer;
-  return withCtx(p, () => (stats.swordLightning ? 'lightning' : (stats.swordFire ? 'fire' : 'slash')));
+  return withCtx(p, () => (stats.frostSword ? 'frost' : (stats.swordLightning ? 'lightning' : (stats.swordFire ? 'fire' : 'slash'))));
+}
+function ownerHasFrostSword(owner) {
+  const p = players[owner] || activePlayer;
+  if (!p) return false;
+  return p === activePlayer ? !!stats.frostSword : !!(p.stats && p.stats.frostSword);
 }
 function spawnTomb(x, y, owner) {
   const own = owner === undefined ? idOfActive() : owner;
@@ -10365,6 +10787,7 @@ function spawnTomb(x, y, owner) {
   const t = {
     tid: ++tombSeq, x, y, r: 13, hp: SWORD_TOMB.hp, maxHp: SWORD_TOMB.hp,
     life: SWORD_TOMB.life, shockT: SWORD_TOMB.shockSec, shockFx: 0,
+    frostTickT: 0,
     used: false, owner: own, stack: 1, mergeFx: 0,
   };
   tombs.push(t);
@@ -10527,7 +10950,16 @@ function cageTick(c) {
   const owner = players[c.owner] || activePlayer;
   withCtx(owner, () => {
     const bonus = c.bonusMul || 1;
-    if (c.kind === 'slash') { spawnCageQis(c); return; }
+    // V1.79b 寒霜剑冢：笼内敌人持续减速标记 + 每 0.5s 霜寒
+    if (stats.frostSword) {
+      for (const e of enemies.slice()) {
+        if (e.dead || e.hp <= 0) continue;
+        if (!pointInPoly(e.x, e.y, c.poly)) continue;
+        e.frostTombT = 0.18;
+        tryApplyFrost(e, FROST_SWORD_CFG.slowMul, FROST_SWORD_CFG.frostTime);
+      }
+    }
+    if (c.kind === 'slash' || c.kind === 'frost') { spawnCageQis(c); return; }
     if (c.kind === 'lightning') {
       // 金雷竹剑：持续对笼内敌人落雷；走 strikeEnemy，因此有闪电范围伤害时会照常溅射，
       //   且不调用 triggerLightning / 不碰 lightningCdT / lightningPending，与原本的闪电不冲突
@@ -10571,6 +11003,29 @@ function updateTombs(dt) {
   pruneTombsAndCages();
   if (!tombs.length && !cages.length) { cageQis = []; return; }
 
+  // V1.79b 寒霜剑冢：剑冢震荡圈内的敌人持续移速 ×0.75，每 0.5s 叠霜寒
+  for (const t of tombs) {
+    if (!ownerHasFrostSword(t.owner)) continue;
+    const sr = tombShockRadius(t);
+    for (const e of enemies) {
+      if (e.dead) continue;
+      if (Math.hypot(e.x - t.x, e.y - t.y) <= sr + e.r) e.frostTombT = 0.18;
+    }
+    t.frostTickT = (t.frostTickT || 0) - dt;
+    if (t.frostTickT <= 0) {
+      t.frostTickT += FROST_SWORD_CFG.tick;
+      const fOwner = players[t.owner] || activePlayer;
+      withCtx(fOwner, () => {
+        if (!stats.frostSword) return;
+        for (const e of enemies.slice()) {
+          if (e.dead || e.hp <= 0) continue;
+          if (Math.hypot(e.x - t.x, e.y - t.y) > sr + e.r) continue;
+          tryApplyFrost(e, FROST_SWORD_CFG.slowMul, FROST_SWORD_CFG.frostTime);
+        }
+      });
+    }
+  }
+
   // 1) 每冢低伤震荡（不挂印、击杀不留冢）
   for (const t of tombs) {
     t.shockT -= dt;
@@ -10597,7 +11052,24 @@ function updateTombs(dt) {
   // 2) 活动囚笼：边界限制 / 笼内敌人攻击剑冢 / 持续伤害 / 新剑冢并入（4+ 联动）
   for (const c of cages) {
     c.t -= dt;
-    if (c.t <= 0) { c.dead = true; continue; }
+    if (c.t <= 0) {
+      // V1.79b 寒霜剑冢：剑笼结束时冻结笼内敌人 1.2s
+      if (ownerHasFrostSword(c.owner)) {
+        const fOwner = players[c.owner] || activePlayer;
+        withCtx(fOwner, () => {
+          if (!stats.frostSword) return;
+          for (const e of enemies.slice()) {
+            if (e.dead || e.hp <= 0) continue;
+            if (!pointInPoly(e.x, e.y, c.poly)) continue;
+            tryApplyFreeze(e, FROST_SWORD_CFG.cageFreeze);
+          }
+          const cp = c.poly[0];
+          if (cp) spawnParticles(cp.x, cp.y, '#bfe8ff', 14);
+        });
+      }
+      c.dead = true;
+      continue;
+    }
     // V1.56b：囚笼存续期间新落下的剑冢，若与任一成员相邻 ≤linkDist 会自动并入：伤害 +10%、剩余时间 +0.5s
     const memberTombs = c.members.map(tid => tombByTid(tid)).filter(Boolean);
     for (const t of tombs) {
@@ -10627,6 +11099,7 @@ function updateTombs(dt) {
       let nowIn = pointInPoly(e.x, e.y, c.poly);
       if (wasIn !== nowIn) { e.x = px; e.y = py; nowIn = wasIn; }   // 笼内出不去、笼外进不来
       if (!nowIn) continue;
+      if (ownerHasFrostSword(c.owner)) e.frostTombT = 0.18;   // V1.79b 寒霜剑笼：笼内移速 ×0.75
       e.tombSiegeT = (e.tombSiegeT === undefined ? 0.5 : e.tombSiegeT) - dt;
       if (e.tombSiegeT <= 0) {
         e.tombSiegeT += 1;
@@ -10688,6 +11161,15 @@ function updateTombs(dt) {
   updateCageQis(dt);   // 无协同剑气：移动 / 撞墙反弹 / 命中
 }
 
+// 雷电麻痹（V1.79 修订）：独立于冰冻的短硬控，免疫雷电的敌人不吃；表现走蓝色电弧而非冰壳
+function tryApplyParalyze(e, time) {
+  if (!e || e.dead) return false;
+  if (enemyElemImmune(e, 'lightning')) return false;
+  if ((e.resistParaT || 0) > 0) return false;
+  e.paralyzeT = Math.max(e.paralyzeT || 0, (time || 0.4) * (e.type === 'boss' ? 0.5 : 1));
+  e.resistParaT = statusResistTime(e);
+  return true;
+}
 // 冰冻（硬控）：与点燃 / 减速各自独立抗性
 function tryApplyFreeze(e, time) {
   if (enemyElemImmune(e, 'ice')) return false;   // V1.75：冰系小怪免疫冰冻
@@ -11383,11 +11865,14 @@ function enemySteer(e, target, ux, uy) {
 function moveEnemy(e, target, dt) {
   if (e.devStatic) return;                                           // 调试：站桩敌人不移动
   if (e.freezeT > 0) return;                                        // 冰冻：完全无法移动
+  if ((e.paralyzeT || 0) > 0) return;                                // 麻痹：短停顿
   const dx = target.x - e.x, dy = target.y - e.y;
   const len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len;
   const steer = enemySteer(e, target, ux, uy);                      // V1.61：绕障转向（无遮挡时 null，原路径不变）
-  const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1) * treeSlowMul(e) * terrainEnemyMoveMul(e) * (e.sbMeltT > 0 ? 0.85 : 1);
+  const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1)
+    * ((e.frostTombT || 0) > 0 ? FROST_SWORD_CFG.slowMul : 1)
+    * treeSlowMul(e) * terrainEnemyMoveMul(e) * (e.sbMeltT > 0 ? 0.85 : 1);
   const sp = enemySpeed(e) * slow;
   e.x += (steer ? steer.x : ux) * sp * dt;
   e.y += (steer ? steer.y : uy) * sp * dt;
@@ -11590,7 +12075,7 @@ function hasBossAffix(e, id) { return !!(e && e.bossAffixes && e.bossAffixes.ind
 function bossCdMul(e) { return (e && e.bossCdMul) || 1; }
 // 随机 1 / 2 / 3 个词条（55% / 32% / 13%）：通用词条 + 该首领的专属词条，不重复
 // V1.68：第 1 个词条从完整池抽；第 2 / 3 个优先从第一档（通用基础词条）抽，抽空才补专属 —— 避免多词条强度过高
-function rollBossAffixes(kind) {
+function rollBossAffixes(kind, extra) {
   const pool = Object.keys(BOSS_AFFIX_DEFS).filter(id => {
     const a = BOSS_AFFIX_DEFS[id];
     return !a.kind || a.kind === kind;
@@ -11598,6 +12083,7 @@ function rollBossAffixes(kind) {
   const r = rngWorld();
   let n = 1;
   if (r >= 0.87) n = 3; else if (r >= 0.55) n = 2;
+  n += Math.max(0, extra | 0);   // V1.81 王咒：+1 词条
   const out = [];
   const takeFrom = (cands) => {
     const idx = Math.floor(rngWorld() * cands.length) % cands.length;
@@ -11940,6 +12426,7 @@ function clampBossWorld(e) {
 function moveBoss(e, target, dt) {
   if (e.devStatic) return;                       // 调试：站桩首领不做轨道走位
   if (e.freezeT > 0) return;
+  if ((e.paralyzeT || 0) > 0) return;
 
   const orbitR = (BOSS_KINDS[e.kind] || {}).orbitR || 250;
   const dx = target.x - e.x, dy = target.y - e.y;
@@ -12642,6 +13129,12 @@ function updateEnemies(dt) {
     if (e.resistBurnT > 0) e.resistBurnT = Math.max(0, e.resistBurnT - dt);
     if (e.resistFrostT > 0) e.resistFrostT = Math.max(0, e.resistFrostT - dt);
     if (e.resistFreezeT > 0) e.resistFreezeT = Math.max(0, e.resistFreezeT - dt);
+    if (e.resistParaT > 0) e.resistParaT = Math.max(0, e.resistParaT - dt);
+    if (e.frostAccum > 0) {
+      e.frostAccumT = (e.frostAccumT || 0) + dt;
+      if (e.frostAccumT >= LASER_FROST_CFG.decay) { e.frostAccum = 0; e.frostAccumT = 0; }
+    }
+    if (e.frostTombT > 0) e.frostTombT = Math.max(0, e.frostTombT - dt);
 
     // 霜冻减速 / 冰冻计时
     if (e.frostT > 0) {
@@ -12650,6 +13143,10 @@ function updateEnemies(dt) {
     }
     if (e.treeSlowT > 0) e.treeSlowT = Math.max(0, e.treeSlowT - dt);   // V1.62 树灵祝福光环减速
     if (e.freezeT > 0) e.freezeT = Math.max(0, e.freezeT - dt);
+    if (e.paralyzeT > 0) {
+      e.paralyzeT = Math.max(0, e.paralyzeT - dt);
+      if (e.paralyzeT > 0) continue;   // V1.79 修订：雷电麻痹期间停住 AI / 攻击（短停顿）
+    }
 
     // 击退平滑位移 + 衰减 + 抗性计时
     if (e.devStatic) { e.kbx = 0; e.kby = 0; }                     // 调试：站桩敌人不吃击退
@@ -13343,7 +13840,7 @@ function scaledEnemyHp(t) {
 }
 
 function collectXp(v) {
-  xp += v * xpScale();
+  xp += v * xpScale() * ringRewardMul();   // V1.81 七咒之戒：经验同样按咒值放大
   if (xp >= xpToNext) {
     xp -= xpToNext;
     beginLevelUp();     // V1.37：升级入口统一走这里（单人局等价于原来的「升级 + 弹面板」）
@@ -13370,7 +13867,7 @@ function waveGoalInfo() {
   const remain = Math.max(0, WAVE_TIME - waveT);
   const eta = target => remain + Math.max(0, target - wave - 1) * WAVE_TIME;
   let eW = wave + 1;
-  while (eW % 5 !== 0) eW++;
+  while (!isEliteWave(eW)) eW++;   // V1.81 铁咒：精英波次整体提前 2 波（3/8/13/18…）
   let bW = wave + 1;
   while (bW % 10 !== 0) bW++;
   const capped = runMode === 'standard';
@@ -13391,7 +13888,7 @@ function waveEta(sec) { return Number.isFinite(sec) ? fmtTime(sec) : '—'; }
 //   波 2 5 → 7 只、波 3 7 → 7 只（间隔 3.06s → 2.59s）；波 10 ≈ 21、波 20 ≈ 66、波 30 ≈ 112、波 50 ≈ 182（同屏上限 180 兜底）。
 // V1.42 不再改密度，改的是前 3 波怪物池（远程 18% → 30%）与移速（×1.1）。
 function spawnInterval() {
-  const pace = (1 + 0.35 * (wave - 1)) * Math.min(2.0, spawnScale()) * coopSpawnMul();
+  const pace = (1 + 0.35 * (wave - 1)) * Math.min(2.0, spawnScale()) * coopSpawnMul() * ringSpawnMul();   // V1.81 潮咒：出怪 +20%
   // V1.51：Boss 存活期间出怪间隔 ×1.35（出怪量约 -26%），避免打 Boss 时小怪越堆越多
   const bossRelief = (bossArena || enemies.some(e => e.type === 'boss')) ? BOSS_SPAWN_RELIEF : 1;
   // V1.79 血月：出怪量 -20%（间隔 ×1.25）
@@ -13409,12 +13906,12 @@ function updateSpawning(dt) {
     if (waveT >= WAVE_TIME) {
       waveT -= WAVE_TIME;
       wave++;
-      endWeather(true);                                        // V1.79：天气只持续到本波结束
+      if (wave % 10 === 0 && weatherId) endWeather(true);      // V1.79 修订：天气可跨波持续，仅在进入 Boss 波时提前结束
       grantWaveClearCoins(wave - 1);                           // V1.75：清完一波发放波次奖励金币
       // V1.32：标准模式打完第 20 波即通关（波次推进到 21 的那一刻结算）；无尽模式没有上限
       if (runMode === 'standard' && wave > STANDARD_WAVES) { winRun(); return; }
       if (wave % 10 === 0) spawnEnemy('boss');                 // 第 10 / 20 / 30… 波：开局就上首领
-      if (wave % 5 === 0) spawnEliteGroup(eliteGroupSize());   // V1.38：第 5 / 10 / 15 / 20… 波：开局上一群精英（首领波同场）
+      if (isEliteWave(wave)) spawnEliteGroup(eliteGroupSize());   // V1.38：第 5 / 10 / 15 / 20… 波：开局上一群精英（首领波同场）；V1.81 铁咒提前 2 波
       maybeSpawnSiteEvent();                                   // V1.69：第 4 / 8 / 12 / 16… 波（非首领波）刷行脚商人 / 鲜血祭坛
       maybeSceneShiftOnWave();                                 // V1.74：第 6 / 12 / 18 波必换场；15 波起按概率渐变换场
       maybeStartWeatherOnWave();                               // V1.79：第 3 波起每波 22% 出现短时天气（Boss 波不触发）
@@ -13472,22 +13969,22 @@ function spawnEnemy(type, px, py, opts = {}) {
   let kind = t === 'boss'
     ? (opts.bossKind || BOSS_ORDER[Math.max(0, Math.floor(wave / 10 - 1)) % BOSS_ORDER.length])
     : null;
-  // V1.78：场景 Boss 替换 —— 余烬荒原替换「冲锋者」、霜雾冰原替换「分裂者」（Boss 波不换场，场景稳定）
+  // V1.78：场景 Boss 替换 —— 余烬荒原 / 霜雾冰原遇到任意原 Boss 都替换为场景 Boss（V1.79 修订）
   if (t === 'boss' && !opts.bossKind) {
     const rep = SCENE_BOSS_REPLACE[sceneId];
-    if (rep && rep[kind]) kind = rep[kind];
+    if (rep) kind = rep;
   }
   const bossDef = kind ? BOSS_KINDS[kind] : null;
 
   // 血量：小怪走 scaledEnemyHp（前 / 中 / 后三段曲线，精英与树怪折半），首领走「种类血量 × bossHpScale」
   // hpMul 供分裂出的子精英使用（同一套曲线，只按比例缩水）；双人再乘 coopHpMul()（见上）
-  const hp = (bossDef ? bossDef.hp * bossHpScale() * ENEMY_HP_MUL : scaledEnemyHp(t)) * (opts.hpMul || 1) * coopHpMul();
+  const hp = (bossDef ? bossDef.hp * bossHpScale() * ENEMY_HP_MUL : scaledEnemyHp(t)) * (opts.hpMul || 1) * coopHpMul() * ringEnemyHpMul(t);   // V1.81 七咒：血咒 / 铁咒（精英）/ 王咒
   // 护盾：护盾兵 50%；精英的护盾改为「护盾词缀」提供（见 AFFIX_DEFS）
   const shield = t === 'shielder' ? Math.round(hp * 0.5) : 0;
 
   const e = {
     x, y, hp, maxHp: hp,
-    speed: (bossDef ? bossDef.speed : def.speed) * enemySpeedScale() * earlySpeedMul() * ENEMY_SPEED_MUL * (opts.speedMul || 1),
+    speed: (bossDef ? bossDef.speed : def.speed) * enemySpeedScale() * earlySpeedMul() * ENEMY_SPEED_MUL * (opts.speedMul || 1) * ringEnemySpeedMul(),   // V1.81 疾咒
     r: def.r,
     // V1.39：接触伤害统一走线性成长（首领 / 小怪同一条曲线；小怪额外吃前 3 波减负档）
     dmg: def.dmg * enemyDmgScale() * earlyDmgMul() * (opts.dmgMul || 1),
@@ -13498,6 +13995,10 @@ function spawnEnemy(type, px, py, opts = {}) {
     // DoT 的施加者（玩家 id）：世界相位按 dt 结算时靠它记账（见 creditPlayer），0 = 本机
     burnBy: 0, bleedBy: 0,
     frostT: 0, frostMul: 1, freezeT: 0,
+    paralyzeT: 0, resistParaT: 0,   // V1.79 修订：雷电麻痹（独立于冰冻）
+    frostAccum: 0, frostAccumT: 0,  // V1.79b 霜冻累积（机枪协同）
+    frostTombT: 0,                  // V1.79b 寒霜剑冢区域减速标记
+    bowHitT: -999, bowEclCd: 0,     // V1.80 血月弩：月蚀追击（上次命中时间 / 内置冷却）
     resistBurnT: 0, resistFrostT: 0, resistFreezeT: 0,
     shield, shieldMax: shield, shieldRegenT: 0,
     healCd: def.healInterval || 0, giftCd: def.giftInterval || 0, sumCd: t === 'boss' ? 4 : 0,
@@ -13575,10 +14076,12 @@ function spawnEnemy(type, px, py, opts = {}) {
       e.sbStaggerT = 0; e.sbStaggerCd = 0; e.sbMeltT = 0; e.sbMeltCd = 0; e.sbTrailT = 0;
     }
     // V1.67 首领词条：第 2 个 Boss 起（bossKills >= 1）诞生时随机 1/2/3 个；opts.bossAffixes 可指定（调试 / 测试）
+    // V1.81 王咒：额外 +1 词条（首王也带 1 个词条）
+    const ringKing = ringCurseOn('king');
     if (Array.isArray(opts.bossAffixes)) {
       applyBossAffixes(e, opts.bossAffixes.filter(id => BOSS_AFFIX_DEFS[id]));
-    } else if (bossKills >= 1 && !opts.noBossAffixes) {
-      applyBossAffixes(e, rollBossAffixes(kind));
+    } else if ((bossKills >= 1 || ringKing) && !opts.noBossAffixes) {
+      applyBossAffixes(e, rollBossAffixes(kind, ringKing ? 1 : 0));
     }
     const affTxt = e.bossAffixes.length ? ` · 词条：${e.bossAffixes.map(id => BOSS_AFFIX_DEFS[id].name).join(' / ')}` : '';
     // 首王（本局第一只·由波次系统自然刷出的那只）：先在玩家脚底读秒预警，再从空中砸下（V1.31）
@@ -13671,7 +14174,7 @@ function drawBossDropFall() {
 
 // 精英成群刷新：一波精英从一个屏幕外基准点成簇出现（低压成群定位，见 ENEMY_TYPES.elite）
 // 体量：第 5 波 2 只起，之后每 10 波 +1，封顶 5 只。
-function eliteGroupSize() { return Math.min(5, 2 + Math.floor((wave - 5) / 10)); }
+function eliteGroupSize() { return Math.min(5, 2 + Math.floor(Math.max(0, wave - ringEliteFirstWave()) / 10)); }   // V1.81 铁咒：精英波次提前 2 波，数量节奏随首个精英波对齐
 function spawnEliteGroup(n) {
   const first = !eliteIntroDone;      // V1.35：第一次遇到精英给一段更清楚的登场提示
   eliteIntroDone = true;
@@ -14097,6 +14600,12 @@ function altarSetWeapon(type) {
   site.bought[key] = true;
   site.altarMode = '';
   site.result = (key === 'swap' ? '已更换武器：' : '已献祭换取：') + def.name + '（仅保留子弹伤害加成 / 减成）';
+  // V1.80：获得祭坛武器演出（横幅 + 光爆 + 粒子 + 震动）
+  showBanner(`祭坛武器 · ${def.name}`, 2.2);
+  spawnBlast(squad.x, squad.y, 46);
+  spawnParticles(squad.x, squad.y, def.color, 28);
+  spawnParticles(squad.x, squad.y, '#ffffff', 10);
+  shake = Math.min(12, shake + 5);
   renderSiteEventPanel();
   sfxLevelup();
   return true;
@@ -14268,7 +14777,7 @@ function applyMerchantSupply(kind) {
     spawnFloatText(h.x, h.y - 26, '生命 +' + Math.round(SITE_EVENT.supplyHeal * 100) + '%', HEAL_COLOR);
   } else if (kind === 1) {
     if (squad.shieldMax > 0) {
-      squad.shield = Math.min(squad.shieldMax, squad.shield + SITE_EVENT.supplyShield);
+      squad.shield = Math.min(squad.shieldMax, squad.shield + SITE_EVENT.supplyShield * ringHealMul());
       spawnFloatText(h.x, h.y - 26, '护盾 +' + SITE_EVENT.supplyShield, '#8fe0ff');
     } else {
       healAll(SITE_EVENT.supplyHeal * 0.7);
@@ -15884,13 +16393,72 @@ function drawChests() {
 
 // V1.56：剑冢与组合囚笼（纯读取；地面笼阵 + 插地幻影剑 + 震荡波 + 蓄势连线）
 // V1.57：剑冢表现放大重画（符文地阵 + 光柱 + 幻影巨剑 + 环绕光点 + 剩余寿命环），囚笼加成员虚线连线
+// V1.79b 协同地面持续区：贯穿火线 / 处决火圈（纯读取，gameTime 驱动）
+function drawSynZones() {
+  if (!synZones.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const z of synZones) {
+    const fade = Math.min(1, Math.max(0, z.life / 0.3));
+    if (z.kind === 'fireline') {
+      const ang = Math.atan2(z.y2 - z.y1, z.x2 - z.x1);
+      const len = Math.hypot(z.x2 - z.x1, z.y2 - z.y1);
+      ctx.save();
+      ctx.translate(z.x, z.y);
+      ctx.rotate(ang);
+      const w = z.w || 18;
+      const g = ctx.createLinearGradient(-len / 2, 0, len / 2, 0);
+      g.addColorStop(0, 'rgba(255,90,30,0)');
+      g.addColorStop(0.18, `rgba(255,130,45,${(0.42 * fade).toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(255,220,140,${(0.72 * fade).toFixed(3)})`);
+      g.addColorStop(0.82, `rgba(255,130,45,${(0.42 * fade).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255,90,30,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.roundRect(-len / 2, -w / 2, len, w, w / 2);
+      ctx.fill();
+      // 火线核心闪动与飞溅火星（确定性相位）
+      ctx.strokeStyle = `rgba(255,248,220,${(0.5 + 0.35 * Math.abs(Math.sin(gameTime * 14))).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-len / 2 + 8, 0); ctx.lineTo(len / 2 - 8, 0); ctx.stroke();
+      for (let k = 0; k < 4; k++) {
+        const ph = (gameTime * 1.8 + k * 0.27 + z.y * 0.01) % 1;
+        const fx = -len / 2 + ph * len;
+        const fy = Math.sin(ph * 11 + k * 2.1 + z.x * 0.02) * (w * 0.3);
+        ctx.fillStyle = `rgba(255,210,120,${(0.75 * (1 - ph) * fade).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(fx, fy, 2.2 * (1 - ph * 0.4), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    } else {
+      const r = z.r || 70;
+      const pulse = 0.55 + 0.45 * Math.abs(Math.sin(gameTime * 5 + z.x * 0.02));
+      const g = ctx.createRadialGradient(z.x, z.y, r * 0.15, z.x, z.y, r);
+      g.addColorStop(0, `rgba(255,220,140,${(0.26 * fade * pulse).toFixed(3)})`);
+      g.addColorStop(0.55, `rgba(255,120,40,${(0.22 * fade * pulse).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255,80,20,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(z.x, z.y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(255,160,70,${(0.55 * fade * pulse).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(z.x, z.y, r * (0.92 + 0.08 * pulse), 0, Math.PI * 2); ctx.stroke();
+      for (let k = 0; k < 5; k++) {
+        const a = gameTime * 1.4 + k * (Math.PI * 2 / 5) + z.y * 0.01;
+        const rr = r * (0.35 + 0.5 * ((gameTime * 0.8 + k * 0.2) % 1));
+        ctx.fillStyle = `rgba(255,220,150,${(0.5 * fade).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(z.x + Math.cos(a) * rr, z.y + Math.sin(a) * rr, 2.2, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
 function drawTombs() {
   if (!tombs.length && !cages.length && !swordQiFx.length && !cageQis.length) return;
   ctx.save();
   // 地面囚笼
   for (const c of cages) {
     if (!(c.t > 0) || !c.poly || c.poly.length < 3) continue;
-    const col = c.kind === 'lightning' ? '157,224,255' : (c.kind === 'fire' ? '255,157,59' : '223,243,255');
+    const col = c.kind === 'lightning' ? '157,224,255' : (c.kind === 'fire' ? '255,157,59' : (c.kind === 'frost' ? '176,232,255' : '223,243,255'));
     const pulse = 0.5 + 0.5 * Math.abs(Math.sin(gameTime * 6));
     // 成员之间的蓄势连线（流动虚线；兼容没有 members 的旧快照 / 手动构造的囚笼）
     if (c.members && c.members.length >= 2) {
@@ -15940,6 +16508,13 @@ function drawTombs() {
         ctx.globalAlpha = (1 - k) * 0.55;
         ctx.fillStyle = '#ff9d3b';
         ctx.beginPath(); ctx.arc(p.x, p.y - 6 - k * 12, 2.5 + (1 - k) * 2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (c.kind === 'frost') {
+      for (const p of c.poly) {
+        const k = (gameTime * 1.2 + p.x * 0.05) % 1;
+        ctx.globalAlpha = (1 - k) * 0.6;
+        ctx.fillStyle = '#dff6ff';
+        ctx.beginPath(); ctx.arc(p.x + Math.sin(gameTime * 2 + p.y) * 6, p.y + k * 16, 1.8 + (1 - k) * 1.5, 0, Math.PI * 2); ctx.fill();
       }
     } else {
       const cx = c.poly.reduce((s, p) => s + p.x, 0) / c.poly.length;
@@ -16654,6 +17229,44 @@ function drawIceBlock(e) {
   ctx.restore();
 }
 
+// 雷电麻痹（V1.79 修订）：蓝色 / 紫电电弧在敌人身上跳动，替代原来的冰冻冰壳表现；渲染层只读
+function drawEnemyParalyzed(e) {
+  const r = e.r;
+  const seed = (e.x * 0.13 + e.y * 0.07) % 6.283;
+  const flick = 0.55 + 0.45 * Math.abs(Math.sin(gameTime * 26 + seed));
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  // 外圈电弧光晕
+  ctx.strokeStyle = `rgba(120,190,255,${(0.28 * flick).toFixed(3)})`;
+  ctx.lineWidth = r * 0.24;
+  ctx.beginPath(); ctx.arc(e.x, e.y, r + 5, 0, Math.PI * 2); ctx.stroke();
+  // 环绕的折线电弧（3~4 道，随 gameTime 跳动）
+  for (let k = 0; k < 4; k++) {
+    const a0 = gameTime * 6 + k * (Math.PI / 2) + seed;
+    const rad = r + 7 + 4 * Math.sin(gameTime * 9 + k * 1.7 + seed);
+    const x0 = e.x + Math.cos(a0) * rad, y0 = e.y + Math.sin(a0) * rad;
+    const x1 = e.x + Math.cos(a0 + 0.45) * (rad + 7), y1 = e.y + Math.sin(a0 + 0.45) * (rad + 7);
+    const x2 = e.x + Math.cos(a0 + 0.75) * (rad - 1), y2 = e.y + Math.sin(a0 + 0.75) * (rad - 1);
+    ctx.strokeStyle = k % 2 ? `rgba(180,230,255,${(0.85 * flick).toFixed(3)})` : `rgba(140,150,255,${(0.8 * flick).toFixed(3)})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo((x0 + x1) / 2 + Math.sin(gameTime * 31 + k) * 3, (y0 + y1) / 2 + Math.cos(gameTime * 27 + k) * 3);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+  }
+  // 头顶细碎电火花（表现停顿 / 麻痹）
+  for (let k = 0; k < 3; k++) {
+    const ph = (gameTime * 5 + k * 0.37 + seed) % 1;
+    const sx = e.x + Math.sin(gameTime * 13 + k * 2.1 + seed) * r * 0.9;
+    const sy = e.y - r - 4 - ph * 12;
+    ctx.fillStyle = `rgba(215,244,255,${(0.9 * (1 - ph)).toFixed(3)})`;
+    ctx.beginPath(); ctx.arc(sx, sy, 2.1 * (1 - ph * 0.4), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
 // 树木：根系 + 锥形树干 + 分层树冠；破土生长动画；长成后被靠近过久出现苏醒进度环
 function drawTree(o, def) {
   const g = Math.min(1, o.grow === undefined ? 1 : o.grow);
@@ -17177,11 +17790,11 @@ function drawSwordBlade(b, sizeMul, enchant) {
   const sc = sizeMul || 1;
   const fast = Math.min(1, (b.spd || 0) / 380);          // 0~1：速度归一化，拖尾与残影都跟着它变化
   const roll = Math.min(0.28, (b.turn || 0) * 0.3);      // 急转侧倾（压窄剑身），像真的在拐弯
-  // V1.57：协同「金雷竹剑 / 火焰刀」的剑身配色与特效
+  // V1.57：协同「金雷竹剑 / 火焰刀」的剑身配色与特效；V1.79b 增加「寒霜剑」冰蓝特效
   const ench = enchant || null;
-  const lit = ench === 'lightning', hot = ench === 'fire';
-  const glowIn = hot ? 'rgba(255,168,88,' : (lit ? 'rgba(168,234,255,' : 'rgba(190,235,255,');
-  const glowOut = hot ? 'rgba(255,110,40,0)' : (lit ? 'rgba(110,195,255,0)' : 'rgba(120,200,255,0)');
+  const lit = ench === 'lightning', hot = ench === 'fire', frost = ench === 'frost';
+  const glowIn = hot ? 'rgba(255,168,88,' : (lit ? 'rgba(168,234,255,' : (frost ? 'rgba(200,242,255,' : 'rgba(190,235,255,'));
+  const glowOut = hot ? 'rgba(255,110,40,0)' : (lit ? 'rgba(110,195,255,0)' : (frost ? 'rgba(120,210,255,0)' : 'rgba(120,200,255,0)'));
 
   // 剑身轮廓（剑尖朝 +x）
   const body = () => {
@@ -17228,6 +17841,10 @@ function drawSwordBlade(b, sizeMul, enchant) {
     trail.addColorStop(0, 'rgba(110,200,255,0)');
     trail.addColorStop(0.6, 'rgba(150,220,255,' + (0.10 + 0.18 * fast).toFixed(3) + ')');
     trail.addColorStop(1, 'rgba(220,246,255,' + (0.28 + 0.32 * fast).toFixed(3) + ')');
+  } else if (frost) {
+    trail.addColorStop(0, 'rgba(120,210,255,0)');
+    trail.addColorStop(0.6, 'rgba(180,236,255,' + (0.12 + 0.20 * fast).toFixed(3) + ')');
+    trail.addColorStop(1, 'rgba(244,252,255,' + (0.32 + 0.34 * fast).toFixed(3) + ')');
   } else {
     trail.addColorStop(0, 'rgba(150,215,255,0)');
     trail.addColorStop(0.6, 'rgba(180,228,255,' + (0.08 + 0.16 * fast).toFixed(3) + ')');
@@ -17241,7 +17858,7 @@ function drawSwordBlade(b, sizeMul, enchant) {
   // 残影：高速滑行时身后拖两道淡影，强化「惯性」
   if (fast > 0.45) {
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = hot ? '#ffc27a' : (lit ? '#c9f0ff' : '#bfe8ff');
+    ctx.fillStyle = hot ? '#ffc27a' : (lit ? '#c9f0ff' : (frost ? '#e8fbff' : '#bfe8ff'));
     for (let k = 1; k <= 2; k++) {
       ctx.globalAlpha = (0.16 / k) * fast;
       ctx.save();
@@ -17257,18 +17874,19 @@ function drawSwordBlade(b, sizeMul, enchant) {
   // 剑身本体
   ctx.save();
   ctx.scale(1, 1 - roll);
-  // V1.59：剑身渐变按「普通 / 闪电 / 火焰」三套缓存（所有飞剑共用）
-  const blade = cachedGradient(ctx, hot ? 'swordBlade|fire' : (lit ? 'swordBlade|lightning' : 'swordBlade|normal'), (c) => {
+  // V1.59：剑身渐变按「普通 / 闪电 / 火焰 / 寒霜」套缓存（所有飞剑共用）
+  const blade = cachedGradient(ctx, hot ? 'swordBlade|fire' : (lit ? 'swordBlade|lightning' : (frost ? 'swordBlade|frost' : 'swordBlade|normal')), (c) => {
     const g = c.createLinearGradient(-11, -3, 10, 3);
     if (hot) { g.addColorStop(0, '#ffb769'); g.addColorStop(0.42, '#fff7e6'); g.addColorStop(1, '#ff9d4a'); }
     else if (lit) { g.addColorStop(0, '#7fc8f2'); g.addColorStop(0.42, '#ffffff'); g.addColorStop(1, '#c9eeff'); }
+    else if (frost) { g.addColorStop(0, '#8fd4ff'); g.addColorStop(0.42, '#ffffff'); g.addColorStop(1, '#e8fbff'); }
     else { g.addColorStop(0, '#9ecbe8'); g.addColorStop(0.42, '#ffffff'); g.addColorStop(1, '#dff3ff'); }
     return g;
   });
   body();
   ctx.fillStyle = blade;
   ctx.fill();
-  ctx.strokeStyle = hot ? 'rgba(150,55,15,0.85)' : (lit ? 'rgba(40,110,170,0.85)' : 'rgba(86,146,186,0.8)');
+  ctx.strokeStyle = hot ? 'rgba(150,55,15,0.85)' : (lit ? 'rgba(40,110,170,0.85)' : (frost ? 'rgba(36,110,160,0.85)' : 'rgba(86,146,186,0.8)'));
   ctx.lineWidth = 1;
   ctx.stroke();
   // 剑脊高光
@@ -17278,11 +17896,11 @@ function drawSwordBlade(b, sizeMul, enchant) {
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
   ctx.beginPath(); ctx.arc(14.5, 0, 1.5, 0, Math.PI * 2); ctx.fill();
   // 护手
-  ctx.strokeStyle = hot ? '#d07a3a' : (lit ? '#5b9cc9' : '#74a9cd');
+  ctx.strokeStyle = hot ? '#d07a3a' : (lit ? '#5b9cc9' : (frost ? '#8fd4ff' : '#74a9cd'));
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(-9, -5.4); ctx.quadraticCurveTo(-11.6, 0, -9, 5.4); ctx.stroke();
   // 剑柄与缠绳
-  ctx.strokeStyle = hot ? '#6e3a1f' : (lit ? '#3d5d7a' : '#4d6f8c');
+  ctx.strokeStyle = hot ? '#6e3a1f' : (lit ? '#3d5d7a' : (frost ? '#3c6b8c' : '#4d6f8c'));
   ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(-10.5, 0); ctx.lineTo(-17, 0); ctx.stroke();
   ctx.strokeStyle = 'rgba(190,225,245,0.7)';
@@ -17292,7 +17910,7 @@ function drawSwordBlade(b, sizeMul, enchant) {
     ctx.beginPath(); ctx.moveTo(hx, -1.2); ctx.lineTo(hx, 1.2); ctx.stroke();
   }
   // 剑首宝石
-  ctx.fillStyle = hot ? '#ffb347' : (lit ? '#9de0ff' : '#bfe8ff');
+  ctx.fillStyle = hot ? '#ffb347' : (lit ? '#9de0ff' : (frost ? '#e8fbff' : '#bfe8ff'));
   ctx.beginPath(); ctx.arc(-18, 0, 1.5, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
@@ -17344,6 +17962,21 @@ function drawSwordBlade(b, sizeMul, enchant) {
       ctx.beginPath(); ctx.arc(-10 - kk * 22, Math.sin(kk * 9 + k) * 4, 1.3 * (1 - kk * 0.5), 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+  } else if (frost) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // 冰晶碎屑拖尾
+    for (let k = 0; k < 3; k++) {
+      const kk = (gameTime * 1.3 + k * 0.29 + (b.bob || 0)) % 1;
+      const fx = -8 - kk * 24;
+      const fy = Math.sin(kk * 8 + k * 2.1) * 5;
+      ctx.globalAlpha = (1 - kk) * 0.85;
+      ctx.fillStyle = k === 1 ? '#ffffff' : '#bfeaff';
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - 2.2); ctx.lineTo(fx + 2.4, fy); ctx.lineTo(fx, fy + 2.2); ctx.lineTo(fx - 2.4, fy);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
   }
 
   ctx.restore();
@@ -17370,7 +18003,7 @@ function drawScythes() {
       ctx.save();
       ctx.globalAlpha = alpha;
       // V1.57：挥砍残影改为两层渐变圆弧（外淡内亮），颜色随协同 / 进化切换
-      const trailCol = enchant === 'lightning' ? '157,224,255' : enchant === 'fire' ? '255,157,92' : (s.evolved ? '239,180,214' : '160,218,196');
+      const trailCol = enchant === 'lightning' ? '157,224,255' : enchant === 'fire' ? '255,157,92' : enchant === 'frost' ? '190,238,255' : (s.evolved ? '239,180,214' : '160,218,196');
       ctx.lineCap = 'round';
       ctx.strokeStyle = `rgba(${trailCol},0.16)`; ctx.lineWidth = 14;
       ctx.beginPath(); ctx.arc(anchor.x, anchor.y, rad, a - 0.95, a); ctx.stroke();
@@ -17379,8 +18012,8 @@ function drawScythes() {
       // V1.57：刀杆重画 —— 深色描边 + 金属杆 + 高光 + 握把缠绳 + 末端配重
       const sx0 = bx - Math.cos(a) * 26, sy0 = by - Math.sin(a) * 26;
       const sx1 = bx + Math.cos(a) * 3, sy1 = by + Math.sin(a) * 3;
-      const shaftCol = enchant === 'fire' ? '#7a3a22' : enchant === 'lightning' ? '#2f5170' : (s.evolved ? '#5d3350' : '#35504b');
-      const shaftHi = enchant === 'fire' ? '#c27a45' : enchant === 'lightning' ? '#7fb4d8' : (s.evolved ? '#9a6a88' : '#6f9a8d');
+      const shaftCol = enchant === 'fire' ? '#7a3a22' : enchant === 'lightning' ? '#2f5170' : enchant === 'frost' ? '#375d7a' : (s.evolved ? '#5d3350' : '#35504b');
+      const shaftHi = enchant === 'fire' ? '#c27a45' : enchant === 'lightning' ? '#7fb4d8' : enchant === 'frost' ? '#a9dcff' : (s.evolved ? '#9a6a88' : '#6f9a8d');
       ctx.strokeStyle = 'rgba(8,18,20,0.75)'; ctx.lineWidth = 6.5;
       ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo(sx1, sy1); ctx.stroke();
       ctx.strokeStyle = shaftCol; ctx.lineWidth = 4.5;
@@ -17401,7 +18034,7 @@ function drawScythes() {
         ctx.stroke();
       }
       // 末端配重
-      ctx.fillStyle = enchant === 'fire' ? '#ffb067' : enchant === 'lightning' ? '#a9e4ff' : (s.evolved ? '#efb4d6' : '#a6d8c9');
+      ctx.fillStyle = enchant === 'fire' ? '#ffb067' : enchant === 'lightning' ? '#a9e4ff' : enchant === 'frost' ? '#e8fbff' : (s.evolved ? '#efb4d6' : '#a6d8c9');
       ctx.beginPath(); ctx.arc(sx0, sy0, 2.6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
       ctx.save();
@@ -17439,6 +18072,7 @@ function drawScytheBlade(bx, by, a, size, evolved, enchant) {
   let glowCol = evolved ? '239,180,214' : '160,226,210';
   if (enchant === 'lightning') { steelHi = '#f4fbff'; steelMid = '#9fdcff'; steelLo = '#2f6f9c'; edge = 'rgba(30,80,130,0.8)'; guardCol = '#6fb4de'; glowCol = '157,224,255'; }
   else if (enchant === 'fire') { steelHi = '#fff3d6'; steelMid = '#ffab5e'; steelLo = '#a23a1f'; edge = 'rgba(110,35,15,0.8)'; guardCol = '#d68a4f'; glowCol = '255,160,80'; }
+  else if (enchant === 'frost') { steelHi = '#f6fdff'; steelMid = '#b7e6ff'; steelLo = '#2f7fb4'; edge = 'rgba(25,80,120,0.8)'; guardCol = '#8fd4ff'; glowCol = '190,238,255'; }
   ctx.save();
   ctx.translate(bx, by);
   ctx.rotate(a + Math.PI / 2);                     // +x 指向刀刃展开方向（轨道切线）
@@ -17519,6 +18153,22 @@ function drawScytheBlade(bx, by, a, size, evolved, enchant) {
       ctx.globalAlpha = (1 - kk) * 0.8;
       ctx.fillStyle = '#ffd27a';
       ctx.beginPath(); ctx.arc((k ? 1 : -1) * 6 + Math.sin(kk * 8 + k) * 2, -6 - kk * 14, 1.4 * (1 - kk * 0.4), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  } else if (enchant === 'frost') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    // 刃口寒霜碎晶
+    for (let k = 0; k < 3; k++) {
+      const ph = gameTime * 2.2 + k * 1.7 + bx * 0.04;
+      const aa = -0.75 + k * 0.72;
+      const rr = R + 4 + Math.sin(ph) * 2.5;
+      const px = Math.cos(aa) * rr, py = Math.sin(aa) * rr;
+      ctx.globalAlpha = 0.55 + 0.35 * Math.abs(Math.sin(ph * 1.3));
+      ctx.fillStyle = '#e9fcff';
+      ctx.beginPath();
+      ctx.moveTo(px, py - 3); ctx.lineTo(px + 2, py); ctx.lineTo(px, py + 3); ctx.lineTo(px - 2, py);
+      ctx.closePath(); ctx.fill();
     }
     ctx.restore();
   }
@@ -19389,9 +20039,10 @@ function drawEnemies() {
     // 点燃：身上着火的动态火焰特效（V1.59：内联判断，省掉每敌一次函数调用）
     if ((e.burnT > 0 && e.burnDps > 0) || (e.burnExtra && e.burnExtra.length)) drawBurning(e);
 
-    // 冰刺：霜冻减速 / 冰冻的冰雪特效
+    // 冰刺：霜冻减速 / 冰冻的冰雪特效；雷电麻痹：独立蓝色电弧（V1.79 修订，不再显示成冰壳）
     if (e.freezeT > 0) drawIceBlock(e);
     else if (e.frostT > 0) drawFrost(e);
+    if ((e.paralyzeT || 0) > 0) drawEnemyParalyzed(e);
 
     // 镰刀割裂：出血特效；飞剑剑印：头顶印记
     if (e.bleedT > 0) drawBleed(e);
@@ -19485,6 +20136,18 @@ function drawEnemies() {
         ctx.fillStyle = i < e.heat ? (full ? '#ff7a2f' : '#ffb347') : 'rgba(255,255,255,0.14)';
         ctx.fillRect(px0 + i * (pw + pg), py0, pw, 3);
       }
+    }
+    // V1.79b 霜冻累积（机枪协同）：血条下方冰蓝色小条（满值即冻结）
+    if ((e.frostAccum || 0) > 0) {
+      const bw = Math.max(24, e.r * 2);
+      const pct = Math.max(0, Math.min(1, e.frostAccum / LASER_FROST_CFG.max));
+      const py0 = barY + 9 + ((e.heat || 0) > 0 ? 6 : 0);
+      ctx.fillStyle = 'rgba(8,20,30,0.7)';
+      ctx.fillRect(e.x - bw / 2, py0, bw, 3);
+      ctx.fillStyle = '#9fe4ff';
+      ctx.fillRect(e.x - bw / 2, py0, bw * pct, 3);
+      ctx.fillStyle = 'rgba(240,252,255,0.9)';
+      ctx.fillRect(e.x - bw / 2 + bw * pct - 1, py0 - 0.5, 2, 4);
     }
 
     // 被增益者光环覆盖的敌人（V1.41）：身周金色细环 + 头顶金色「▲」；光环翻倍（+60%）时转橙红并叠双箭头
@@ -19609,6 +20272,33 @@ function drawBullets() {
       ctx.restore();
       return;
     }
+    if (b.wtype === 'pyre') {           // V1.80 祭焰炮：炽热爆裂弹（大爆炸更亮更大）
+      const ang = Math.atan2(b.vy, b.vx);
+      const big = !!b.pyreBig;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.globalCompositeOperation = 'lighter';
+      const gr = b.r * (big ? 4.6 : 3.4);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, gr);
+      g.addColorStop(0, 'rgba(255,250,225,0.95)');
+      g.addColorStop(0.4, big ? 'rgba(255,170,70,0.72)' : 'rgba(255,145,60,0.55)');
+      g.addColorStop(1, 'rgba(255,80,20,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, gr, 0, Math.PI * 2); ctx.fill();
+      ctx.rotate(ang);
+      const len = big ? 34 : 24;
+      const lg = ctx.createLinearGradient(-len, 0, 0, 0);
+      lg.addColorStop(0, 'rgba(255,90,20,0)');
+      lg.addColorStop(1, big ? 'rgba(255,215,130,0.85)' : 'rgba(255,190,100,0.6)');
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.moveTo(0, -b.r * (big ? 1.4 : 1));
+      ctx.lineTo(-len, 0);
+      ctx.lineTo(0, b.r * (big ? 1.4 : 1));
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+      return;
+    }
     if (b.tracer) {                     // 狙击枪：细长弹道
       const ang = Math.atan2(b.vy, b.vx);
       ctx.save();
@@ -19652,6 +20342,24 @@ function drawBullets() {
         ctx.fillRect(-16, -1.4, 22, 2.8);
         ctx.fillStyle = '#fff0f6';
         ctx.fillRect(-1, -1, 5, 2);
+      } else if (b.wtype === 'bloodbow') {            // V1.80 血月弩：猩红月牙弩矢
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(255,90,140,${(b.bbEclMul && b.bbEclMul > 1 ? 0.55 : 0.4)})`;
+        ctx.beginPath(); ctx.arc(0, 0, b.r * 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        const bg = ctx.createLinearGradient(-18, 0, 6, 0);
+        bg.addColorStop(0, 'rgba(255,80,120,0)');
+        bg.addColorStop(1, 'rgba(255,190,210,0.95)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.moveTo(b.r * 2.2, 0); ctx.lineTo(-6, -b.r * 1.2); ctx.lineTo(-16, 0); ctx.lineTo(-6, b.r * 1.2);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#fff0f5';
+        ctx.beginPath(); ctx.arc(b.r * 0.4, 0, b.r * 0.45, 0, Math.PI * 2); ctx.fill();
+        if (b.bbEclMul && b.bbEclMul > 1) {
+          ctx.strokeStyle = 'rgba(255,215,230,0.85)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.arc(0, 0, b.r * 2, 0, Math.PI * 2); ctx.stroke();
+        }
       } else {                                       // 步枪：黄铜尖头弹
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = 'rgba(255,224,102,0.42)';
@@ -20381,6 +21089,7 @@ function render() {
   drawDrops();
   drawChests();
   drawTombs();
+  drawSynZones();                 // V1.79b：贯穿火线 / 处决火圈（地面层）
   drawObstacles();
   drawPetFx('ground');            // 宠物技能的地面层：熔岩池 / 领域 / 漩涡 / 新星…（压在单位下方）
   drawBombs();                    // 自爆怪的引信预警圈（V1.31）
@@ -20605,6 +21314,7 @@ function update(dt) {
   crushObstaclesByBosses(dt);   // 首领碾碎挡路的建筑 / 撞醒树木（要赶在下面的推出之前）
   resolveEnemyCollisions();   // 敌人也被障碍物挡住
   updateTombs(dt);            // V1.56：剑冢寿命 / 震荡 / 囚笼边界与持续伤害
+  updateSynZones(dt);         // V1.79b：协同地面持续区（贯穿火线 / 处决火圈）
   updateEnemyBullets(dt);
   updateLightningBolts(dt);
   updateIceSpikes(dt);
@@ -20923,6 +21633,7 @@ function gameOver(won, opts) {
   renderGameOverPanel({
     win, manual, wave, kills, level, time: gameTime, coins: Math.round(runCoins), petText, causeKey: lastHurt,
     stats: playerStats(), meId: localPlayer().id,     // 按玩家拆的战绩（V1.37）：单人局一行、双人局分「你 / 队友」
+    ringCount: ringCurseCount(),                      // V1.81 七咒之戒：结算行显示本局背负的诅咒与收益倍率
   });
   setState('gameover');     // 数字填好后再切状态，避免闪一下空结算面板
   // 双人（V1.37）：把结果下发给客机 —— 客机不跑模拟，没有这一步它只会停在冻结的战场上。
@@ -20936,6 +21647,7 @@ function gameOver(won, opts) {
       // 按玩家拆的战绩也一起下发 —— 客机没跑过模拟，这两个数它自己算不出来。
       // （不传「谁是房主」：两边各自用 localPlayer().id 认自己那条，见 renderGameOverPanel。）
       stats: playerStats(),
+      ringCount: ringCurseCount(),               // V1.81 七咒之戒：客机结算页也要显示
     });
   }
 }
@@ -21008,6 +21720,16 @@ function renderGameOverPanel(res) {
   if (coinsLine) {
     if (res.fromNet) coinsLine.textContent = '联机局：本局金币与成绩由房主那一侧结算';
     else coinsLine.innerHTML = `本局获得金币：<span id="go-coins">${Math.round(res.coins)}</span>`;
+  }
+  // V1.81 七咒之戒：结算行（未背诅咒时隐藏）
+  const ringLine = document.getElementById('go-ring-line');
+  if (ringLine) {
+    const rc = res.ringCount !== undefined ? res.ringCount : ringCurseCount();
+    const names = rc > 0 ? runRingCurses.map(id => (ringCurseDef(id) || {}).name).filter(Boolean).join(' / ') : '';
+    ringLine.textContent = rc > 0
+      ? `七咒之戒：背负 ${rc} 条诅咒${names ? `（${names}）` : ''} · 本局金币与经验 +${Math.round(RING_CFG.gainPerCurse * rc * 100)}%`
+      : '';
+    ringLine.classList.toggle('hidden', rc <= 0);
   }
   const restart = document.getElementById('btn-restart');
   const change = document.getElementById('btn-change');
@@ -21753,6 +22475,48 @@ function selectMode(id) {
   return true;
 }
 
+// 七咒之戒面板（V1.81）：7 条诅咒逐条开关 + 收益倍率汇总
+function renderRingPanel() {
+  const box = document.getElementById('ring-list');
+  if (!box) return;
+  const picked = ringCursesOf(meta);
+  const unlocked = ringUnlocked(meta);
+  const sum = document.getElementById('ring-summary');
+  if (sum) {
+    sum.innerHTML = unlocked
+      ? `当前背负 <b>${picked.length}</b> / ${RING_CURSES.length} 条 · 本局金币与经验 <b>+${Math.round(RING_CFG.gainPerCurse * picked.length * 100)}%</b>`
+      : `未解锁：标准模式通关或最高纪录达到 ${RING_CFG.unlockWave} 波后开放`;
+  }
+  box.innerHTML = RING_CURSES.map(c => {
+    const on = picked.includes(c.id);
+    return `<button type="button" class="ring-row${on ? ' on' : ''}" data-ring-curse="${c.id}" aria-pressed="${on ? 'true' : 'false'}"${unlocked ? '' : ' disabled'}>`
+      + `<span class="ring-seal">${c.short}</span>`
+      + `<span class="ring-info"><span class="ring-name">${c.name}</span><span class="ring-row-desc">${c.desc}</span></span>`
+      + `<span class="ring-state">${on ? '已背负' : '未背负'}</span>`
+      + `</button>`;
+  }).join('');
+}
+function toggleRingCurse(id) {
+  if (!RING_CURSE_IDS.includes(id) || !ringUnlocked(meta)) return;
+  const list = ringCursesOf(meta).slice();
+  const i = list.indexOf(id);
+  if (i >= 0) list.splice(i, 1); else list.push(id);
+  meta.ringCurses = list;
+  saveMeta();
+  renderRingPanel();
+  renderRingEntry();
+}
+function renderRingEntry() {
+  const e = document.getElementById('ring-entry');
+  if (!e) return;
+  const un = ringUnlocked(meta);
+  e.classList.toggle('hidden', !un);
+  if (!un) return;
+  const n = ringCursesOf(meta).length;
+  const tag = document.getElementById('ring-entry-tag');
+  if (tag) tag.textContent = n > 0 ? `已背负 ${n} 咒 · 收益 +${Math.round(RING_CFG.gainPerCurse * n * 100)}%` : '未背负诅咒';
+}
+
 // keepView = 保留装备页 / 宠物页当前所在的那一层（V1.35 修复）：
 //   洗练词条、锁定词条、装备 / 解锁装备都是从「三级视图」的里层发起的，
 //   如果这里把 equipLv / petLv 复位到 'stage'，点一次洗练就会被弹回装备台。
@@ -21764,6 +22528,8 @@ function renderMenu(keepView) {
   document.getElementById('coin-count').textContent = Math.floor(meta.coins);
   document.getElementById('coin-count2').textContent = Math.floor(meta.coins);
   document.getElementById('best-wave').textContent = meta.bestWave;
+  renderRingEntry();       // V1.81 七咒之戒入口
+  renderRingPanel();
   // 主页：用户名
   document.getElementById('home-user').textContent = playerName();
   renderCharOptions();
@@ -22972,10 +23738,12 @@ function netSnapshot() {
       weapon: (p.weapons[0] && p.weapons[0].type) || null,
     })),
     enemies: enemies.map(e => [e.type, r1(e.x), r1(e.y), r1(e.hp), r1(e.maxHp), e.r, r1(e.facing || 0),
-      (e.frostT > 0 ? 1 : 0) | (e.burnT > 0 ? 2 : 0) | (e.freezeT > 0 ? 4 : 0),
+      (e.frostT > 0 ? 1 : 0) | (e.burnT > 0 ? 2 : 0) | (e.freezeT > 0 ? 4 : 0) | (e.paralyzeT > 0 ? 8 : 0),
       e.kind || '', (e.elite ? 1 : 0) | (e.mindless ? 2 : 0) | (e.contractMinion ? 4 : 0), e.eliteKind || '', e.heat || 0,
       r1(e.shield || 0), r1(e.shieldMax || 0),
-      (e.bossAffixes && e.bossAffixes.length) ? e.bossAffixes.join(',') : '']),   // V1.67：首领词条（HUD 展示）
+      (e.bossAffixes && e.bossAffixes.length) ? e.bossAffixes.join(',') : '',
+      r1(e.frostAccum || 0)]),   // V1.67：首领词条（HUD 展示）；V1.79b：霜冻累积
+
     bullets: bullets.map(b => [r1(b.x), r1(b.y), b.r, b.color]),
     drops: drops.map(d => [r1(d.x), r1(d.y), d.value, d.r]),
     chests: chests.map(c => [0, r1(c.x), r1(c.y)]),
@@ -23118,10 +23886,12 @@ function netApplySnap(dt) {
   applySnapList(enemies, s.enemies || [], k, true, (e, a) => {
     e.type = a[0]; e.hp = a[3]; e.maxHp = a[4]; e.r = a[5]; e.facing = a[6];
     e.frostT = (a[7] & 1) ? 1 : 0; e.burnT = (a[7] & 2) ? 1 : 0; e.freezeT = (a[7] & 4) ? 1 : 0;
+    e.paralyzeT = (a[7] & 8) ? 0.4 : 0;
     e.kind = a[8] || undefined; e.elite = !!(a[9] & 1); e.mindless = !!(a[9] & 2); e.contractMinion = !!(a[9] & 4); e.eliteKind = a[10] || undefined; e.dead = false;
     e.heat = a[11] || 0;   // V1.45 过热层数（客机也显示）
     e.shield = a[12] || 0; e.shieldMax = a[13] || 0;   // V1.55：客机也显示护盾条
     e.bossAffixes = a[14] ? String(a[14]).split(',') : [];   // V1.67：客机 HUD 也显示首领词条
+    e.frostAccum = a[15] || 0;   // V1.79b：霜冻累积条
   });
   applySnapList(drops, s.drops || [], k, true, (e, a) => { e.value = a[2]; e.r = a[3]; });
   applySnapList(chests, s.chests || [], k, false, (e, a) => { e.r = 13; });   // V1.55：宝箱同步
@@ -23275,6 +24045,15 @@ function bindGearNav(boxId, onNav) {
     onNav(nav);
   });
 }
+
+// 七咒之戒：逐条切换诅咒（V1.81）
+const ringListEl = document.getElementById('ring-list');
+if (ringListEl) ringListEl.addEventListener('click', e => {
+  const btn = e.target.closest && e.target.closest('[data-ring-curse]');
+  if (!btn || btn.disabled) return;
+  e.preventDefault();
+  toggleRingCurse(btn.dataset.ringCurse);
+});
 
 bindGearNav('equip-body', nav => {
   const to = nav.dataset.nav;

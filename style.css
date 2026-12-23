@@ -572,6 +572,126 @@ button:disabled {
   font-size: 10px;
 }
 
+/* 七咒之戒（V1.81）：主页入口条 + 诅咒开关列表 */
+.ring-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff0e;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ring-entry-name {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.ring-entry-tag {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.ring-desc {
+  margin: 0 0 10px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.ring-summary {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #ffffff0e;
+  font-size: 12px;
+}
+
+.ring-summary b {
+  color: var(--gold);
+}
+
+.ring-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ring-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #ffffff0e;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ring-row:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ring-row.on {
+  border-color: var(--gold);
+  background: color-mix(in srgb, var(--gold) 16%, transparent);
+}
+
+.ring-seal {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ring-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ring-name {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ring-row-desc {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.ring-state {
+  flex: none;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.ring-row.on .ring-state {
+  color: color-mix(in srgb, var(--gold) 70%, var(--ink));
+}
+
 .home-best strong {
   color: var(--gold);
   font-variant-numeric: tabular-nums;

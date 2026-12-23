@@ -299,6 +299,10 @@
 
           <div class="mission-strip"><span class="mission-symbol" aria-hidden="true">✧</span><div><strong>暮色森林</strong><span>无尽生存 · 每 10 波迎战首领</span></div><span class="mission-status">探索中</span></div>
           <div class="mode-pick" id="mode-pick" role="radiogroup" aria-label="游戏模式"></div>
+          <button id="ring-entry" class="ring-entry tab hidden" data-tab="ring" type="button">
+            <span class="ring-entry-name">七咒之戒</span>
+            <span class="ring-entry-tag" id="ring-entry-tag">未背负诅咒</span>
+          </button>
           <button id="btn-play" class="btn-primary">开始游戏</button>
 
           <p class="dim home-best">最高纪录 <strong id="best-wave">0</strong> 波 <span>·</span> 每一局，都是新的可能</p>
@@ -323,6 +327,17 @@
             </button>
           </div>
           <p class="control-hint"><span>W A S D / 方向键</span> 移动 <i>·</i> 触屏拖动 <i>·</i> 自动攻击 <i>·</i> <span>1~6</span> 选卡 <i>·</i> <span>R</span> 重掷 <i>·</i> <span>Q</span> 时缓 <i>·</i> <span>Esc / P</span> 暂停</p>
+        </div>
+
+        <!-- 七咒之戒（V1.81）：背负诅咒换取金币 / 经验收益 -->
+        <div id="tab-ring" class="tab-panel">
+          <div class="sub-head">
+            <h3>七咒之戒</h3>
+            <button class="tab nav-back" data-tab="home">返回</button>
+          </div>
+          <p class="ring-desc">背负诅咒开局：每条诅咒 = 1 咒值，本局金币与经验 +12%。标准通关或最高 30 波后解锁；诅咒在下次开局时生效，已进行的存档保持原咒。</p>
+          <div id="ring-summary" class="ring-summary"></div>
+          <div id="ring-list" class="ring-list"></div>
         </div>
 
         <!-- 角色个性化 -->
@@ -628,6 +643,7 @@
         <p id="go-cause" class="go-cause hidden"></p>
         <div id="go-learned" class="go-learned hidden"></div>
         <p class="dim" id="go-coins-line">本局获得金币：<span id="go-coins">0</span></p>
+        <p class="dim hidden" id="go-ring-line"></p>
         <button id="btn-restart" class="btn-primary">再来一局</button>
         <button id="btn-change" class="ghost">返回主菜单</button>
       </div>
