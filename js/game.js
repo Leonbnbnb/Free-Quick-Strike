@@ -1630,21 +1630,21 @@ const MIMIC_CFG = {
 };
 
 // ==================== V1.79 短时天气（全局环境，无增益类 buff） ====================
-// 小概率事件：按「下一次天气波次」随机排期（首场约第 5~8 波，之后间隔 6~12 波），不再每波掷概率；
+// 小概率事件：按「下一次天气波次」随机排期（V1.82：首场约第 8~11 波，之后间隔 10~18 波），不再每波掷概率；
 // 持续时长动态随机（8~90 秒，短则 8~20s，偶发持续 45~90s 跨波），进入 Boss 波时提前结束；无开始 / 结束播报。
 // 同屏只会有 1 种天气；天气池 = 通用 4 种（雷暴 / 浓雾 / 酸雨 / 血月）+ 当前场景天气（森林灵风 / 余烬火星雨 / 冰原暴风雪）。
 // 天气效果全部作用在「敌方 / 环境 / 双方」，不提供任何玩家增益；天气元素按「本源元素」驱动，带动态美术。
 const WEATHER_DEFS = {
   thunder: { name: '雷暴', color: '#8fb8ff', desc: '每 2.2 秒在视野内加权落雷（r56，0.8s 蓝圈预警）：命中玩家造成 10 + 0.8×波数 雷伤并有 12% 概率麻痹 0.35 秒（1.5 秒内置冷却）；落雷未命中雷元素时（场上不足 4 只）诞生普通雷元素，命中普通雷元素使其进化为精英；麻痹会附带 6 秒「引雷」（更易招雷）。' },
-  fog: { name: '浓雾', color: '#cfdbe6', desc: '每 4 秒在视野内凝出雾区（r120 / 8 秒）：雾区内双方射程 -20%、弹速 -20%、散布 +15%；每 12 秒凝出雾灵，被新雾区覆盖时进化为雾影长老。' },
-  acid: { name: '酸雨', color: '#a8dd4f', desc: '每 3 秒在视野内生成酸池（r50 / 5 秒）：池内玩家虚弱（造成伤害 -10%、治疗 -30%、护盾恢复 -40%，无持续掉血）；每 2.5 秒冒酸蚀幼体，被新酸池覆盖时进化为酸蚀巨怪。' },
-  blood: { name: '血月', color: '#ff6b7c', desc: '敌方移速 +15%、出怪量 -20%（间隔 ×1.25）、普通出怪 10% 概率为精英、新宝箱 30% 为宝箱怪；每 5 秒生成血池（r60 / 6 秒）并持续冒出 ~ 血仆，血仆被血池覆盖时进化为血卫；无玩家增益。' },
+  fog: { name: '浓雾', color: '#cfdbe6', desc: '每 4 秒在视野内凝出雾区（r120 / 8 秒）：雾区内双方射程 -20%、弹速 -20%、散布 +15%；每 12 秒凝出雾灵，在雾区里停留 1.4 秒（或被新雾区覆盖）时进化为雾影长老。' },
+  acid: { name: '酸雨', color: '#a8dd4f', desc: '每 3 秒在视野内生成酸池（r50 / 5 秒）：池内玩家虚弱（造成伤害 -10%、治疗 -30%、护盾恢复 -40%，无持续掉血）；每 2.5 秒冒酸蚀幼体，在酸池里停留 1.4 秒（或被新酸池覆盖）时进化为酸蚀巨怪。' },
+  blood: { name: '血月', color: '#ff6b7c', desc: '敌方移速 +15%、出怪量 -20%（间隔 ×1.25）、普通出怪 10% 概率为精英、新宝箱 30% 为宝箱怪；每 5 秒生成血池（r60 / 6 秒）并持续冒出 ~ 血仆，在血池里停留 1.4 秒（或被新血池覆盖）时进化为血卫；无玩家增益。' },
   ember_rain: { name: '火星雨', color: '#ff9d5c', desc: '每 1.8 秒在视野内落 3 个火星点（0.9s 预警，r55，火焰伤害 12 + 0.8×波数 并点燃 2 秒）；每 5 秒诞生余烬火灵，被火星点命中时进化为余烬领主（免疫火焰）。' },
   blizzard: { name: '暴风雪', color: '#bfe9ff', desc: '全场移速 -10%、射程 -10%、弹速 -15%；每 5 秒诞生霜灵，每 3.2 秒落冰晶（r52，冰伤 + 霜寒 + 8% 冻结），命中普通霜灵使其进化为霜灵长老（免疫冰霜）。' },
   spirit_wind: { name: '灵风', color: '#9be0c8', desc: '每 6 秒改变风向；所有子弹（敌我）受到约 110 px/s² 的侧向加速度；不生成天气元素。' },
 };
 const WEATHER_CFG = {
-  fromWave: 5, firstJitter: 4, gapMin: 6, gapMax: 12,
+  fromWave: 8, firstJitter: 4, gapMin: 10, gapMax: 18,
   minDur: 8, shortMax: 20, midMax: 45, maxDur: 90,
   maxMobs: 4, paralyzeTime: 0.35, paralyzeCd: 1.5, markTime: 6,
   thunder: {
@@ -1698,6 +1698,8 @@ const WEATHER_EVOLVE = {
   thunder_elem: 'thunder_elem_elite', fog_wisp: 'fog_elder', acid_grub: 'acid_behemoth',
   blood_thrall: 'blood_guard', ember_sprite: 'ember_lord', frost_wraith: 'frost_elder',
 };
+// V1.82：浓雾 / 酸雨 / 血月的普通天气元素在同类区域里停留 1.4 秒即可进化（雷暴 / 火星雨 / 暴风雪仍是本天气落点命中进化）
+const WEATHER_EVOLVE_SOAK = 1.4;
 const WEATHER_ZONE_KIND = { fog: 0, acid: 1, blood: 2 };
 // 天气元素「本源」美术配色：c1 高亮核心 / c2 主体显色 / c3 环绕粒子
 const WEATHER_ART = {
@@ -1831,7 +1833,16 @@ const LASER_BERZERK = { chance: 0.15, time: 3, rate: 1.5 };
 // V1.47：步枪基础伤害回调 16，弱点概率 25% → 35%
 const RIFLE_WEAKSPOT = { chance: 0.35, mul: 2 };                 // 步枪：弱点（命中概率 ×2，暴击样式）
 // V1.48 散弹专属卡「贴脸连喷」：近距倍率 1.25 → 1.4，并附带距离衰减降低（远距倍率 0.35 → 0.55）
-const SHOTGUN_BLAST = { near: 110, dmgMul: 1.4, chance: 0.2, followUp: 0.14 };   // V1.54：连喷改为 0.14s 后的「紧接着再喷一次」
+// V1.54：连喷改为 0.14s 后的「紧接着再喷一次」；V1.82：不再要求贴脸 —— 远距也能以更低概率触发（近 20% → 远 8% 线性过渡）
+const SHOTGUN_BLAST = { near: 110, dmgMul: 1.4, chance: 0.2, farChance: 0.08, followUp: 0.14 };
+function shotgunTwinChance(target) {
+  const w = getWeapon('shotgun');
+  const maxR = Math.max(SHOTGUN_BLAST.near + 1, playerWeaponRange(w || { rangeMul: 1 }, WEAPON_DEFS.shotgun));
+  const d = target ? Math.hypot(target.x - squad.x, target.y - squad.y) : 0;
+  if (d <= SHOTGUN_BLAST.near) return SHOTGUN_BLAST.chance;
+  const k = Math.min(1, (d - SHOTGUN_BLAST.near) / (maxR - SHOTGUN_BLAST.near));
+  return SHOTGUN_BLAST.chance + (SHOTGUN_BLAST.farChance - SHOTGUN_BLAST.chance) * k;
+}
 const SHOTGUN_FALLOFF = { farMul: 0.55 };
 const IRON_GUARD_CD = 1.0;   // V1.62：进化 · 铁壁霰弹「近距离击杀回血回盾」内置冷却（秒）
 const PET_GUARD_CD = 1.0;    // V1.62：宠物「守护」天赋「击杀回盾」内置冷却（秒）
@@ -4249,7 +4260,7 @@ function buildUpgradePool() {
     if (!appliedIds.has('shotgun-closeblast')) {
       pool.push({
         id: 'shotgun-closeblast', name: '散弹：贴脸连喷',
-        desc: `命中 ${SHOTGUN_BLAST.near}px 内敌人的弹丸伤害 ×${SHOTGUN_BLAST.dmgMul}；正常开火时若目标在 ${SHOTGUN_BLAST.near}px 内，${Math.round(SHOTGUN_BLAST.chance * 100)}% 概率在 ${SHOTGUN_BLAST.followUp}s 后快速补喷一轮（连喷不再触发连喷）；距离衰减降低：${WEAPON_DEFS.shotgun.falloff.far}px 外 ×${WEAPON_DEFS.shotgun.falloff.farMul} → ×${SHOTGUN_FALLOFF.farMul}（仅一次）`,
+        desc: `命中 ${SHOTGUN_BLAST.near}px 内敌人的弹丸伤害 ×${SHOTGUN_BLAST.dmgMul}；正常开火时${Math.round(SHOTGUN_BLAST.chance * 100)}% 概率（远距也可触发，随距离降至 ${Math.round(SHOTGUN_BLAST.farChance * 100)}%）在 ${SHOTGUN_BLAST.followUp}s 后快速补喷一轮（连喷不再触发连喷）；距离衰减降低：${WEAPON_DEFS.shotgun.falloff.far}px 外 ×${WEAPON_DEFS.shotgun.falloff.farMul} → ×${SHOTGUN_FALLOFF.farMul}（仅一次）`,
         weight: 0.4, route: 'shotgun', weaponCard: true,
         apply() { const w = getWeapon('shotgun'); if (w) { w.closeBlast = true; w.falloffSoft = true; } },
       });
@@ -5277,10 +5288,26 @@ function spawnWeatherMob(type, x, y) {
   spawnEnemy(type, x, y, {});
   const e = enemies[enemies.length - 1];
   if (e && e.type === type) {
-    spawnParticles(e.x, e.y, ENEMY_TYPES[type].color, 8);
+    const ed = ENEMY_TYPES[type];
+    spawnParticles(e.x, e.y, ed.color, 12);
+    spawnParticles(e.x, e.y, '#ffffff', 4);
+    spawnFloatText(e.x, e.y - e.r - 14, ed.name, ed.color);   // V1.82：新天气元素登场显名（最多 4 只，不刷屏）
     return e;
   }
   return null;
+}
+// 进化提示（纯读取，渲染层用）：普通天气元素即将 / 正在被本天气再次命中时给一个进度 0~1
+function weatherMobEvolveCue(e) {
+  const wm = WEATHER_MOB_CFG[e.type];
+  if (!wm || wm.elite) return 0;
+  const w = wm.weather;
+  if (w === 'fog' || w === 'acid' || w === 'blood') return Math.max(0, Math.min(1, (e.wmZoneT || 0) / WEATHER_EVOLVE_SOAK));
+  const sk = w === 'ember_rain' ? 'ember' : w;
+  for (const s of enemyStrikes) {
+    if (s.phase === 'active' || !s.weather || s.kind !== sk) continue;
+    if (Math.hypot(e.x - s.x, e.y - s.y) <= s.r + e.r) return Math.max(0.2, 1 - Math.max(0, s.t) / (s.maxT || 1));
+  }
+  return 0;
 }
 function weatherMobEvolve(e) {
   if (!e || e.dead) return false;
@@ -5293,14 +5320,14 @@ function weatherMobEvolve(e) {
   e.r = def.r;
   e.speed = def.speed * enemySpeedScale() * earlySpeedMul() * ENEMY_SPEED_MUL * ringEnemySpeedMul();
   e.dmg = def.dmg * enemyDmgScale() * earlyDmgMul();
-  e.atkCd = 0; e.swingT = 0; e.wmCastT = 0; e.wmDashT = 0;
+  e.atkCd = 0; e.swingT = 0; e.wmCastT = 0; e.wmDashT = 0; e.wmZoneT = 0;
   e.freezeT = 0; e.resistFreezeT = 0;
   e.paralyzeT = 0; e.resistParaT = 0;
-  e.wmEvolveT = 0.5; e.wmEvolveMax = 0.5;
-  spawnParticles(e.x, e.y, def.color, 18);
-  spawnParticles(e.x, e.y, '#ffffff', 8);
-  spawnFloatText(e.x, e.y - e.r - 16, `${def.name}！`, def.color);
-  shake = Math.min(8, shake + 2);
+  e.wmEvolveT = 0.6; e.wmEvolveMax = 0.6;
+  spawnParticles(e.x, e.y, def.color, 22);
+  spawnParticles(e.x, e.y, '#ffffff', 10);
+  spawnFloatText(e.x, e.y - e.r - 18, `进化 · ${def.name}`, '#ffe066');
+  shake = Math.min(10, shake + 3);
   return true;
 }
 // 天气效果命中范围内的敌人：命中普通天气元素 → 进化为精英（不受伤）；精英 → 免疫 + 充能电弧；
@@ -5461,6 +5488,25 @@ function updateWeather(dt) {
     }
   }
   weatherZones = weatherZones.filter(z => z.t > 0);
+  // V1.82：浓雾 / 酸雨 / 血月 —— 普通天气元素在同类区域里停留 1.4 秒也会进化（新区域覆盖仍立即进化）
+  if (weatherId === 'fog' || weatherId === 'acid' || weatherId === 'blood') {
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const wm = WEATHER_MOB_CFG[e.type];
+      if (!wm || wm.weather !== weatherId || wm.elite) continue;
+      let inZone = false;
+      for (const z of weatherZones) {
+        if (z.kind !== weatherId) continue;
+        if (Math.hypot(e.x - z.x, e.y - z.y) <= z.r + e.r * 0.4) { inZone = true; break; }
+      }
+      if (inZone) {
+        e.wmZoneT = (e.wmZoneT || 0) + dt;
+        if (e.wmZoneT >= WEATHER_EVOLVE_SOAK) { e.wmZoneT = 0; weatherMobEvolve(e); }
+      } else if (e.wmZoneT > 0) {
+        e.wmZoneT = Math.max(0, e.wmZoneT - dt * 2);
+      }
+    }
+  }
   if (weatherId === 'thunder') {
     weatherStrikeT -= dt;
     if (weatherStrikeT <= 0) { weatherStrikeT += WEATHER_CFG.thunder.interval; weatherSpawnThunderStrike(); }
@@ -5704,6 +5750,16 @@ function separateEnemies() {
 // 敌人不能与小兵（玩家）重叠：把敌人逐个推出小兵的碰撞圈。
 // 分离正好把它停在「相切」，所以接触伤害的判定要多留 CONTACT_PAD 的余量（见 updateEnemies）。
 const CONTACT_PAD = 6;
+const ENEMY_SQUAD_PAD = 2;   // V1.82：分离半径额外留 2px，碰撞更「实」，不容易蹭进模型里
+// V1.82 小怪碰撞加固：与玩家重叠时不再被整块推开 —— 按体型 / 档位只吃一小部分推力，其余反推士兵。
+// 普通怪约吃 18% 推力，精英 / 天气元素 / 树怪更重，首领完全不让步（全部由士兵让开）。
+function enemyPushShare(e) {
+  if (e.type === 'boss') return 0;
+  if (e.weatherMob && WEATHER_MOB_CFG[e.type]) return WEATHER_MOB_CFG[e.type].elite ? 0.03 : 0.08;
+  if (e.type === 'treant') return 0.04;
+  if (e.type === 'elite') return 0.06;
+  return Math.max(0.10, Math.min(0.22, 0.22 - e.r * 0.0018));
+}
 // V1.37 双人：**每名玩家的小兵**都要把敌人推开（否则敌人会叠在客机身上）。
 // 单人局与改动前完全等价（players 只有 P1，循环退化成 for e { for s }）。
 function separateEnemiesFromSquad() {
@@ -5714,16 +5770,31 @@ function separateEnemiesFromSquad() {
     const br = withCtx(p, () => bodyR());
     for (const e of enemies) {
       if (e.dead || e.devStatic || e.conv || e.kicked) continue;        // 调试：站桩敌人也不被玩家推开（V1.51 汇聚 / 踢飞同理）
+      const share = enemyPushShare(e);
       for (const s of arr) {
         const dx = e.x - s.x, dy = e.y - s.y;
-        const minD = e.r + br;
+        const minD = e.r + br + ENEMY_SQUAD_PAD;
         const d2 = dx * dx + dy * dy;
         if (d2 >= minD * minD) continue;
         const d = Math.sqrt(d2);
-        if (d < 0.001) { e.x = s.x + minD; e.y = s.y; moved = true; continue; }   // 完全重合：沿 +x 推开
-        e.x = s.x + (dx / d) * minD;
-        e.y = s.y + (dy / d) * minD;
-        moved = true;
+        if (d < 0.001) {                                                // 完全重合：沿 +x 分开，按重量分摊
+          e.x = s.x + minD * share; e.y = s.y;
+          s.x -= minD * (1 - share);
+          moved = true;
+          continue;
+        }
+        const push = minD - d;
+        const ux = dx / d, uy = dy / d;
+        if (share > 0) {
+          e.x += ux * push * share;
+          e.y += uy * push * share;
+          moved = true;
+        }
+        if (share < 1) {
+          s.x -= ux * push * (1 - share);
+          s.y -= uy * push * (1 - share);
+          moved = true;
+        }
       }
     }
   }
@@ -8515,8 +8586,8 @@ function updateWeapons(dt) {
         const volleyTag = { spent: false };
         soldiers.forEach(s => fireWeapon(w, s.x, s.y, target, volleyTag));
         // V1.54 散弹「贴脸连喷」：正常开火时判定一次，触发后 0.14s 再快速补喷一轮（不再连锁）
-        if (w.closeBlast && Math.hypot(target.x - squad.x, target.y - squad.y) <= SHOTGUN_BLAST.near
-          && rngCombat() < SHOTGUN_BLAST.chance) {
+        // V1.82：远距也可触发（概率 20% → 8% 随距离线性降低），近距离仍保持最高 20%
+        if (w.closeBlast && rngCombat() < shotgunTwinChance(target)) {
           w.twinT = SHOTGUN_BLAST.followUp;
           w.twinPending = true;
           spawnFloatText(squad.x, squad.y - 38, '连喷！', '#9be060');
@@ -8762,6 +8833,24 @@ function updateScythe(s, prevAngle) {
           }
         } finally { scytheKillDepth--; }
         e.scytheT = gameTime;
+      }
+    }
+    // V1.82：镰刀也能劈碎障碍物（木桶 / 箱子；石柱 / 树木不可破坏，石柱只挡子弹）
+    for (const o of obstacles) {
+      if (o.dead || !isFinite(o.hp)) continue;
+      const ad = Math.hypot(o.x - anchor.x, o.y - anchor.y);
+      if (ad > rad + R + o.r + 4 || ad < rad - R - o.r - 4) continue;
+      let hit = false;
+      for (let j = 0; j < steps && !hit; j++) {
+        const aa = a1 - sw * (j / steps) + step;
+        const cx = anchor.x + Math.cos(aa) * rad;
+        const cy = anchor.y + Math.sin(aa) * rad;
+        if (scytheBladeTouch(cx, cy, aa, R, rIn, o.x, o.y, o.r)) hit = true;
+      }
+      if (!hit) continue;
+      if (!o.scytheT || gameTime - o.scytheT > def.hitCd * (stats.scytheHitCdMul || 1)) {
+        o.scytheT = gameTime;
+        damageObstacle(o, dmg);
       }
     }
   }
@@ -11625,20 +11714,40 @@ function drawEnemyStrikes() {
       const pulse = 0.5 + 0.5 * Math.sin(gameTime * 6 + s.x * 0.05);
       ctx.save();
       if (s.zone === 'lava') {
+        // V1.82 岩浆带：暗红烙底 + 锯齿熔壳 + 冒泡熔岩团 + 上升火星（与本天气 / 其他地面圈区分）
+        const t = gameTime, seed = s.x * 0.071 + s.y * 0.053;
         const g = ctx.createRadialGradient(s.x, s.y, 2, s.x, s.y, s.r);
-        g.addColorStop(0, `rgba(255,170,70,${((0.28 + pulse * 0.14) * fade).toFixed(3)})`);
-        g.addColorStop(0.65, `rgba(230,80,30,${((0.24 + pulse * 0.10) * fade).toFixed(3)})`);
-        g.addColorStop(1, 'rgba(120,30,10,0)');
+        g.addColorStop(0, `rgba(255,225,130,${((0.40 + pulse * 0.16) * fade).toFixed(3)})`);
+        g.addColorStop(0.42, `rgba(255,120,35,${((0.32 + pulse * 0.12) * fade).toFixed(3)})`);
+        g.addColorStop(0.82, `rgba(140,30,10,${((0.26 + pulse * 0.06) * fade).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(40,8,4,0)');
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = `rgba(255,150,70,${(0.45 * fade).toFixed(3)})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.92, 0, Math.PI * 2); ctx.stroke();
-        for (let k = 0; k < 3; k++) {
-          const a = gameTime * 1.4 + k * 2.1 + s.x * 0.03;
-          const r2 = s.r * (0.2 + ((gameTime * 0.5 + k * 0.37) % 1) * 0.6);
-          ctx.fillStyle = `rgba(255,210,120,${(0.35 * fade).toFixed(3)})`;
-          ctx.beginPath(); ctx.arc(s.x + Math.cos(a) * r2, s.y + Math.sin(a) * r2, 2.2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = `rgba(255,155,65,${(0.46 * fade).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i <= 14; i++) {
+          const a = i * Math.PI * 2 / 14;
+          const rr = s.r * (0.88 + 0.06 * Math.sin(t * 3 + i * 1.7 + seed));
+          if (i === 0) ctx.moveTo(s.x + Math.cos(a) * rr, s.y + Math.sin(a) * rr);
+          else ctx.lineTo(s.x + Math.cos(a) * rr, s.y + Math.sin(a) * rr);
+        }
+        ctx.closePath(); ctx.stroke();
+        for (let k = 0; k < 5; k++) {                     // 冒泡熔岩团
+          const ph = (t * 0.7 + k * 0.23 + seed) % 1;
+          const a = k * 2.1 + seed;
+          const rr = s.r * (0.16 + 0.56 * ((k * 0.37 + seed * 3) % 1));
+          const bx = s.x + Math.cos(a) * rr, by = s.y + Math.sin(a) * rr;
+          const br = 2.0 + (1 - ph) * 3.2;
+          ctx.fillStyle = `rgba(255,230,145,${(((1 - ph) * 0.55 + 0.18) * fade).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+        }
+        for (let k = 0; k < 4; k++) {                     // 上升火星
+          const ph = (t * 0.55 + k * 0.31 + seed) % 1;
+          const a = k * 1.57 + seed;
+          const rr = s.r * 0.55;
+          ctx.fillStyle = `rgba(255,190,95,${((1 - ph) * 0.5 * fade).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(s.x + Math.cos(a) * rr, s.y + Math.sin(a) * rr - ph * s.r * 0.7, 1.6 + (1 - ph), 0, Math.PI * 2); ctx.fill();
         }
       } else {
         ctx.fillStyle = `rgba(150,220,255,${((0.16 + pulse * 0.06) * fade).toFixed(3)})`;
@@ -11761,28 +11870,105 @@ function drawEnemyStrikes() {
         ctx.beginPath(); ctx.arc(s.x + Math.cos(a) * s.r * 0.72, s.y + Math.sin(a) * s.r * 0.72, 2.4, 0, Math.PI * 2); ctx.fill();
       }
     } else if (isElem || isThunder) {
-      // V1.78 地火喷发 / 爆裂；V1.79 天气落点：元素色裂纹警示（不画落石）；雷暴额外画电纹
+      // V1.78 地火喷发 / 爆裂；V1.79 天气落点：元素色裂纹警示（不画落石）；V1.82 熔岩招式专属表现
       ctx.save();
       ctx.translate(s.x, s.y);
-      ctx.rotate(gameTime * (isIce ? 0.8 : 1.6));
-      ctx.strokeStyle = isThunder ? `rgba(200,235,255,${0.55 + p * 0.4})`
-        : isIce ? `rgba(200,240,255,${0.55 + p * 0.4})` : `rgba(255,205,150,${0.55 + p * 0.4})`;
-      ctx.lineWidth = 1.8;
-      for (let i = 0; i < 6; i++) {
-        const a = i * Math.PI / 3;
-        const bend = isIce ? 0.35 : -0.35;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * s.r * 0.2, Math.sin(a) * s.r * 0.2);
-        ctx.lineTo(Math.cos(a + bend) * s.r * (0.34 + p * 0.12), Math.sin(a + bend) * s.r * (0.34 + p * 0.12));
-        ctx.stroke();
-      }
-      if (isThunder) {
-        ctx.strokeStyle = `rgba(235,248,255,${0.5 + p * 0.45})`;
+      if (s.kind === 'erupt') {
+        // 熔核巨像 · 地火喷发：焦黑裂谷 + 锯齿熔岩裂缝 + 熔核脉冲 + 上浮火星
+        const t = gameTime, seed = s.x * 0.07 + s.y * 0.05;
+        const cg = ctx.createRadialGradient(0, 0, 2, 0, 0, s.r);
+        cg.addColorStop(0, `rgba(255,205,110,${(0.12 + p * 0.30).toFixed(3)})`);
+        cg.addColorStop(0.55, `rgba(86,26,10,${(0.24 + p * 0.16).toFixed(3)})`);
+        cg.addColorStop(1, 'rgba(20,8,6,0.04)');
+        ctx.fillStyle = cg;
+        ctx.beginPath(); ctx.arc(0, 0, s.r, 0, Math.PI * 2); ctx.fill();
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 6; k++) {
+          const a = k * Math.PI / 3 + 0.36 + Math.sin(t * 0.7 + k * 1.3 + seed) * 0.07;
+          ctx.strokeStyle = `rgba(255,${150 + Math.round(p * 70)},60,${(0.45 + p * 0.5).toFixed(3)})`;
+          ctx.lineWidth = 1.8 + p * 1.6;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * s.r * 0.16, Math.sin(a) * s.r * 0.16);
+          ctx.lineTo(Math.cos(a + 0.17) * s.r * (0.42 + 0.06 * Math.sin(k * 2 + t)), Math.sin(a + 0.17) * s.r * (0.42 + 0.06 * Math.sin(k * 2 + t)));
+          ctx.lineTo(Math.cos(a - 0.11) * s.r * 0.68, Math.sin(a - 0.11) * s.r * 0.68);
+          ctx.lineTo(Math.cos(a + 0.06) * s.r * (0.94 - (1 - p) * 0.22), Math.sin(a + 0.06) * s.r * (0.94 - (1 - p) * 0.22));
+          ctx.stroke();
+        }
+        ctx.fillStyle = `rgba(255,225,140,${(0.22 + p * 0.52).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(0, 0, s.r * (0.14 + p * 0.26 + 0.03 * Math.sin(t * 9)), 0, Math.PI * 2); ctx.fill();
+        for (let k = 0; k < 5; k++) {
+          const ph = (t * 0.9 + k * 0.27 + seed) % 1;
+          const a = k * 1.7 + seed;
+          const rr = s.r * (0.24 + 0.55 * ((k * 0.41 + seed) % 1));
+          ctx.fillStyle = `rgba(255,190,90,${((1 - ph) * 0.6).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr - ph * s.r * 0.55, 1.7 + (1 - ph) * 1.8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+        ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(20,8,4,0.85)';
+        ctx.fillStyle = hot ? '#ffe0a6' : '#ffb36b';
+        ctx.strokeText('地火喷发', 0, -s.r - 8);
+        ctx.fillText('地火喷发', 0, -s.r - 8);
+      } else if (s.kind === 'burst' && !isIce) {
+        // 熔核爆裂：熔岩齿轮环 + 放射岩浆尖刺
+        const t = gameTime, seed = s.x * 0.03;
+        ctx.save();
+        ctx.rotate(gameTime * 0.8);
+        ctx.strokeStyle = `rgba(255,150,60,${(0.55 + p * 0.4).toFixed(3)})`;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(0, -s.r * 0.7); ctx.lineTo(s.r * 0.16, -s.r * 0.2); ctx.lineTo(-s.r * 0.14, 0);
-        ctx.lineTo(s.r * 0.18, s.r * 0.32); ctx.lineTo(0, s.r * 0.72);
-        ctx.stroke();
+        for (let i = 0; i <= 16; i++) {
+          const a = i * Math.PI / 8;
+          const rr = s.r * (i % 2 ? 0.86 : 1.02);
+          if (i === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr); else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        }
+        ctx.closePath(); ctx.stroke();
+        for (let k = 0; k < 8; k++) {
+          const a = k * Math.PI / 4;
+          ctx.strokeStyle = `rgba(255,210,120,${(0.34 + p * 0.5).toFixed(3)})`;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * s.r * 0.55, Math.sin(a) * s.r * 0.55);
+          ctx.lineTo(Math.cos(a) * s.r * (0.92 + 0.06 * Math.sin(t * 10 + k + seed)), Math.sin(a) * s.r * (0.92 + 0.06 * Math.sin(t * 10 + k + seed)));
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255,195,90,${(0.4 + p * 0.5).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(Math.cos(a) * s.r * 0.9, Math.sin(a) * s.r * 0.9, 2.4 + (1 - p) * 1.4, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = `rgba(255,220,140,${(0.16 + p * 0.34).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(0, 0, s.r * (0.22 + p * 0.3), 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.rotate(gameTime * (isIce ? 0.8 : 1.6));
+        ctx.strokeStyle = isThunder ? `rgba(200,235,255,${0.55 + p * 0.4})`
+          : isIce ? `rgba(200,240,255,${0.55 + p * 0.4})` : `rgba(255,205,150,${0.55 + p * 0.4})`;
+        ctx.lineWidth = 1.8;
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3;
+          const bend = isIce ? 0.35 : -0.35;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * s.r * 0.2, Math.sin(a) * s.r * 0.2);
+          ctx.lineTo(Math.cos(a + bend) * s.r * (0.34 + p * 0.12), Math.sin(a + bend) * s.r * (0.34 + p * 0.12));
+          ctx.stroke();
+        }
+        if (isThunder) {
+          ctx.strokeStyle = `rgba(235,248,255,${0.5 + p * 0.45})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(0, -s.r * 0.7); ctx.lineTo(s.r * 0.16, -s.r * 0.2); ctx.lineTo(-s.r * 0.14, 0);
+          ctx.lineTo(s.r * 0.18, s.r * 0.32); ctx.lineTo(0, s.r * 0.72);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      if (s.kind === 'burst') {
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+        ctx.lineWidth = 3; ctx.strokeStyle = isIce ? 'rgba(6,18,30,0.85)' : 'rgba(20,8,4,0.85)';
+        ctx.fillStyle = isIce ? '#d6f3ff' : '#ffcf8a';
+        const bt = (isIce ? '寒潮爆裂' : '熔核爆裂') + (s.waveIdx ? ' ' + s.waveIdx + '/3' : '');
+        ctx.strokeText(bt, 0, -s.r - 8);
+        ctx.fillText(bt, 0, -s.r - 8);
       }
       ctx.restore();
     } else {
@@ -13842,6 +14028,10 @@ function scaledEnemyHp(t) {
 function collectXp(v) {
   xp += v * xpScale() * ringRewardMul();   // V1.81 七咒之戒：经验同样按咒值放大
   if (xp >= xpToNext) {
+    // V1.82 修复：击杀 Boss 同帧拾取经验球时，bossLevelUpPending 已把 xp 补到线上了 ——
+    //   这里再走普通升级会把刚弹出的「首领奖励」面板顶掉（状态 bossreward → upgrade），首领奖励就永远看不到了。
+    //   首领奖励没选完之前只攒经验、不弹普通升级（选完由 triggerBossLevelUp 接着弹 Boss 额外升级）。
+    if (bossLevelUpPending || state !== 'playing') return;
     xp -= xpToNext;
     beginLevelUp();     // V1.37：升级入口统一走这里（单人局等价于原来的「升级 + 弹面板」）
   }
@@ -14039,7 +14229,7 @@ function spawnEnemy(type, px, py, opts = {}) {
     bomberT: 0,      // 自爆怪引信倒计时（V1.31）
     // V1.79 天气元素状态（普通 / 精英由 WEATHER_MOB_CFG 判别）
     weatherMob: !!WEATHER_MOB_CFG[t], wmKind: WEATHER_MOB_CFG[t] ? WEATHER_MOB_CFG[t].weather : '',
-    wmDashT: 0, wmDashCd: 0, wmStrikeCd: 0, wmCastT: 0,
+    wmDashT: 0, wmDashCd: 0, wmStrikeCd: 0, wmCastT: 0, wmZoneT: 0,
     wmEvolveT: 0, wmEvolveMax: 0.5, wmChargeT: 0, wmAttackFxT: 0,
   };
   enemies.push(e);
@@ -18241,16 +18431,55 @@ function drawBossTelegraph() {
       ctx.restore();
     }
 
-    // V1.78 场景 Boss：弹幕模块前摇（熔岩弹幕 / 冰晶弹幕）
+    // V1.78 场景 Boss：弹幕模块前摇（熔岩弹幕 / 冰晶弹幕）；V1.82 加蓄能光球 + 环绕粒子 + 招式名 / 读条
     if (e.sbFanWind > 0) {
       const cfgF = SCENE_BOSS_CFG[e.kind];
       const wind = cfgF ? cfgF.fan.wind * sceneBossWindMul(e) : 0.5;
       const prog = Math.min(1, Math.max(0, 1 - e.sbFanWind / Math.max(0.01, wind)));
       const frost = e.kind === 'frost_lord';
+      const tgt = nearestSoldier(e.x, e.y) || squad;
+      const aimAng = tgt ? Math.atan2(tgt.y - e.y, tgt.x - e.x) : -Math.PI / 2;
       ctx.save();
       ctx.strokeStyle = frost ? `rgba(170,230,255,${0.45 + prog * 0.5})` : `rgba(255,170,80,${0.45 + prog * 0.5})`;
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 8 + prog * 12, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = frost ? `rgba(190,235,255,${0.2 + prog * 0.35})` : `rgba(255,180,90,${0.2 + prog * 0.4})`;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 6]);
+      ctx.beginPath();
+      ctx.moveTo(e.x + Math.cos(aimAng) * e.r, e.y + Math.sin(aimAng) * e.r);
+      ctx.lineTo(e.x + Math.cos(aimAng) * (e.r + 90 + prog * 30), e.y + Math.sin(aimAng) * (e.r + 90 + prog * 30));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const gx = e.x + Math.cos(aimAng) * (e.r + 6), gy = e.y + Math.sin(aimAng) * (e.r + 6);
+      const gr = 6 + prog * 11;
+      const pg = ctx.createRadialGradient(gx, gy, 1, gx, gy, gr * 1.9);
+      if (frost) {
+        pg.addColorStop(0, `rgba(240,252,255,${0.5 + prog * 0.4})`);
+        pg.addColorStop(0.5, `rgba(130,210,255,${0.35 + prog * 0.3})`);
+        pg.addColorStop(1, 'rgba(80,160,240,0)');
+      } else {
+        pg.addColorStop(0, `rgba(255,245,190,${0.55 + prog * 0.4})`);
+        pg.addColorStop(0.5, `rgba(255,150,55,${0.4 + prog * 0.35})`);
+        pg.addColorStop(1, 'rgba(200,50,10,0)');
+      }
+      ctx.fillStyle = pg;
+      ctx.beginPath(); ctx.arc(gx, gy, gr * 1.9, 0, Math.PI * 2); ctx.fill();
+      for (let k = 0; k < 5; k++) {
+        const a = gameTime * (frost ? 2.4 : 4.2) + k * Math.PI * 0.4;
+        const rr = e.r + 16 + 8 * Math.sin(gameTime * 6 + k);
+        ctx.fillStyle = frost ? `rgba(220,246,255,${0.45 + prog * 0.35})` : `rgba(255,${170 + (k % 2) * 40},80,${0.45 + prog * 0.4})`;
+        ctx.beginPath(); ctx.arc(e.x + Math.cos(a) * rr, e.y + Math.sin(a) * rr, 2.2 + prog * 1.3, 0, Math.PI * 2); ctx.fill();
+      }
+      const bw = Math.max(54, e.r * 2.6), bh = 5;
+      const bx = e.x - bw / 2, by = e.y - e.r - 34;
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
+      ctx.fillStyle = frost ? '#9fe0ff' : '#ffae4a'; ctx.fillRect(bx, by, bw * prog, bh);
+      ctx.textAlign = 'center'; ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillStyle = frost ? '#d6f3ff' : '#ffd08a';
+      const ft = (frost ? '冰晶弹幕' : '熔岩弹幕') + (e.phase2 ? ' · 狂暴' : '');
+      ctx.strokeText(ft, e.x, by - 4); ctx.fillText(ft, e.x, by - 4);
       ctx.restore();
     }
     // V1.78 寒冰吐息：正面扇形预警（角度锁定，范围与判定一致）
@@ -18322,6 +18551,31 @@ function drawBossTelegraph() {
       ctx.lineTo(len + 22, 0);
       ctx.lineTo(len, w / 2 + 9);
       ctx.closePath(); ctx.fill();
+      // V1.82 熔核巨像 · 熔核冲锋：路径上铺锯齿熔岩裂纹 + 前涌炽热熔球
+      if (e.kind === 'ember_colossus') {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255,${150 + Math.round(pulse * 80)},60,${0.35 + prog * 0.45})`;
+        ctx.lineWidth = 1.6;
+        ctx.lineCap = 'round';
+        const segs = Math.max(3, Math.floor(len / 46));
+        for (let k = 0; k < segs; k++) {
+          const sx = (k + 0.5) * (len / segs);
+          ctx.beginPath();
+          ctx.moveTo(sx, -w * 0.28);
+          ctx.lineTo(sx + 10, -w * 0.08);
+          ctx.lineTo(sx - 6, w * 0.1);
+          ctx.lineTo(sx + 12, w * 0.3);
+          ctx.stroke();
+        }
+        for (let k = 0; k < 6; k++) {
+          const ph = (gameTime * 1.4 + k / 6) % 1;
+          const bx = ph * len;
+          const by = Math.sin(k * 2.1 + gameTime * 3) * w * 0.26;
+          ctx.fillStyle = `rgba(255,210,120,${((0.25 + prog * 0.5) * (1 - Math.abs(ph - 0.5) * 1.2)).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(bx, by, w * 0.09 * (0.7 + 0.3 * Math.sin(gameTime * 12 + k)), 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
       ctx.restore();
 
       // 蓄力环：随进度向 Boss 收紧
@@ -19207,12 +19461,29 @@ function drawWeatherMobArt(ctx, e, r, flash) {
   const windK = e.swingT > 0 ? 1 - Math.max(0, Math.min(1, e.swingT / sw)) : 0;
   const chargeK = e.wmCastT > 0 ? 1 - Math.max(0, Math.min(1, e.wmCastT / (cfg.castWind || 0.25))) : 0;
   let sc = 1;
+  let evoK = 0;
   if (e.wmEvolveT > 0) {
-    const k = 1 - e.wmEvolveT / (e.wmEvolveMax || 0.5);
+    evoK = 1 - e.wmEvolveT / (e.wmEvolveMax || 0.6);
+    const k = Math.max(0, Math.min(1, evoK));
     sc = k < 0.5 ? 0.8 + 0.55 * (k / 0.5) : 1.35 - 0.35 * ((k - 0.5) / 0.5);
   }
   ctx.save();
   ctx.scale(sc, sc);
+  if (evoK > 0) {                           // V1.82 进化演出：扩散冲击环 + 六向汇聚线（纯读 gameTime / wmEvolveT）
+    const k = Math.max(0, Math.min(1, evoK));
+    ctx.strokeStyle = `rgba(255,246,205,${(0.8 * (1 - k)).toFixed(3)})`;
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, r * (1.0 + k * 2.0), 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = art.c1;
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + seed;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * (2.1 - k * 0.7), Math.sin(a) * r * (2.1 - k * 0.7));
+      ctx.lineTo(Math.cos(a) * r * (1.25 - k * 0.35), Math.sin(a) * r * (1.25 - k * 0.35));
+      ctx.stroke();
+    }
+  }
   // 本源光晕
   ctx.globalAlpha = Math.max(0, 0.16 + 0.08 * Math.sin(t * 3 + seed) + windK * 0.16 + chargeK * 0.16);
   ctx.fillStyle = art.c2;
@@ -19384,6 +19655,34 @@ function drawWeatherMobArt(ctx, e, r, flash) {
   if (e.wmAttackFxT > 0) {                  // 出手瞬间亮闪
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.beginPath(); ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2); ctx.fill();
+  }
+  // V1.82：天气元素头顶名牌（数量上限 4，常显不杂乱）+ 进化进度环 / 上箭头
+  const cue = weatherMobEvolveCue(e);
+  const nm = (ENEMY_TYPES[e.type] || {}).name || '';
+  if (nm) {
+    ctx.save();
+    ctx.font = 'bold 9px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    const tw = ctx.measureText(nm).width + 10;
+    const ly = -r * 1.95;
+    ctx.fillStyle = art.elite ? 'rgba(10,20,38,0.82)' : 'rgba(8,18,26,0.66)';
+    ctx.beginPath(); ctx.roundRect(-tw / 2, ly - 10, tw, 13, 6); ctx.fill();
+    ctx.strokeStyle = art.elite ? `rgba(255,225,150,${(0.5 + 0.3 * Math.sin(t * 5)).toFixed(3)})` : `${art.c1}88`;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = art.elite ? '#ffe9a8' : art.c1;
+    ctx.fillText(nm, 0, ly);
+    if (cue > 0) {
+      ctx.strokeStyle = `rgba(255,238,160,${(0.6 + 0.35 * Math.sin(t * 9)).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.46, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.08, cue));
+      ctx.stroke();
+      ctx.fillStyle = '#fff3b0';
+      ctx.beginPath();
+      ctx.moveTo(0, ly - 15); ctx.lineTo(4.5, ly - 21); ctx.lineTo(-4.5, ly - 21); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
   }
   if (flash) {
     ctx.fillStyle = 'rgba(255,255,255,0.55)';
@@ -19664,14 +19963,27 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
       poly([[r*.72,-r*.48],[r*1.05,-r*1.25],[r*.25,-r*.85]], '#eec386');
       face();
     } else if (kind === 'ember_colossus') {
-      // V1.78 熔核巨像：黑曜岩块 + 熔岩裂纹 + 胸口熔核 + 火焰角
+      // V1.78 熔核巨像：黑曜岩块 + 熔岩裂纹 + 胸口熔核 + 火焰角；V1.82：热浪外焰 + 动态裂纹 + 上浮余烬
+      const meltT = gameTime;
+      const auraR = r * (1.34 + 0.05 * Math.sin(meltT * 4.2));
+      const ag = ctx.createRadialGradient(0, 0, r * 0.75, 0, 0, auraR * 1.25);
+      ag.addColorStop(0, 'rgba(255,120,40,0.16)');
+      ag.addColorStop(0.6, `rgba(255,80,20,${(0.10 + 0.05 * Math.sin(meltT * 5)).toFixed(3)})`);
+      ag.addColorStop(1, 'rgba(255,60,10,0)');
+      ctx.fillStyle = ag;
+      ctx.beginPath(); ctx.arc(0, 0, auraR * 1.25, 0, Math.PI * 2); ctx.fill();
       poly([[-r*.95,r*.62],[-r*1.08,-r*.42],[-r*.55,-r*1.08],[0,-r*1.28],[r*.58,-r*1.02],[r*1.06,-r*.38],[r*.92,r*.64],[0,r*.86]], '#3a2a24', '#1a0f0c', 2);
       poly([[-r*.72,r*.42],[-r*.8,-r*.3],[-r*.36,-r*.82],[r*.05,-r*.96],[r*.45,-r*.7],[r*.72,-r*.22],[r*.6,r*.42],[0,r*.62]], '#5a3a2c', '#1a0f0c', 1.4);
-      ctx.strokeStyle = '#ff8a32'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      const crackPulse = 0.75 + 0.25 * Math.abs(Math.sin(meltT * 6));
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#ff8a32'; ctx.lineWidth = 3;
+      ctx.globalAlpha = crackPulse;
       ctx.beginPath();
       ctx.moveTo(-r*.45,-r*.62); ctx.lineTo(-r*.22,-r*.28); ctx.lineTo(-r*.46,r*.02);
       ctx.moveTo(r*.5,-r*.55); ctx.lineTo(r*.26,-r*.2); ctx.lineTo(r*.5,r*.14);
+      ctx.moveTo(-r*.62,r*.34); ctx.lineTo(-r*.34,r*.5); ctx.lineTo(-r*.12,r*.72);
       ctx.stroke();
+      ctx.globalAlpha = 1;
       const core = 0.65 + 0.35 * Math.abs(Math.sin(gameTime * 5));
       const cg = ctx.createRadialGradient(0, r*.06, 1, 0, r*.06, r*.42);
       cg.addColorStop(0, `rgba(255,235,170,${core.toFixed(3)})`);
@@ -19684,10 +19996,30 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
       ctx.beginPath(); ctx.arc(r*.28,-r*.36,r*.12,0,Math.PI*2); ctx.fill();
       ctx.fillStyle = '#3a1208'; ctx.beginPath(); ctx.arc(-r*.26,-r*.36,r*.055,0,Math.PI*2); ctx.fill();
       ctx.beginPath(); ctx.arc(r*.3,-r*.36,r*.055,0,Math.PI*2); ctx.fill();
-      if (e.phase2) {                       // 狂暴：外圈热浪
+      // 上浮余烬（环绕本体缓慢升起，纯读 gameTime）
+      for (let k = 0; k < 5; k++) {
+        const ph = (meltT * 0.42 + k * 0.21) % 1;
+        const a = k * 1.26 + meltT * 0.35;
+        const rr = r * (0.9 + 0.3 * Math.sin(meltT * 1.7 + k));
+        ctx.fillStyle = `rgba(255,${170 + (k % 2) * 35},70,${((1 - ph) * 0.6).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * rr, Math.sin(a) * rr - ph * r * 0.9, 1.6 + (1 - ph) * 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (e.phase2) {                       // 狂暴：外圈热浪 + 跳动火舌
         ctx.strokeStyle = `rgba(255,140,60,${(0.35 + 0.25 * Math.sin(gameTime * 9)).toFixed(3)})`;
         ctx.lineWidth = 4;
         ctx.beginPath(); ctx.arc(0, 0, r*1.34, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = `rgba(255,170,70,${(0.4 + 0.25 * Math.sin(gameTime * 11)).toFixed(3)})`;
+        for (let k = 0; k < 8; k++) {
+          const a = k * Math.PI / 4 + gameTime * 0.6;
+          const l = r * (0.34 + 0.10 * Math.sin(gameTime * 13 + k));
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * r * 1.18, Math.sin(a) * r * 1.18);
+          ctx.lineTo(Math.cos(a + 0.16) * (r * 1.18 + l), Math.sin(a + 0.16) * (r * 1.18 + l));
+          ctx.lineTo(Math.cos(a - 0.16) * (r * 1.18 + l), Math.sin(a - 0.16) * (r * 1.18 + l));
+          ctx.closePath(); ctx.fill();
+        }
       }
     } else if (kind === 'frost_lord') {
       // V1.78 霜牙领主：冰蓝兽形 + 冰晶王冠 + 霜牙
@@ -20819,9 +21151,17 @@ function drawHUD() {
   }
   if (weatherId) {
     ctx.font = '10px "Microsoft YaHei", sans-serif';
-    ctx.fillStyle = WEATHER_DEFS[weatherId] ? WEATHER_DEFS[weatherId].color : '#cfe3d8';
-    const wTxt = '天气·' + (WEATHER_DEFS[weatherId] || { name: weatherId }).name;
+    const wDef = WEATHER_DEFS[weatherId];
+    ctx.fillStyle = wDef ? wDef.color : '#cfe3d8';
+    const wTxt = '天气·' + (wDef || { name: weatherId }).name;
     ctx.fillText(wTxt, hudX, 34);
+    // V1.82：天气名下方补一条剩余时间进度条（无播报也能一眼看到还剩多久）
+    const ww = ctx.measureText(wTxt).width;
+    const wRemain = Math.max(0, Math.min(1, (weatherT || 0) / Math.max(0.01, weatherDur || 1)));
+    ctx.fillStyle = 'rgba(255,255,255,0.20)';
+    ctx.fillRect(hudX, 38, ww, 2);
+    ctx.fillStyle = wDef ? wDef.color : '#cfe3d8';
+    ctx.fillRect(hudX, 38, ww * wRemain, 2);
   }
   ctx.textAlign = 'center'; ctx.fillStyle = theme.text; ctx.font = 'bold 14px monospace'; ctx.fillText(fmtTime(gameTime), W / 2, 32);
   ctx.textAlign = 'right'; ctx.fillStyle = theme.muted; ctx.font = '12px "Microsoft YaHei", sans-serif'; ctx.fillText('击杀 ' + kills + '  ·  金币 ' + Math.floor(runCoins), W - 24, 33);
@@ -20916,6 +21256,21 @@ function drawWeatherLayer() {
     g.addColorStop(0, 'rgba(200,30,50,0)');
     g.addColorStop(1, `rgba(190,20,45,${(0.16 + 0.04 * Math.sin(t * 2)).toFixed(3)})`);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // V1.82：右上角血月剪影 + 斜向血雾丝（天气辨识度）
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#e2455d';
+    ctx.beginPath(); ctx.arc(W - 58, 148, 24, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(70,8,18,0.9)';
+    ctx.beginPath(); ctx.arc(W - 49, 141, 21, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.22;
+    ctx.strokeStyle = '#ff8a9b'; ctx.lineWidth = 1;
+    for (let i = 0; i < 10; i++) {
+      const px = ((i * 91.3 + t * 22) % (W + 60)) - 30;
+      const py = ((i * 137.9 + t * 40) % (H + 60)) - 30;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + 22, py + 6, px + 46, py + 2); ctx.stroke();
+    }
+    ctx.restore();
   } else if (weatherId === 'ember_rain') {
     ctx.fillStyle = 'rgba(255,120,40,0.07)'; ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
@@ -20966,6 +21321,18 @@ function drawWeatherLayer() {
     ctx.restore();
     ctx.fillStyle = 'rgba(228,250,240,0.9)'; ctx.font = '10px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
     ctx.fillText('灵风风向', W / 2, 153);
+  }
+  // V1.82：所有天气统一叠一层对应色调的屏幕边缘暗角，远看就能分辨当前天气
+  const wVig = {
+    thunder: '110,150,255', fog: '220,235,245', acid: '150,210,70',
+    blood: '210,34,54', ember_rain: '255,130,50', blizzard: '200,235,255', spirit_wind: '150,225,195',
+  }[weatherId];
+  if (wVig) {
+    const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.72);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, `rgba(${wVig},0.18)`);
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, W, H);
   }
   ctx.restore();
 }

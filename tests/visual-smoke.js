@@ -6584,11 +6584,11 @@ async function visualChecks() {
     // 1) 天气框架（V1.79 修订）：小概率排期 / 动态时长 / 无播报 / 可跨波 / 结束清理
     v179Reset(2);
     assert(!maybeStartWeatherOnWave(), 'V1.79 修订：第 5 波前不会出现天气');
-    assert(WEATHER_CFG.fromWave === 5 && WEATHER_CFG.gapMin === 6 && WEATHER_CFG.gapMax === 12
+    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.gapMin === 10 && WEATHER_CFG.gapMax === 18
       && WEATHER_CFG.minDur === 8 && WEATHER_CFG.shortMax === 20 && WEATHER_CFG.midMax === 45 && WEATHER_CFG.maxDur === 90,
-      'V1.79 修订：天气改为排期式（首场第 5 波起、间隔 6~12 波）与动态时长（8~90 秒）');
-    assert(weatherNextWave >= 5 && weatherNextWave <= 8, 'V1.79 修订：首场天气排在第 5~8 波（随机抖动）');
-    weatherId = ''; wave = weatherNextWave; weatherLastWave = -999; weatherNextWave = wave;
+      'V1.82 天气频率：天气改为排期式（首场第 8 波起、间隔 10~18 波）与动态时长（8~90 秒）');
+    assert(weatherNextWave >= 8 && weatherNextWave <= 11, 'V1.82 天气频率：首场天气排在第 8~11 波（随机抖动）');
+    weatherId = ''; wave = 12; weatherLastWave = -999; weatherNextWave = 12;   // V1.82：避开 Boss 波（第 10 波不触发天气）
     const v179Ban0 = banner.text;
     assert(maybeStartWeatherOnWave() && !!WEATHER_DEFS[weatherId] && banner.text === v179Ban0,
       'V1.79 修订：到达排期波次才触发天气（不再每波掷概率），且不播报横幅');
@@ -6620,8 +6620,8 @@ async function visualChecks() {
     addWeatherZone('fog', 800, 800, 120, 8);
     endWeather(false);
     assert(weatherId === '' && weatherZones.length === 0 && enemies.length === 0, 'V1.79 天气结束：清掉天气区域与该天气元素');
-    assert(banner.text === v179Ban1 && weatherNextWave >= 13 && weatherNextWave <= 19,
-      'V1.79 修订：天气结束不播报横幅，并排下一次天气（间隔 6~12 波）');
+    assert(banner.text === v179Ban1 && weatherNextWave >= 17 && weatherNextWave <= 25,
+      'V1.82 天气频率：天气结束不播报横幅，并排下一次天气（间隔 10~18 波）');
     assert(WEATHER_CFG.thunder.weights.player === 30 && WEATHER_CFG.thunder.weights.playerMarked === 55, 'V1.79 落雷加权：引雷时玩家候选权重 30 → 55');
     // 天气可跨普通波持续，仅在进入 Boss 波时提前结束
     v179Reset(7);
@@ -7296,6 +7296,154 @@ async function visualChecks() {
     const v181RingLine = document.getElementById('go-ring-line');
     assert(!!v181RingLine && !v181RingLine.classList.contains('hidden') && v181RingLine.textContent.includes('+24%'),
       'V1.81 七咒之戒：结算页显示本局背负诅咒与金币 / 经验收益');
+
+    // ==================== V1.82：天气频率 / 天气元素进化表现 / 散弹双喷 / 碰撞加固 / 镰刀劈障碍 / 熔核巨像美术 ====================
+    // 1) 天气频率降低：首场 8~11 波、间隔 10~18 波
+    v179Reset(3);
+    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.gapMin === 10 && WEATHER_CFG.gapMax === 18,
+      'V1.82 天气频率：首场第 8 波起、间隔 10~18 波（旧 5 波 / 6~12 波）');
+    assert(weatherNextWave >= 8 && weatherNextWave <= 11, 'V1.82 天气频率：首场天气排在第 8~11 波');
+    let v182GapOk = true;
+    for (let i = 0; i < 60; i++) { weatherLastWave = i; weatherPlanNext(20); const g = weatherNextWave - 20; if (g < 10 || g > 18) v182GapOk = false; }
+    assert(v182GapOk, 'V1.82 天气频率：下一次排期间隔恒在 10~18 波（60 组抽样）');
+    // 2) 天气元素：登场显名 / 浓雾·酸雨·血月「同类区域停留 1.4s」进化 / 进度提示 / 离开回落
+    v179Reset(8);
+    startWeather('fog', { dur: 40 });
+    weatherZoneT = 999; weatherMobT = 999; damageNumbers = [];
+    const v182Fog = spawnWeatherMob('fog_wisp', 900, 900);
+    assert(!!v182Fog && v182Fog.wmZoneT === 0 && damageNumbers.some(d => d.text === ENEMY_TYPES.fog_wisp.name),
+      'V1.82 天气元素登场：诞生时飘字显示名称');
+    enemies = [v182Fog];
+    addWeatherZone('fog', 900, 900, 120, 8);
+    updateWeather(0.71);
+    const v182Cue = weatherMobEvolveCue(v182Fog);
+    assert(v182Fog.type === 'fog_wisp' && Math.abs(v182Fog.wmZoneT - 0.71) < 1e-9 && WEATHER_EVOLVE_SOAK === 1.4
+      && v182Cue > 0.45 && v182Cue < 0.55,
+      'V1.82 天气元素进化：同类区域停留 0.71s → 蓄积进度 ≈0.5（进度环提示），尚未进化');
+    updateWeather(0.71);
+    assert(v182Fog.type === 'fog_elder' && v182Fog.wmEvolveT > 0 && damageNumbers.some(d => d.text && d.text.includes('进化')),
+      'V1.82 天气元素进化：停留满 1.4s → 进化为雾灵长老（带进化演出与金色飘字）');
+    const v182Fog2 = spawnWeatherMob('fog_wisp', 1300, 1300);
+    v182Fog2.wmZoneT = 0.6;
+    enemies = [v182Fog2];
+    updateWeather(0.1);
+    assert(v182Fog2.type === 'fog_wisp' && v182Fog2.wmZoneT < 0.6, 'V1.82 天气元素进化：离开同类区域后蓄积进度回落');
+    v179Reset(8); startWeather('acid', { dur: 40 }); weatherZoneT = 999; weatherMobT = 999;
+    const v182Acid = spawnWeatherMob('acid_grub', 900, 900);
+    enemies = [v182Acid];
+    addWeatherZone('acid', 900, 900, 50, 5);
+    updateWeather(0.71); updateWeather(0.71);
+    assert(v182Acid.type === 'acid_behemoth', 'V1.82 天气元素进化：酸蚀幼体在酸池里停留 1.4s → 酸蚀巨怪');
+    v179Reset(8); startWeather('blood', { dur: 40 }); weatherZoneT = 999; weatherMobT = 999;
+    const v182Blood = spawnWeatherMob('blood_thrall', 900, 900);
+    enemies = [v182Blood];
+    addWeatherZone('blood', 900, 900, 60, 6);
+    updateWeather(0.71); updateWeather(0.71);
+    assert(v182Blood.type === 'blood_guard', 'V1.82 天气元素进化：血仆在血池里停留 1.4s → 血卫');
+    v179Reset(8); startWeather('ember_rain', { dur: 40 }); weatherStrikeT = 999; weatherMobT = 999;
+    const v182Emb = spawnWeatherMob('ember_sprite', 900, 900);
+    enemies = [v182Emb];
+    enemyStrikes = [{ kind: 'ember', x: 900, y: 900, r: 55, t: 0.45, maxT: 0.9, phase: 'warn', weather: true }];
+    const v182Cue2 = weatherMobEvolveCue(v182Emb);
+    assert(v182Cue2 > 0.45 && v182Cue2 < 0.55, 'V1.82 天气元素进化提示：被火星点命中前（剩余 0.45 / 0.9s）进度 ≈0.5');
+    // 3) 散弹「贴脸连喷」：不再要求贴脸 —— 近 20% → 射程末端 8% 线性递减
+    v179Reset(8); weapons = []; addWeapon('shotgun');
+    const v182W = getWeapon('shotgun');
+    const v182Range = playerWeaponRange(v182W, WEAPON_DEFS.shotgun);
+    assert(Math.abs(shotgunTwinChance({ x: 860, y: 800 }) - 0.2) < 1e-9
+      && Math.abs(shotgunTwinChance({ x: 800 + v182Range, y: 800 }) - 0.08) < 1e-9
+      && SHOTGUN_BLAST.farChance === 0.08,
+      'V1.82 散弹连喷：110px 内 20% → 射程末端 8%（不再要求贴脸）');
+    const v182MidChance = shotgunTwinChance({ x: 800 + (110 + v182Range) / 2, y: 800 });
+    assert(v182MidChance > 0.08 && v182MidChance < 0.2, 'V1.82 散弹连喷：中距离概率线性落在 8%~20% 之间');
+    v182W.closeBlast = true; v182W.cd = 0;
+    enemies = [];
+    spawnEnemy('grunt', 800 + v182Range - 10, 800, { devPeaceful: true });
+    const rngTwin = window.rngCombat;
+    window.rngCombat = () => 0;
+    try { updateWeapons(1 / 60); } finally { window.rngCombat = rngTwin; }
+    assert(v182W.twinPending === true && v182W.twinT > 0, 'V1.82 散弹连喷：远距目标也能触发 0.14s 后的补喷');
+    // 4) 碰撞体积加固：小怪只承担一小部分推力，大部分位移由士兵让开
+    v179Reset(5); enemies = [];
+    assert(enemyPushShare({ type: 'boss' }) === 0 && enemyPushShare({ type: 'grunt', r: 15 }) >= 0.1
+      && enemyPushShare({ type: 'grunt', r: 15 }) <= 0.22 && Math.abs(enemyPushShare({ type: 'elite' }) - 0.06) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'treant' }) - 0.04) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'thunder_elem', weatherMob: true }) - 0.08) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'thunder_elem_elite', weatherMob: true }) - 0.03) < 1e-9,
+      'V1.82 碰撞加固：推力分摊 boss 0 / 小怪 10~22% / 精英 6% / 树怪 4% / 天气元素 8% / 天气精英 3%');
+    spawnEnemy('grunt', 800, 800, { devPeaceful: true });
+    const v182Foe = enemies[0]; v182Foe.x = 802; v182Foe.y = 800;
+    const v182Sx0 = soldiers[0].x, v182Ex0 = v182Foe.x;
+    separateEnemiesFromSquad();
+    const v182EnemyMove = v182Foe.x - v182Ex0, v182SoldierMove = v182Sx0 - soldiers[0].x;
+    assert(v182EnemyMove > 0 && v182SoldierMove > v182EnemyMove * 3,
+      'V1.82 碰撞加固：重叠时小怪只退一小步，大部分位移由士兵让开（不再被玩家整块推开）');
+    // 5) 镰刀可劈碎可破坏障碍物（木桶 / 箱子）；石柱 / 树木不可破坏
+    v179Reset(5); enemies = []; obstacles = []; bullets = [];
+    addSummon('scythe');
+    const v182Sc = getSummon('scythe');
+    squad.x = 800; squad.y = 800; soldiers[0].x = 800; soldiers[0].y = 800;
+    v182Sc.orbitAngle = 0;
+    // 刀刃中心在 (870, 800)（锚点 +70px），刀身向 +y 方向张开 → 木桶放在扇面内 (870, 812)
+    const v182Barrel = { x: 870, y: 812, r: OBSTACLE_DEFS.barrel.r, type: 'barrel', hp: OBSTACLE_DEFS.barrel.hp, maxHp: OBSTACLE_DEFS.barrel.hp, dead: false, hitT: 0 };
+    obstacles = [v182Barrel];
+    const v182BarrelHp0 = v182Barrel.hp;
+    gameTime = 10;
+    updateScythe(v182Sc, 0);
+    assert(v182Barrel.hp === v182BarrelHp0 - SUMMON_DEFS.scythe.dmg && !v182Barrel.dead, 'V1.82 镰刀劈障碍：刀刃扫到木桶掉血 10 点');
+    updateScythe(v182Sc, 0);
+    assert(v182Barrel.hp === v182BarrelHp0 - SUMMON_DEFS.scythe.dmg, 'V1.82 镰刀劈障碍：命中冷却（0.16s）内不会连续掉血');
+    gameTime = 10.3;
+    updateScythe(v182Sc, 0);
+    assert(v182Barrel.hp === v182BarrelHp0 - SUMMON_DEFS.scythe.dmg * 2, 'V1.82 镰刀劈障碍：冷却结束后再次命中');
+    const v182Pillar = { x: 870, y: 812, r: OBSTACLE_DEFS.pillar.r, type: 'pillar', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0 };
+    const v182Tree = { x: 870, y: 812, r: OBSTACLE_DEFS.pillar.r, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, grow: 1 };
+    obstacles = [v182Pillar, v182Tree];
+    gameTime = 11;
+    updateScythe(v182Sc, 0);
+    assert(v182Pillar.hp === Infinity && v182Tree.hp === Infinity && !v182Pillar.dead && !v182Tree.dead,
+      'V1.82 镰刀劈障碍：石柱 / 树木不可破坏，不受影响');
+    v182Barrel.hp = 4; obstacles = [v182Barrel];
+    const v182Coins0 = runCoins;
+    gameTime = 12;
+    updateScythe(v182Sc, 0);
+    assert(v182Barrel.dead && runCoins > v182Coins0, 'V1.82 镰刀劈障碍：木桶被打碎后正常掉金币');
+    // 6) 熔核巨像（余烬场景 Boss）技能模组美术：新岩浆带 / 地火喷发 / 熔核爆裂 / 弹幕前摇 / 冲锋指示带 / 狂暴本体
+    v179Reset(5); enemies = []; enemyStrikes = []; enemyBullets = []; obstacles = [];
+    spawnEnemy('boss', 900, 700, { bossKind: 'ember_colossus', noDrop: true, bossAffixes: [] });
+    const v182Eb = enemies[0];
+    v182Eb.phase2 = true; v182Eb.sbFanWind = 0.3; v182Eb.sbStaggerT = 0;
+    enemyStrikes = [
+      { kind: 'erupt', x: 900, y: 900, r: 72, t: 0.5, maxT: 1.0, phase: 'warn', dmg: 16 },
+      { kind: 'burst', x: 900, y: 700, r: 130, t: 0.4, maxT: 0.9, phase: 'warn', dmg: 14, elem: 'fire', waveIdx: 1 },
+      { kind: 'zone', zone: 'lava', x: 860, y: 700, r: 34, t: 2, maxT: 2.5, phase: 'zone', tick: 0, tickEvery: 0.5 },
+    ];
+    let v182EmberErr = '';
+    try { render(); } catch (err) { v182EmberErr = String((err && err.message) || err); }
+    assert(v182EmberErr === '', 'V1.82 熔核巨像美术：岩浆带 / 地火喷发 / 熔核爆裂 / 弹幕前摇 / 狂暴本体渲染不抛错');
+    v182Eb.sbFanWind = 0; v182Eb.skillState = 'charge'; v182Eb.skillT = 0.5; v182Eb.skillDirX = 1; v182Eb.skillDirY = 0;
+    let v182ChargeErr = '';
+    try { render(); } catch (err) { v182ChargeErr = String((err && err.message) || err); }
+    assert(v182ChargeErr === '', 'V1.82 熔核巨像美术：熔核冲锋指示带（岩浆裂纹 + 炽热熔球）渲染不抛错');
+    // 7) 场景 Boss 奖励不再被同帧拾取经验球顶掉（旧：bossreward → upgrade，首领奖励面板永远看不到）
+    v179Reset(10); enemies = []; enemyStrikes = []; enemyBullets = []; sceneId = 'ember';
+    spawnEnemy('boss', 900, 800, { noDrop: true, bossAffixes: [] });
+    const v182RwBoss = enemies[enemies.length - 1];
+    assert(v182RwBoss.kind === 'ember_colossus', 'V1.82 场景 Boss：余烬场景任意轮换位替换为熔核巨像');
+    v182RwBoss.hp = 1; hitEnemy(v182RwBoss, 50, 0, 0);
+    assert(state === 'bossreward' && document.getElementById('upgrade-title').textContent.includes('BOSS 奖励')
+      && bossRewardOptions.length > 0,
+      'V1.82 场景 Boss 奖励：击杀熔核巨像弹出「BOSS 奖励」面板');
+    collectXp(5);   // 模拟击杀同帧拾取经验球：bossLevelUpPending 已把 xp 补到线上
+    assert(state === 'bossreward' && document.getElementById('upgrade-title').textContent.includes('BOSS 奖励')
+      && bossRewardOptions.length > 0 && bossLevelUpPending,
+      'V1.82 场景 Boss 奖励：同帧拾取经验球不会把首领奖励面板顶掉（只攒经验，不弹普通升级）');
+    pickBossReward(bossRewardOptions[0]);
+    assert(state === 'upgrade' && (localPlayer().pickLeft || 0) >= 1 && !bossLevelUpPending,
+      'V1.82 场景 Boss 奖励：选完奖励后照常弹出 Boss 额外升级选卡');
+    for (let i = 0; i < 8 && state === 'upgrade'; i++) applyUpgrade(upgrades[0].id);
+    assert(state === 'playing', 'V1.82 场景 Boss 奖励：Boss 额外升级选完回到战斗');
+    sceneId = 'forest';
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
