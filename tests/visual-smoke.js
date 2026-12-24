@@ -7534,6 +7534,215 @@ async function visualChecks() {
     weatherNextWave = 0; restoreRun(v183WSnap);
     assert(weatherNextWave === 22, 'V1.83 随机天气：冷却波次随对局快照保存 / 恢复');
 
+    // ==================== V1.84：场景扩展（场景事件 / 场景专属精英 / 掉落倾向） ====================
+    // 1) 配置表
+    assert(SCENE_EVENT_CFG.fromWave === 12 && SCENE_EVENT_CFG.chancePerWave === 0.14
+      && SCENE_EVENT_CFG.minGapWaves === 5 && SCENE_EVENT_CFG.minDur === 12 && SCENE_EVENT_CFG.maxDur === 18,
+      'V1.84 场景事件：第 12 波起每合格波次独立掷 14%，持续 12~18 秒，结束后冷却 5 波');
+    assert(SCENE_ELITES.ember.name === '熔核行刑者' && SCENE_ELITES.ember.elem === 'fire'
+      && SCENE_ELITES.frost.name === '寒霜督军' && SCENE_ELITES.frost.elem === 'ice' && !SCENE_ELITES.forest,
+      'V1.84 场景专属精英：余烬熔核行刑者 / 冰原寒霜督军（森林沿用织网者 / 增益者）');
+    // 2) 触发随机性：12~240 波独立掷，有落空也有命中
+    const v184EvWaves = [];
+    let v184EvMiss = 0;
+    sceneId = 'ember';
+    for (let w = 12; w <= 240; w++) {
+      sceneEventId = ''; sceneEventLastWave = -999; sceneEventNextWave = w; wave = w;
+      if (maybeStartSceneEventOnWave()) { v184EvWaves.push(w); endSceneEvent(true); }
+      else v184EvMiss++;
+    }
+    assert(v184EvWaves.length >= 5 && v184EvWaves.length <= 60 && v184EvMiss > v184EvWaves.length,
+      'V1.84 场景事件：每波独立掷 14%（229 个波次触发 ' + v184EvWaves.length + ' 次，有落空也有命中）');
+    sceneEventId = ''; sceneEventNextWave = 20; sceneEventLastWave = -999; wave = 20;
+    assert(!maybeStartSceneEventOnWave() && sceneEventId === '' && sceneEventNextWave === 20,
+      'V1.84 场景事件：Boss 波不掷（不覆盖冷却闸）');
+    // 3) 场景事件本体：余烬风暴 → 落点 / 结算 / 结束清场
+    v179Reset(15); sceneId = 'ember'; sceneEventId = ''; sceneEventNextWave = 15; sceneEventLastWave = -999; enemies = []; enemyStrikes = [];
+    const v184Ban0 = banner.text;
+    assert(startSceneEvent({ dur: 12 }) && sceneEventId === 'ember_storm' && sceneEventDur === 12
+      && banner.text === v184Ban0,
+      'V1.84 场景事件：余烬荒原触发「余烬风暴」（无播报，只走 HUD / Buff 图标）');
+    updateSceneEvent(2.5);
+    const v184EvStrike = enemyStrikes[0];
+    assert(!!v184EvStrike && v184EvStrike.kind === 'scene_event' && v184EvStrike.elem === 'fire'
+      && v184EvStrike.sceneEvent === true && v184EvStrike.label === '余烬风暴'
+      && Math.abs(v184EvStrike.dmg - (10 + 0.7 * (15 - 1))) < 1e-9,
+      'V1.84 场景事件：余烬风暴每 2.4 秒在玩家附近落熔火点（r58 / 0.85s 预警 / 火伤 10+0.7×波数 / 点燃 2s）');
+    squadHp = squadMaxHp = 100; squad.invulnT = 0; squad.shield = 0; squad.shieldMax = 0;
+    squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0; stats.damageTaken = 1; stats.dodge = 0;
+    squad.x = v184EvStrike.x; squad.y = v184EvStrike.y; soldiers.forEach(s => { s.x = v184EvStrike.x; s.y = v184EvStrike.y; });
+    const v184EvHp0 = squadHp;
+    resolveEnemyStrike(v184EvStrike);
+    assert(squadHp < v184EvHp0 && squad.burnT > 0, 'V1.84 场景事件落点结算：命中玩家造成火伤并点燃');
+    enemyStrikes.push({ kind: 'scene_event', sceneEvent: true, elem: 'fire', x: 800, y: 800, r: 50, t: 1, maxT: 1, phase: 'warn' });
+    endSceneEvent(false);
+    assert(sceneEventId === '' && !enemyStrikes.some(s => s.sceneEvent) && sceneEventNextWave === wave + SCENE_EVENT_CFG.minGapWaves,
+      'V1.84 场景事件结束：清空未落地的场景落点并进入 5 波冷却');
+    // 4) 三种事件的地形 / 落点效果
+    v179Reset(15); sceneId = 'forest'; sceneEventId = ''; enemies = []; enemyStrikes = [];
+    terrains = [{ type: 'miasma', x: 800, y: 800, r: 120, seed: 11 }];
+    squad.x = 800; squad.y = 820; soldiers.forEach(s => { s.x = 800; s.y = 820; });
+    squadHp = squadMaxHp = 100; squad.invulnT = 0; squad.shield = 0; squad.shieldMax = 0; stats.damageTaken = 1;
+    startSceneEvent({ dur: 12 });
+    terrainTickT = TERRAIN_DEFS.miasma.tick - 0.01;
+    const v184MiaHp0 = squadHp;
+    updateTerrains(0.02);
+    const v184MiaDmg = v184MiaHp0 - squadHp;
+    const v184MiaBase = TERRAIN_DEFS.miasma.playerBase + TERRAIN_DEFS.miasma.playerPerWave * (wave - 1);
+    assert(sceneEventId === 'miasma_tide' && Math.abs(v184MiaDmg - v184MiaBase * SCENE_EVENT_CFG.forest.miasmaDmgMul) < 1e-6,
+      'V1.84 瘴气潮汐：毒雾每跳伤害 +50%（' + v184MiaBase + ' → ' + (v184MiaBase * 1.5).toFixed(2) + '）');
+    v179Reset(15); sceneId = 'ember'; sceneEventId = '';
+    const v184EmT = { type: 'ember', x: 800, y: 800, r: 120, seed: 4242 };
+    startSceneEvent({ dur: 12 });
+    let v184PhStorm = 0;
+    for (let i = 0; i < 168; i++) if (emberEruptPhase(v184EmT, i * 0.05) === 2) v184PhStorm++;
+    endSceneEvent(true);
+    let v184PhNorm = 0;
+    for (let i = 0; i < 168; i++) if (emberEruptPhase(v184EmT, i * 0.05) === 2) v184PhNorm++;
+    assert(v184PhStorm > v184PhNorm,
+      'V1.84 余烬风暴：余烬裂缝循环 4.2s → 2.52s（8.4 秒内喷发相位占比上升）');
+    v179Reset(15); sceneId = 'frost'; sceneEventId = ''; enemies = []; enemyStrikes = [];
+    startSceneEvent({ dur: 12 });
+    updateSceneEvent(2.5);
+    const v184FrostStrike = enemyStrikes.find(s => s.kind === 'scene_event');
+    squadHp = squadMaxHp = 100; squad.invulnT = 0; squad.shield = 0; squad.shieldMax = 0;
+    squad.frostStacks = 0; squad.frostT = 0; squad.freezeT = 0; squad.freezeCd = 0; stats.damageTaken = 1; stats.dodge = 0;
+    squad.x = v184FrostStrike.x; squad.y = v184FrostStrike.y; soldiers.forEach(s => { s.x = v184FrostStrike.x; s.y = v184FrostStrike.y; });
+    const v184FrostHp0 = squadHp;
+    const v184RngFrost = rngCombat;
+    try { rngCombat = () => 0; resolveEnemyStrike(v184FrostStrike); } finally { rngCombat = v184RngFrost; }
+    assert(!!v184FrostStrike && v184FrostStrike.elem === 'ice' && v184FrostStrike.r === 52
+      && squadHp < v184FrostHp0 && squad.frostStacks >= 1 && squad.freezeT > 0,
+      'V1.84 极地风暴：落冰棱（r52）造成冰伤 + 霜寒 + 低概率冻结');
+    // 5) 场景专属精英：属性 / 免疫 / AI 起手 / 落点结算 / 分组出现
+    v179Reset(15); sceneId = 'ember'; enemies = []; enemyStrikes = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    spawnEnemy('elite', 950, 800, { eliteKind: 'ember', affixes: [] });
+    const v184EmEl = enemies[enemies.length - 1];
+    assert(v184EmEl.eliteKind === 'ember' && eliteColorOf(v184EmEl) === SCENE_ELITES.ember.color
+      && enemyElemImmune(v184EmEl, 'fire') && !enemyElemImmune(v184EmEl, 'ice') && v184EmEl.sceneEliteCd === 1.4,
+      'V1.84 熔核行刑者：场景专属精英（火免 / 橙色 / 首次落点技能 1.4s 起手）');
+    v184EmEl.sceneEliteCd = 0;
+    updateEnemies(1 / 60);
+    const v184EmCast = enemyStrikes.find(s => s.kind === 'scene_elite' && s.elem === 'fire');
+    assert(!!v184EmCast && v184EmCast.label === '熔火喷发' && v184EmCast.r === 64
+      && Math.abs(v184EmCast.dmg - enemyDmg(v184EmEl) * SCENE_ELITES.ember.dmgMul) < 1e-6,
+      'V1.84 熔核行刑者：中距离起手「熔火喷发」（r64 / 0.85s 预警 / 1.25× 精英伤害）');
+    squadHp = squadMaxHp = 100; squad.invulnT = 0; squad.shield = 0; squad.shieldMax = 0;
+    squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0; stats.damageTaken = 1; stats.dodge = 0;
+    squad.x = v184EmCast.x; squad.y = v184EmCast.y; soldiers.forEach(s => { s.x = v184EmCast.x; s.y = v184EmCast.y; });
+    const v184EmCastHp0 = squadHp;
+    resolveEnemyStrike(v184EmCast);
+    assert(squadHp < v184EmCastHp0 && squad.burnT > 0, 'V1.84 熔火喷发结算：范围内玩家受火伤并点燃 2.5s');
+    v179Reset(15); sceneId = 'frost'; enemies = []; enemyStrikes = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    spawnEnemy('elite', 950, 800, { eliteKind: 'frost', affixes: [] });
+    const v184FrEl = enemies[enemies.length - 1];
+    v184FrEl.sceneEliteCd = 0;
+    updateEnemies(1 / 60);
+    const v184FrCast = enemyStrikes.find(s => s.kind === 'scene_elite' && s.elem === 'ice');
+    assert(!!v184FrCast && v184FrCast.label === '冰棱爆发' && v184FrCast.r === 60
+      && enemyElemImmune(v184FrEl, 'ice') && !enemyElemImmune(v184FrEl, 'fire'),
+      'V1.84 寒霜督军：中距离起手「冰棱爆发」（r60 / 冰免 / 霜寒 2 层 + 12% 冻结）');
+    squadHp = squadMaxHp = 100; squad.invulnT = 0; squad.shield = 0; squad.shieldMax = 0;
+    squad.frostStacks = 0; squad.frostT = 0; squad.freezeT = 0; squad.freezeCd = 0; stats.damageTaken = 1; stats.dodge = 0;
+    squad.x = v184FrCast.x; squad.y = v184FrCast.y; soldiers.forEach(s => { s.x = v184FrCast.x; s.y = v184FrCast.y; });
+    const v184FrCastHp0 = squadHp;
+    try { rngCombat = () => 0; resolveEnemyStrike(v184FrCast); } finally { rngCombat = v184RngFrost; }
+    assert(squadHp < v184FrCastHp0 && squad.frostStacks === 2 && squad.freezeT > 0,
+      'V1.84 冰棱爆发结算：造成冰伤 + 2 层霜寒 + 冻结');
+    let v184GroupSeen = false;
+    for (let i = 0; i < 10 && !v184GroupSeen; i++) {
+      enemies = []; sceneId = 'ember'; spawnEliteGroup(4);
+      if (enemies.some(e => e.eliteKind === 'ember')) v184GroupSeen = true;
+    }
+    let v184GroupFrostSeen = false;
+    for (let i = 0; i < 10 && !v184GroupFrostSeen; i++) {
+      enemies = []; sceneId = 'frost'; spawnEliteGroup(4);
+      if (enemies.some(e => e.eliteKind === 'frost')) v184GroupFrostSeen = true;
+    }
+    assert(v184GroupSeen && v184GroupFrostSeen,
+      'V1.84 精英成群：余烬 / 冰原场景的精英群会出现对应场景专属精英');
+    // 6) 场景掉落倾向
+    v179Reset(15); sceneId = 'ember'; wave = 8;
+    const v184RngDrop = rngCombat;
+    try {
+      rngCombat = () => 0.1;
+      assert(Math.abs(coinDrop('grunt') - 1.2) < 1e-9, 'V1.84 掉落倾向（余烬）：击杀金币 ×1.2（1 → 1.2）');
+      runCoins = 0; runCoinsEarned = 0; obstacles = []; chests = [];
+      const v184Crate = { x: 700, y: 700, r: 17, type: 'crate', hp: 10, maxHp: 10, dead: false, hitT: 0 };
+      damageObstacle(v184Crate, 50);
+      assert(Math.abs(runCoins - 2.4) < 1e-6, 'V1.84 掉落倾向（余烬）：障碍物金币 ×1.2（箱子 2 → 2.4）');
+      sceneId = 'forest'; runCoins = 0; runCoinsEarned = 0; chests = [];
+      const v184CrateF = { x: 720, y: 720, r: 17, type: 'crate', hp: 10, maxHp: 10, dead: false, hitT: 0 };
+      damageObstacle(v184CrateF, 50);
+      assert(chests.length === 1 && SCENE_DROP_BIAS.forest.chestChanceAdd === 0.08,
+        'V1.84 掉落倾向（森林）：宝箱概率 20% → 28%（0.25 判定仍爆宝箱）');
+      sceneId = 'frost'; drops = [];
+      dropXp({ type: 'grunt', x: 800, y: 800 });
+      assert(Math.abs(drops[drops.length - 1].value - 12 * 1.15) < 1e-9,
+        'V1.84 掉落倾向（冰原）：经验光球 +15%（12 → 13.8）');
+    } finally { rngCombat = v184RngDrop; runCoins = 0; runCoinsEarned = 0; }
+    // 7) 快照 / 旧档兼容 / 联机
+    v179Reset(15); sceneId = 'ember'; sceneEventId = ''; wave = 15;
+    startSceneEvent({ dur: 9.5 });
+    enemies = []; enemyStrikes = []; sceneEventStrike(SCENE_EVENT_CFG.ember);
+    const v184Snap = JSON.parse(JSON.stringify(snapshotRun()));
+    sceneEventId = ''; sceneEventT = 0; sceneEventDur = 0; sceneEventNextWave = 0; enemyStrikes = [];
+    assert(restoreRun(v184Snap) && sceneEventId === 'ember_storm' && Math.abs(sceneEventT - 9.5) < 1e-9
+      && enemyStrikes.some(s => s.kind === 'scene_event'),
+      'V1.84 场景事件：状态 / 剩余时间 / 落点随对局快照保存与恢复');
+    const v184Old = JSON.parse(JSON.stringify(v184Snap));
+    delete v184Old.sceneEventId; delete v184Old.sceneEventT; delete v184Old.sceneEventDur;
+    delete v184Old.sceneEventLastWave; delete v184Old.sceneEventNextWave; delete v184Old.sceneEventStrikeT;
+    sceneEventId = 'ember_storm'; sceneEventT = 5; sceneEventDur = 9;
+    assert(restoreRun(v184Old) && sceneEventId === '' && sceneEventT === 0 && sceneEventDur === 0,
+      'V1.84 旧快照（无场景事件字段）→ 默认无事件且冷却从当前波次起算');
+    v179Reset(15); sceneId = 'ember'; sceneEventId = ''; startSceneEvent({ dur: 12 });
+    enemyStrikes = [
+      { kind: 'scene_event', sceneEvent: true, elem: 'fire', x: 800, y: 800, r: 58, t: 0.5, maxT: 0.85, phase: 'warn' },
+      { kind: 'scene_event', sceneEvent: true, elem: 'poison', x: 810, y: 800, r: 58, t: 0.5, maxT: 0.9, phase: 'warn' },
+      { kind: 'scene_elite', elem: 'ice', x: 820, y: 800, r: 60, t: 0.5, maxT: 0.85, phase: 'warn' },
+    ];
+    const v184Net = netSnapshot();
+    assert(v184Net.sceneEvent === 'ember_storm' && v184Net.sceneEventDur === 12
+      && v184Net.strikes.map(a => a[0]).join(',') === '11,13,15',
+      'V1.84 联机快照：场景事件 id / 剩余时间与落点编码（11/12/13 场景事件，14/15 场景精英）');
+    sceneId = 'forest'; sceneEventId = ''; sceneFadeFrom = 'forest'; terrains = [];
+    netSnap = {
+      t: 0, wave, level, xp: 0, xpToNext, kills: 0, runCoins: 0, bossKills: 0,
+      players: [{ id: 0, name: '', x: squad.x, y: squad.y, aim: 0, hp: squadHp, hpMax: squadMaxHp,
+        shield: 0, shieldMax: 0, net: 0, burnT: 0, burnDps: 0, frostT: 0, frostStacks: 0, freezeT: 0,
+        soldiers: [[soldiers[0].x, soldiers[0].y]], weapon: null }],
+      enemies: [], bullets: [], drops: [], chests: [], tombs: [], cages: [], enemyBullets: [],
+      strikes: [[11, 800, 800, 58, 0.5, 0.85, 0], [15, 820, 800, 60, 0.5, 0.85, 0]],
+      ruinShots: [], seeds: [], allies: [], scene: 'ember', sceneFade: 0,
+      sceneEvent: 'ember_storm', sceneEventT: 7.5, sceneEventDur: 12,
+    };
+    netApplySnap(0.016);
+    assert(sceneId === 'ember' && sceneEventId === 'ember_storm' && Math.abs(sceneEventT - 7.5) < 1e-9
+      && enemyStrikes.length === 2 && enemyStrikes[0].kind === 'scene_event' && enemyStrikes[0].elem === 'fire'
+      && enemyStrikes[1].kind === 'scene_elite' && enemyStrikes[1].elem === 'ice',
+      'V1.84 联机客机：同步场景事件表现与场景落点解码');
+    netSnap = null;
+    // 8) 渲染：场景事件滤镜 + 三种场景落点 + 两种场景精英模型
+    v179Reset(15); sceneId = 'ember'; sceneEventId = ''; startSceneEvent({ dur: 12 });
+    enemies = []; enemyStrikes = [];
+    spawnEnemy('elite', 750, 800, { eliteKind: 'ember', affixes: [] });
+    spawnEnemy('elite', 850, 800, { eliteKind: 'frost', affixes: [] });
+    const v184Em2 = enemies[0], v184Fr2 = enemies[1];
+    v184Em2.warnT = 0.4; v184Em2.castKind = 'ember'; v184Em2.castX = 800; v184Em2.castY = 800;
+    v184Fr2.warnT = 0.4; v184Fr2.castKind = 'frost'; v184Fr2.castX = 800; v184Fr2.castY = 800;
+    enemyStrikes = [
+      { kind: 'scene_event', sceneEvent: true, elem: 'fire', x: 760, y: 760, r: 58, t: 0.4, maxT: 0.85, phase: 'warn', label: '余烬风暴' },
+      { kind: 'scene_event', sceneEvent: true, elem: 'poison', x: 840, y: 760, r: 58, t: 0.4, maxT: 0.9, phase: 'warn', label: '瘴气潮汐' },
+      { kind: 'scene_elite', elem: 'ice', x: 800, y: 840, r: 60, t: 0.4, maxT: 0.85, phase: 'warn', label: '冰棱爆发' },
+    ];
+    let v184RenderErr = '';
+    try { render(); } catch (err) { v184RenderErr = String((err && err.message) || err); }
+    assert(v184RenderErr === '', 'V1.84 渲染：场景事件滤镜 / 三种场景落点 / 熔核行刑者与寒霜督军模型不抛错');
+    sceneId = 'forest'; sceneEventId = ''; sceneEventT = 0; sceneEventDur = 0; enemyStrikes = []; enemies = [];
+
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
     //   平时靠 loop() 里的 devTickHud（非对局态自动收起）兜底，但**同一页面里连着跑两遍**时，

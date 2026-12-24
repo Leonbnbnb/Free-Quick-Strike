@@ -1271,7 +1271,9 @@ function mobCoinChance() { return wave <= 5 ? EARLY_COIN_CHANCE : MOB_COIN_CHANC
 function coinDrop(type) {
   const base = (ENEMY_TYPES[type] || {}).coin || 0;
   if (!base) return 0;
-  return (MOB_TYPES.has(type) && rngCombat() >= mobCoinChance()) ? 0 : base;
+  // V1.84 场景掉落倾向：余烬荒原击杀 / 障碍物金币 ×1.2
+  const val = base * (sceneDropBias().coinMul || 1);
+  return (MOB_TYPES.has(type) && rngCombat() >= mobCoinChance()) ? 0 : val;
 }
 // V1.71 血契「赏金猎人」：局内金币相关辅助
 function bountyPactOn() { return !!(squad && squad.altarPacts && squad.altarPacts.bounty); }
@@ -1412,6 +1414,7 @@ function eliteColorOf(e) {
   if (e.type !== 'elite') return (ENEMY_TYPES[e.type] || {}).color || '#b05fe0';
   if (e.eliteKind === 'net') return ELITE_NET.color;
   if (e.eliteKind === 'buffer') return ELITE_BUFFER.color;
+  if (e.eliteKind && SCENE_ELITES[e.eliteKind]) return SCENE_ELITES[e.eliteKind].color;   // V1.84 场景专属精英
   return ENEMY_TYPES.elite.color;
 }
 
@@ -1498,6 +1501,51 @@ const SCENE_CFG = {
   fadeTime: 3.5,                 // 换场渐变时长（秒）
   salts: { forest: 0x7e4a1b3d, ember: 0x2f9a7c51, frost: 0x6b1d4e93 },
 };
+// V1.84 场景扩展：场景专属精英 / 场景事件 / 掉落倾向
+// 场景专属精英（复用 elite 类型与词缀体系，靠 eliteKind 区分）：余烬 = 熔核行刑者，冰原 = 寒霜督军；
+//   森林沿用织网者 / 增益者。攻击走「落点预警 → 范围结算」的 enemyStrikes（与织网者同一套预警表现）。
+const SCENE_ELITES = {
+  ember: {
+    kind: 'ember', name: '熔核行刑者', color: '#ff7a3c', elem: 'fire',
+    range: 260, keep: 150, cd: 3.4, wind: 0.85, strikeR: 64, dmgMul: 1.25, burnT: 2.5,
+    strikeName: '熔火喷发',
+  },
+  frost: {
+    kind: 'frost', name: '寒霜督军', color: '#7fc8ff', elem: 'ice',
+    range: 280, keep: 160, cd: 3.4, wind: 0.85, strikeR: 60, dmgMul: 1.15, frost: 2, freezeChance: 0.12,
+    strikeName: '冰棱爆发',
+  },
+};
+function sceneEliteKind() { return SCENE_ELITES[sceneId] ? sceneId : ''; }
+// 场景事件：第 12 波起每个合格波次独立掷 14%，持续 12~18 秒；Boss 波 / 换场时提前结束
+const SCENE_EVENT_CFG = {
+  fromWave: 12, chancePerWave: 0.14, minGapWaves: 5, minDur: 12, maxDur: 18,
+  forest: {
+    id: 'miasma_tide', name: '瘴气潮汐', color: '#b48cff', elem: 'poison',
+    desc: '毒雾地形每跳伤害 +50%；每 2.4 秒在视野内落瘴气爆发（r58 / 0.9 秒预警，毒伤）。',
+    strikeEvery: 2.4, strikeR: 58, strikeWarn: 0.9, dmgBase: 6, dmgPerWave: 0.5,
+    miasmaDmgMul: 1.5,
+  },
+  ember: {
+    id: 'ember_storm', name: '余烬风暴', color: '#ff8a3c', elem: 'fire',
+    desc: '余烬裂缝循环加速（4.2s → 2.52s）；每 2.4 秒在视野内落熔火点（r58 / 0.85 秒预警，火伤 + 点燃 2 秒）。',
+    strikeEvery: 2.4, strikeR: 58, strikeWarn: 0.85, dmgBase: 10, dmgPerWave: 0.7, burnT: 2,
+    emberCycleMul: 0.6,
+  },
+  frost: {
+    id: 'frost_storm', name: '极地风暴', color: '#9fe0ff', elem: 'ice',
+    desc: '每 2.4 秒在视野内落冰棱（r52 / 0.85 秒预警，冰伤 + 霜寒 1 层 + 8% 冻结）。',
+    strikeEvery: 2.4, strikeR: 52, strikeWarn: 0.85, dmgBase: 8, dmgPerWave: 0.5, frost: 1, freezeChance: 0.08,
+  },
+};
+function sceneEventDef() { return SCENE_EVENT_CFG[sceneId] || null; }
+// 场景掉落倾向（只影响局内掉落，不改装备 / 血契倍率）
+const SCENE_DROP_BIAS = {
+  forest: { name: '林间宝藏', chestChanceAdd: 0.08, coinMul: 1, xpMul: 1, desc: '木桶 / 箱子爆宝箱概率 20% → 28%' },
+  ember:  { name: '余烬结晶', chestChanceAdd: 0, coinMul: 1.2, xpMul: 1, desc: '击杀与障碍物掉落金币 ×1.2' },
+  frost:  { name: '寒晶凝华', chestChanceAdd: 0.05, coinMul: 1, xpMul: 1.15, desc: '经验光球 +15%；木桶 / 箱子爆宝箱概率 20% → 25%' },
+};
+function sceneDropBias() { return SCENE_DROP_BIAS[sceneId] || SCENE_DROP_BIAS.forest; }
 // 玩家侧负面状态（火系小怪 → 灼烧 DoT；雪系小怪 → 霜寒减速 / 低概率冰冻）
 const PLAYER_DEBUFF_CFG = {
   burn:  { baseDps: 2, perWave: 0.3, maxDps: 8, dur: 3, tick: 0.5 },   // 每秒 2 + 0.3×(波次-1)，上限 8/秒；刷新不叠层
@@ -2913,6 +2961,13 @@ let sceneFadeT = 0;
 let sceneRollChance = SCENE_CFG.baseChance;
 let sceneShiftCount = 0;
 let sceneLastShiftWave = -999;   // V1.75：上一次换场所在波次（换场最少间隔 minGapWaves 波）
+// V1.84 场景事件状态（进对局快照；旧档默认无事件）
+let sceneEventId = '';
+let sceneEventT = 0;
+let sceneEventDur = 0;
+let sceneEventLastWave = -999;
+let sceneEventNextWave = SCENE_EVENT_CFG.fromWave;
+let sceneEventStrikeT = 0;
 // V1.79 短时天气状态（进对局快照；旧档默认无天气）
 let weatherId = '';
 let weatherT = 0;
@@ -4707,11 +4762,12 @@ function damageObstacle(o, dmg, crushed) {
   const def = OBSTACLE_DEFS[o.type];
   if (!crushed) {                                                         // 首领碾碎的残骸不给奖励：金币与经验都不掉
     // V1.71 赏金猎人：障碍物掉落金币 ×2；掉宝箱概率 +15%（20% → 35%）
-    gainCoins(def.coin * (gearCoinMul || 1) * (bountyPactOn() ? BOUNTY_PACT.obstacleCoinMul : 1));
+    // V1.84 场景掉落倾向：余烬金币 ×1.2 / 森林与冰原宝箱概率提升
+    gainCoins(def.coin * (gearCoinMul || 1) * (sceneDropBias().coinMul || 1) * (bountyPactOn() ? BOUNTY_PACT.obstacleCoinMul : 1));
     if (def.xp > 0) drops.push({ x: o.x, y: o.y, r: 6, value: def.xp });
     // V1.55：木桶 / 箱子被摧毁时有概率爆出宝箱（石柱 / 树木不可破坏，走不到这里）
     // V1.79 血月：新宝箱 30% 为宝箱怪（伪装成普通宝箱，靠近才触发）
-    if (rngCombat() < CHEST_CFG.chance + (bountyPactOn() ? BOUNTY_PACT.chestAdd : 0)) {
+    if (rngCombat() < CHEST_CFG.chance + (sceneDropBias().chestChanceAdd || 0) + (bountyPactOn() ? BOUNTY_PACT.chestAdd : 0)) {
       // V1.81 盲咒：宝箱怪出现率 +50%
       const mimic = weatherId === 'blood' && rngCombat() < Math.min(1, WEATHER_CFG.blood.mimicChance * ringMimicMul());
       chests.push({ x: o.x, y: o.y, r: 13, mimic });
@@ -4814,8 +4870,10 @@ function terrainEnemyMoveMul(e) {
 function emberEruptPhase(t, now) {
   const d = TERRAIN_DEFS.ember;
   if (!t || t.type !== 'ember' || !d || !d.cycle) return 0;
-  const off = terrainRand((t.seed || 1) >>> 0, 7) * d.cycle;
-  const c = (((now === undefined ? gameTime : now) + off) % d.cycle + d.cycle) % d.cycle;
+  // V1.84 余烬风暴：裂缝循环加速（4.2s → 2.52s），逻辑与渲染共用同一相位
+  const cycle = d.cycle * (sceneEventId === 'ember_storm' ? SCENE_EVENT_CFG.ember.emberCycleMul : 1);
+  const off = terrainRand((t.seed || 1) >>> 0, 7) * cycle;
+  const c = (((now === undefined ? gameTime : now) + off) % cycle + cycle) % cycle;
   if (c < d.warn) return 1;
   if (c < d.warn + d.erupt) return 2;
   return 0;
@@ -4857,7 +4915,10 @@ function enemyElemImmune(e, elem) {
   if (def && def.elemImmune === elem) return true;
   // V1.78 场景 Boss 元素免疫：熔核巨像免疫火 / 霜牙领主免疫冰（与场景专属小怪同规则）
   const cfg = e.type === 'boss' ? SCENE_BOSS_CFG[e.kind] : null;
-  return !!(cfg && cfg.passive === elem);
+  if (cfg && cfg.passive === elem) return true;
+  // V1.84 场景专属精英同样吃本场景元素免疫（熔核行刑者免疫火 / 寒霜督军免疫冰）
+  const se = e.type === 'elite' && SCENE_ELITES[e.eliteKind] ? SCENE_ELITES[e.eliteKind] : null;
+  return !!(se && se.elem === elem);
 }
 // 免疫提示（0.35 秒内不重复弹字，避免高攻速刷屏）
 function immuneHint(e) {
@@ -4934,6 +4995,8 @@ function applySceneShift(nextId, opts = {}) {
   sceneRollChance = SCENE_CFG.baseChance;
   terrainCache = null;
   addSceneTerrains();                  // V1.83：保留原有地形（沼泽 / 毒雾等），只补当前场景的地形（独立种子派生）
+  endSceneEvent(true);                 // V1.84：换场结束当前场景事件，并给新场景留出冷却
+  sceneEventNextWave = Math.max(sceneEventNextWave, (wave | 0) + SCENE_EVENT_CFG.minGapWaves);
   // 换场清掉旧场景的玩家负面状态（避免把余烬的灼烧带进冰原）
   if (typeof players !== 'undefined' && Array.isArray(players)) {
     for (const p of players) {
@@ -4969,6 +5032,67 @@ function maybeSceneShiftOnWave() {
     }
   }
   return applySceneShift(sceneNextId(), { force: true });
+}
+// ==================== V1.84 场景事件（余烬风暴 / 极地风暴 / 瘴气潮汐） ====================
+// 触发：第 12 波起每个合格波次独立掷一次 14%（种子派生 sceneWaveRand，不消耗世界 / 战斗流），
+//   结束后冷却 5 波；Boss 波不掷、进入 Boss 波 / 换场时提前结束；持续 12~18 秒。
+// 效果：事件期间按场景周期性地在玩家附近落「场景落点」（enemyStrikes kind='scene_event'），
+//   余烬风暴加速余烬裂缝、瘴气潮汐强化毒雾地形。无播报，只走 HUD 事件名 + 进度条 + Buff 图标。
+function sceneEventDurRoll() {
+  const r = sceneWaveRand((wave | 0) * 37 + (sceneEventLastWave | 0) * 17 + 733);
+  return SCENE_EVENT_CFG.minDur + r * (SCENE_EVENT_CFG.maxDur - SCENE_EVENT_CFG.minDur);
+}
+function startSceneEvent(opts) {
+  const ev = sceneEventDef();
+  if (!ev) return false;
+  sceneEventId = ev.id;
+  sceneEventDur = sceneEventT = (opts && opts.dur) || sceneEventDurRoll();
+  sceneEventLastWave = wave;
+  sceneEventStrikeT = 1.0;
+  return true;
+}
+function endSceneEvent(keepNext) {
+  if (!sceneEventId) return;
+  sceneEventId = ''; sceneEventT = 0; sceneEventDur = 0;
+  enemyStrikes = enemyStrikes.filter(s => !s.sceneEvent);
+  if (!keepNext) sceneEventNextWave = (wave | 0) + SCENE_EVENT_CFG.minGapWaves;
+}
+function maybeStartSceneEventOnWave() {
+  if (hiddenBossActive || hiddenBossState || bossArena) return false;
+  if (sceneEventId) return false;
+  if (wave < SCENE_EVENT_CFG.fromWave) return false;
+  if (wave < sceneEventNextWave) return false;
+  if (wave % 10 === 0) return false;
+  if (enemies.some(e => e.type === 'boss' && !e.dead)) return false;
+  if (sceneWaveRand((wave | 0) * 41 + (sceneEventLastWave | 0) * 19 + 919) >= SCENE_EVENT_CFG.chancePerWave) return false;
+  return startSceneEvent();
+}
+function sceneEventStrike(ev) {
+  const pts = [];
+  for (const p of players) for (const so of soldiersOf(p)) pts.push(so);
+  const base = pts.length ? pts[Math.floor(rngCombat() * pts.length) % pts.length] : { x: squad.x, y: squad.y };
+  const a = rngCombat() * Math.PI * 2, d = 30 + rngCombat() * 70;
+  const x = Math.max(24, Math.min(WORLD.w - 24, base.x + Math.cos(a) * d));
+  const y = Math.max(24, Math.min(WORLD.h - 24, base.y + Math.sin(a) * d));
+  enemyStrikes.push({
+    kind: 'scene_event', sceneEvent: true, elem: ev.elem, x, y,
+    r: ev.strikeR, t: ev.strikeWarn, maxT: ev.strikeWarn, phase: 'warn',
+    dmg: ev.dmgBase + ev.dmgPerWave * Math.max(0, (wave | 0) - 1),
+    burnT: ev.burnT || 0, frost: ev.frost || 0, freezeChance: ev.freezeChance || 0,
+    label: ev.name,
+  });
+}
+function updateSceneEvent(dt) {
+  if (!sceneEventId) return;
+  sceneEventT -= dt;
+  if (sceneEventT <= 0) { endSceneEvent(); return; }
+  const ev = sceneEventDef();
+  if (!ev || ev.id !== sceneEventId) { endSceneEvent(true); return; }
+  sceneEventStrikeT -= dt;
+  if (sceneEventStrikeT <= 0) {
+    sceneEventStrikeT += ev.strikeEvery;
+    sceneEventStrike(ev);
+  }
 }
 // 玩家灼烧：每秒 2 + 0.3×(波次-1)，上限 8/秒；刷新不叠层，每 0.5 秒结算一次
 function playerBurnDps() {
@@ -5642,8 +5766,9 @@ function updateTerrains(dt) {
   if (terrainTickT < tick) return;
   terrainTickT -= tick;
   const w = Math.max(1, wave);
-  const playerDmg = TERRAIN_DEFS.miasma.playerBase + TERRAIN_DEFS.miasma.playerPerWave * (w - 1);
-  const enemyDmg = TERRAIN_DEFS.miasma.enemyBase + TERRAIN_DEFS.miasma.enemyPerWave * (w - 1);
+  const miasmaMul = sceneEventId === 'miasma_tide' ? SCENE_EVENT_CFG.forest.miasmaDmgMul : 1;   // V1.84 瘴气潮汐：毒雾每跳伤害 +50%
+  const playerDmg = (TERRAIN_DEFS.miasma.playerBase + TERRAIN_DEFS.miasma.playerPerWave * (w - 1)) * miasmaMul;
+  const enemyDmg = (TERRAIN_DEFS.miasma.enemyBase + TERRAIN_DEFS.miasma.enemyPerWave * (w - 1)) * miasmaMul;
   // 玩家：走 damageSoldier（正常吃护盾 / 无敌 / 受伤免疫；死亡原因记为 terrain）
   for (const p of players) {
     withCtx(p, () => {
@@ -6866,6 +6991,8 @@ const FOREST_BUFFS = {
   'player-freeze': { name: '冰冻', desc: '被冻住：0.6 秒内无法移动；冻结结束后有 7 秒内置冷却，期间不会被再次冻住。' },
   'player-sigil': { name: '弹幕符印', desc: '被弹幕者的奥术裂弹命中叠加符印（最多 3 层，持续 6 秒）：每层让裂弹绽开扇面更集中（-12% 散布）；叠满 3 层时在当前位置刻下符阵，0.8 秒后引爆（半径 72，12 点范围伤害，走出圈即可躲开）。' },
   'player-mimic': { name: '咬伤减速', desc: '被宝箱怪咬中叠加：每层移速 -8%，最多 4 层（-32%）；持续被咬会刷新 3 秒，停止被咬 3 秒后逐层掉落（每秒 1 层）。' },
+  // V1.84 场景事件（当前场景事件进行中显示；详情由 buffLiveStatus 动态给出）
+  'scene-event': { name: '场景事件', desc: '当前场景正在发生专属事件（余烬风暴 / 极地风暴 / 瘴气潮汐）：会周期性落下场景落点，并强化对应地形机制。' },
   // V1.79 短时天气 + 麻痹 / 引雷
   'weather-thunder': { name: '雷暴', desc: WEATHER_DEFS.thunder.desc },
   'weather-fog': { name: '浓雾', desc: WEATHER_DEFS.fog.desc },
@@ -6960,6 +7087,10 @@ function forestBuffIconSvg(id) {
   if (id === 'terrain-ice') {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 6-7 12-7-12z"/><path d="M5 9h14M12 3v18"/></svg>';
   }
+  if (id === 'scene-event') {
+    // V1.84 场景事件：旋风 + 落点
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7c4-2 10-2 14 0s4 4 1 5"/><path d="M5 13c3 1 7 1 10 0"/><path d="M8 17c2 1 5 1 7 0"/><path d="M12 2v3M9.5 3.5L12 5l2.5-1.5"/></svg>';
+  }
   return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l6 3.8v5.2c0 4-2.5 6.6-6 8-3.5-1.4-6-4-6-8V6.8z"/><path d="M12 8v7M9.5 11.5h5"/></svg>';
 }
 function activeForestBuffs() {
@@ -6972,6 +7103,7 @@ function activeForestBuffs() {
   // V1.74：当前场景（非森林才显示，避免默认场景也占一格）
   if (sceneId === 'ember') list.push('scene-ember');
   else if (sceneId === 'frost') list.push('scene-frost');
+  if (sceneEventId) list.push('scene-event');   // V1.84：当前场景事件
   if (weatherId) list.push('weather-' + weatherId);   // V1.79：当前短时天气
   // V1.72：地形减益（当前生效玩家脚下踩到的地形；离开即消失）
   const tIn = activePlayer && activePlayer.terrainIn;
@@ -7056,10 +7188,16 @@ function buffLiveStatus(id) {
   }
   // V1.74：场景 / 场景地形 / 玩家负面状态实时状态
   if (id === 'scene-ember') {
-    return { badge: '火', state: 'up', line: `当前场景：余烬荒原。${SCENE_DEFS.ember.rule}` };
+    return { badge: '火', state: 'up', line: `当前场景：余烬荒原。${SCENE_DEFS.ember.rule}；掉落倾向 · ${sceneDropBias().name}（${sceneDropBias().desc}）` };
   }
   if (id === 'scene-frost') {
-    return { badge: '冰', state: 'up', line: `当前场景：霜雾冰原。${SCENE_DEFS.frost.rule}` };
+    return { badge: '冰', state: 'up', line: `当前场景：霜雾冰原。${SCENE_DEFS.frost.rule}；掉落倾向 · ${sceneDropBias().name}（${sceneDropBias().desc}）` };
+  }
+  if (id === 'scene-event') {
+    const ev = sceneEventDef();
+    if (!ev || ev.id !== sceneEventId) return null;
+    return { badge: Math.ceil(sceneEventT) + 's', state: 'debuff', debuff: true,
+      line: `场景事件 · ${ev.name}（剩余 ${Math.max(0, sceneEventT).toFixed(1)} 秒）：${ev.desc}` };
   }
   if (id === 'terrain-ember') {
     const t = playerTerrainAt('ember');
@@ -7384,8 +7522,9 @@ function snapshotRun() {
     seed: runSeed,
     rngCounts: { world: rngCount.world, combat: rngCount.combat, fx: rngCount.fx },
     mode: runMode,                 // V1.32：本局模式（标准 / 无尽），读档后继续同一模式
-    // V1.74 场景变换状态
+    // V1.74 场景变换状态；V1.84 场景事件
     sceneId, sceneFadeFrom, sceneFadeT, sceneRollChance, sceneShiftCount, sceneLastShiftWave,
+    sceneEventId, sceneEventT, sceneEventDur, sceneEventLastWave, sceneEventNextWave, sceneEventStrikeT,
     // V1.79 短时天气状态
     weatherId, weatherT, weatherDur, weatherLastWave, weatherNextWave, weatherWindAng, weatherWindT,
     weatherStrikeT, weatherZoneT, weatherMobT, weatherZones,
@@ -7501,6 +7640,15 @@ function restoreRun(s) {
     sceneRollChance = Number.isFinite(s.sceneRollChance) ? s.sceneRollChance : SCENE_CFG.baseChance;
     sceneShiftCount = Number.isFinite(s.sceneShiftCount) ? s.sceneShiftCount : 0;
     sceneLastShiftWave = Number.isFinite(s.sceneLastShiftWave) ? s.sceneLastShiftWave : -999;
+    // V1.84 场景事件：旧快照没有这些字段 → 默认无事件、冷却按当前波次起算
+    const v184EvDef = sceneEventDef();
+    const v184Wave = s.wave || 1;
+    sceneEventId = v184EvDef && s.sceneEventId === v184EvDef.id ? s.sceneEventId : '';
+    sceneEventT = Number.isFinite(s.sceneEventT) ? Math.max(0, s.sceneEventT) : 0;
+    sceneEventDur = Number.isFinite(s.sceneEventDur) ? Math.max(0, s.sceneEventDur) : 0;
+    sceneEventLastWave = Number.isFinite(s.sceneEventLastWave) ? s.sceneEventLastWave : -999;
+    sceneEventNextWave = Number.isFinite(s.sceneEventNextWave) ? Math.min(s.sceneEventNextWave, v184Wave + SCENE_EVENT_CFG.minGapWaves) : v184Wave + SCENE_EVENT_CFG.minGapWaves;
+    sceneEventStrikeT = Number.isFinite(s.sceneEventStrikeT) ? s.sceneEventStrikeT : 1.0;
     // V1.81 七咒之戒：旧快照没有该字段 → 本局不背诅咒
     runRingCurses = Array.isArray(s.ringCurses) ? s.ringCurses.filter((id, i) => RING_CURSE_IDS.includes(id) && s.ringCurses.indexOf(id) === i) : [];
     // V1.79 短时天气：旧快照没有这些字段 → 默认无天气
@@ -8194,6 +8342,9 @@ function reset(seed) {
   terrainTickT = 0;
   sceneId = 'forest'; sceneFadeFrom = 'forest'; sceneFadeT = 0;   // V1.74：新局从暮色森林开始
   sceneRollChance = SCENE_CFG.baseChance; sceneShiftCount = 0; sceneLastShiftWave = -999;
+  // V1.84 场景事件：新局无事件、第 12 波起可掷
+  sceneEventId = ''; sceneEventT = 0; sceneEventDur = 0; sceneEventLastWave = -999;
+  sceneEventNextWave = SCENE_EVENT_CFG.fromWave; sceneEventStrikeT = 1.0;
   // V1.79 短时天气：新局从无天气开始；V1.83 改为每波独立随机（第 8 波起开始掷，无固定排期）
   weatherId = ''; weatherT = 0; weatherDur = 0; weatherLastWave = -999;
   weatherNextWave = WEATHER_CFG.fromWave;
@@ -11539,6 +11690,7 @@ function killExplosionAt(x, y) {
 const DROP_EDGE_MARGIN = 20;   // V1.55：边缘外怪物死亡后，经验落在最近的边缘内侧（玩家可拾取范围）
 function dropXp(e) {
   let value = ENEMY_TYPES[e.type].xp;
+  value *= sceneDropBias().xpMul || 1;   // V1.84 场景掉落倾向：霜雾冰原经验光球 +15%
   // V1.54：隐藏 BOSS 期间（触发 → 战斗结束）树怪 / 灌木（织网者）经验 ×3，仅限这段时间
   if ((hiddenBossActive || hiddenBossState) && (e.type === 'treant' || (e.type === 'elite' && e.eliteKind === 'net'))) {
     value *= HIDDEN_BOSS.xpMul;
@@ -11796,14 +11948,19 @@ function drawEnemyStrikes() {
     const isThunder = s.kind === 'thunder';                    // V1.79 雷暴落雷（蓝色）
     const isBlizzard = s.kind === 'blizzard';                  // V1.79 暴风雪冰晶（冰蓝）
     const isEmber = s.kind === 'ember';                        // V1.79 火星雨（橙）
-    const isElem = s.kind === 'erupt' || s.kind === 'burst' || isEmber || isBlizzard;   // V1.78：地火喷发 / 爆裂；V1.79 天气落点
+    const isSceneStrike = s.kind === 'scene_event' || s.kind === 'scene_elite';   // V1.84 场景事件 / 场景专属精英
+    const isElem = s.kind === 'erupt' || s.kind === 'burst' || isEmber || isBlizzard || isSceneStrike;   // V1.78：地火喷发 / 爆裂；V1.79 天气落点
     const isIce = isElem && (s.elem === 'ice' || isBlizzard);
-    const colFill = isThunder ? `rgba(90,150,255,${0.10 + p * 0.20})`
+    const isPoison = isSceneStrike && s.elem === 'poison';
+    const colFill = isPoison ? `rgba(170,110,255,${0.08 + p * 0.18})`
+      : isThunder ? `rgba(90,150,255,${0.10 + p * 0.20})`
       : isSigil ? `rgba(160,90,255,${0.08 + p * 0.18})`
         : isNet ? `rgba(80,210,140,${0.07 + p * 0.15})`
           : isElem ? (isIce ? `rgba(110,190,255,${0.08 + p * 0.18})` : `rgba(255,140,50,${0.08 + p * 0.18})`)
             : `rgba(255,70,60,${0.08 + p * 0.16})`;
-    const colStroke = isThunder
+    const colStroke = isPoison
+      ? (hot ? `rgba(225,190,255,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(195,150,255,0.8)')
+      : isThunder
       ? (hot ? `rgba(190,225,255,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(140,190,255,0.85)')
       : isSigil
         ? (hot ? `rgba(225,180,255,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(190,130,255,0.8)')
@@ -11814,7 +11971,8 @@ function drawEnemyStrikes() {
               ? (hot ? `rgba(190,240,255,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(140,215,255,0.8)')
               : (hot ? `rgba(255,180,100,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(255,140,70,0.8)'))
             : (hot ? `rgba(255,130,120,${0.75 + 0.25 * Math.abs(Math.sin(gameTime * 20))})` : 'rgba(255,90,80,0.75)');
-    const colInner = isThunder ? `rgba(228,246,255,${0.5 + p * 0.45})`
+    const colInner = isPoison ? `rgba(240,225,255,${0.5 + p * 0.45})`
+      : isThunder ? `rgba(228,246,255,${0.5 + p * 0.45})`
       : isSigil ? `rgba(244,230,255,${0.5 + p * 0.45})`
         : isNet ? `rgba(215,255,230,${0.5 + p * 0.45})`
           : isElem ? (isIce ? `rgba(220,246,255,${0.5 + p * 0.45})` : `rgba(255,230,200,${0.5 + p * 0.45})`)
@@ -11962,7 +12120,8 @@ function drawEnemyStrikes() {
       } else {
         ctx.save();
         ctx.rotate(gameTime * (isIce ? 0.8 : 1.6));
-        ctx.strokeStyle = isThunder ? `rgba(200,235,255,${0.55 + p * 0.4})`
+        ctx.strokeStyle = isPoison ? `rgba(225,195,255,${0.55 + p * 0.4})`
+          : isThunder ? `rgba(200,235,255,${0.55 + p * 0.4})`
           : isIce ? `rgba(200,240,255,${0.55 + p * 0.4})` : `rgba(255,205,150,${0.55 + p * 0.4})`;
         ctx.lineWidth = 1.8;
         for (let i = 0; i < 6; i++) {
@@ -11991,6 +12150,17 @@ function drawEnemyStrikes() {
         const bt = (isIce ? '寒潮爆裂' : '熔核爆裂') + (s.waveIdx ? ' ' + s.waveIdx + '/3' : '');
         ctx.strokeText(bt, 0, -s.r - 8);
         ctx.fillText(bt, 0, -s.r - 8);
+      } else if (isSceneStrike) {
+        // V1.84 场景事件 / 场景专属精英：落点上方写招式名（客机没有 s.label 时按元素回退）
+        const ev = s.kind === 'scene_event' ? sceneEventDef() : null;
+        const lb = s.label || (ev ? ev.name : (isIce ? '冰棱爆发' : '熔火喷发'));
+        ctx.textAlign = 'center';
+        ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = isPoison ? 'rgba(20,10,30,0.85)' : isIce ? 'rgba(6,18,30,0.85)' : 'rgba(20,8,4,0.85)';
+        ctx.fillStyle = isPoison ? '#e3ccff' : isIce ? '#d6f3ff' : '#ffcf8a';
+        ctx.strokeText(lb, 0, -s.r - 8);
+        ctx.fillText(lb, 0, -s.r - 8);
       }
       ctx.restore();
     } else {
@@ -12128,6 +12298,21 @@ function beginEliteStrike(e, kind, target) {
   });
 }
 
+// V1.84 场景专属精英落点技能（熔核行刑者「熔火喷发」/ 寒霜督军「冰棱爆发」）：
+//   与织网者同一套「落点预警圈 → 到点结算」；元素伤害 + 灼烧 / 霜寒 / 低概率冻结
+function beginSceneEliteStrike(e, sc, target) {
+  e.castKind = sc.kind;
+  e.castX = target.x; e.castY = target.y;
+  e.warnT = sc.wind;
+  enemyStrikes.push({
+    kind: 'scene_elite', elem: sc.elem, x: target.x, y: target.y,
+    r: sc.strikeR, t: sc.wind, maxT: sc.wind, phase: 'warn',
+    dmg: enemyDmg(e) * sc.dmgMul,
+    burnT: sc.burnT || 0, frost: sc.frost || 0, freezeChance: sc.freezeChance || 0,
+    label: sc.strikeName,
+  });
+}
+
 // 落点结算：网 → 范围内所有玩家小兵尝试禁锢（各自走免疫检查）；落石 → 范围内所有玩家小兵受范围伤害
 function resolveEnemyStrike(s) {
   const hits = [];
@@ -12166,6 +12351,27 @@ function resolveEnemyStrike(s) {
     spawnParticles(s.x, s.y, elem === 'fire' ? '#ffe2b8' : '#e8fbff', 8);
     sfxExplode();
     shake = Math.min(10, shake + (hits.length ? 4 : 1));
+  } else if (s.kind === 'scene_event' || s.kind === 'scene_elite') {
+    // V1.84 场景事件 / 场景专属精英：范围元素伤害 + 对应负面（火 → 灼烧 / 冰 → 霜寒 + 低概率冻结 / 毒 → 仅伤害）
+    const elem = s.elem || 'fire';
+    hits.forEach(so => {
+      const owner = playerOf(so);
+      withCtx(owner, () => {
+        if (!soldiers.length) return;
+        damageSoldier(so, s.dmg, 'skill', elem);
+        if (elem === 'fire') {
+          if (s.burnT) applyPlayerBurn(playerBurnDps(), s.burnT);
+        } else if (elem === 'ice') {
+          if (s.frost) applyPlayerFrost(s.frost, 2.5);
+          if (s.freezeChance && rngCombat() < s.freezeChance) tryFreezePlayer(1, PLAYER_DEBUFF_CFG.freeze.dur);
+        }
+      });
+    });
+    spawnBlast(s.x, s.y, s.r);
+    spawnParticles(s.x, s.y, elem === 'ice' ? '#a9e4ff' : elem === 'poison' ? '#c49bff' : '#ff9d3b', 18);
+    spawnParticles(s.x, s.y, elem === 'ice' ? '#e8fbff' : elem === 'poison' ? '#efe4ff' : '#ffe2b8', 7);
+    sfxExplode();
+    shake = Math.min(10, shake + (hits.length ? 3 : 1));
   } else if (s.kind === 'thunder' || s.kind === 'ember' || s.kind === 'blizzard') {
     // V1.79 天气落点：雷暴（雷伤 + 麻痹）/ 火星雨（火伤 + 点燃）/ 暴风雪冰晶（冰伤 + 霜寒 + 低概率冻结）
     const isT = s.kind === 'thunder', isE = s.kind === 'ember';
@@ -13557,6 +13763,32 @@ function updateEnemies(dt) {
         } else {
           moveEnemy(e, target, dt);
         }
+      } else if (e.eliteKind && SCENE_ELITES[e.eliteKind]) {
+        // V1.84 场景专属精英（熔核行刑者 / 寒霜督军）：中距离放落点技能，技能冷却时保持距离；贴身则后撤
+        const sc = SCENE_ELITES[e.eliteKind];
+        if (e.sceneEliteCd === undefined) e.sceneEliteCd = 1.4;
+        if (t) {
+          const d = Math.hypot(t.x - e.x, t.y - e.y);
+          if (e.devPeaceful) {
+            moveEnemy(e, target, dt);
+          } else if (e.warnT > 0) {
+            e.warnT -= dt;
+            if (e.warnT <= 0) e.sceneEliteCd = sc.cd;
+          } else {
+            e.sceneEliteCd -= dt;
+            if (d > sc.range) moveEnemy(e, t, dt);
+            else if (e.sceneEliteCd <= 0) beginSceneEliteStrike(e, sc, t);
+            else if (d < sc.keep) {
+              const ax = e.x - t.x, ay = e.y - t.y, al = Math.hypot(ax, ay) || 1;
+              const slow = (enemySlowT > 0 ? SKILL_DEFS.slow.mul : 1) * (e.frostT > 0 ? (e.frostMul || 1) : 1)
+                * treeSlowMul(e) * terrainEnemyMoveMul(e);
+              e.x += (ax / al) * enemySpeed(e) * slow * dt;
+              e.y += (ay / al) * enemySpeed(e) * slow * dt;
+            }
+          }
+        } else {
+          moveEnemy(e, target, dt);
+        }
       } else {
         // 普通 / 增益精英：本体就是普通近战怪，威胁全在词缀与光环上
         moveEnemy(e, target, dt);
@@ -14119,6 +14351,7 @@ function updateSpawning(dt) {
       waveT -= WAVE_TIME;
       wave++;
       if (wave % 10 === 0 && weatherId) endWeather(true);      // V1.79 修订：天气可跨波持续，仅在进入 Boss 波时提前结束
+      if (wave % 10 === 0 && sceneEventId) endSceneEvent(true);   // V1.84：场景事件进入 Boss 波提前结束（不另计冷却）
       grantWaveClearCoins(wave - 1);                           // V1.75：清完一波发放波次奖励金币
       // V1.32：标准模式打完第 20 波即通关（波次推进到 21 的那一刻结算）；无尽模式没有上限
       if (runMode === 'standard' && wave > STANDARD_WAVES) { winRun(); return; }
@@ -14127,6 +14360,7 @@ function updateSpawning(dt) {
       maybeSpawnSiteEvent();                                   // V1.69：第 4 / 8 / 12 / 16… 波（非首领波）刷行脚商人 / 鲜血祭坛
       maybeSceneShiftOnWave();                                 // V1.74：第 6 / 12 / 18 波必换场；15 波起按概率渐变换场
       maybeStartWeatherOnWave();                               // V1.79：第 3 波起每波 22% 出现短时天气（Boss 波不触发）
+      maybeStartSceneEventOnWave();                            // V1.84：第 12 波起按场景触发场景事件
     }
   }
 
@@ -14233,6 +14467,7 @@ function spawnEnemy(type, px, py, opts = {}) {
     berserkOn: false, wardCd: 0,
     eliteKind: t === 'elite' ? (opts.eliteKind && opts.eliteKind !== 'normal' ? opts.eliteKind : null) : null,
     netCd: 0, rockCd: 0,      // 织网者：补网 / 落石冷却（V1.50 新增 rockCd）
+    sceneEliteCd: 0,          // V1.84 场景专属精英：落点技能冷却
     castKind: '', castX: 0, castY: 0,  // 织网者当前落点技能的蓄力类型与落点（V1.50）
     // V1.51：隐藏 BOSS 相关标记（汇聚 / 灰化从属 / BOSS 播种的怪 / 毁灭树人自身状态机）
     fromBoss: !!opts.fromBoss, enraged: false, revertT: 0,
@@ -14259,6 +14494,7 @@ function spawnEnemy(type, px, py, opts = {}) {
   // 精英：生成时一次性挂上词缀（护盾 / 迅捷 直接改面板，其余在行为与死亡逻辑里生效）
   if (t === 'elite') {
     if (e.eliteKind === 'net') { e.netCd = 1.2; e.rockCd = 1.2; }   // 首次补网留一点起手时间，之后网冷却期间落石
+    if (e.eliteKind && SCENE_ELITES[e.eliteKind]) e.sceneEliteCd = 1.4;   // V1.84 场景专属精英：首次落点技能留 1.4s 起手
     for (const id of (opts.affixes || rollAffixes())) {
       const a = AFFIX_DEFS[id];
       if (!a) continue;
@@ -14398,12 +14634,15 @@ function spawnEliteGroup(n) {
   else if (side < 0.9) { bx = camera.x + viewW() + m; by = camera.y + rngWorld() * viewH(); }
   else { bx = camera.x + rngWorld() * viewW(); by = camera.y + viewH() + m; }
   // V1.38：每只精英 30% 织网者 / 25% 增益者 / 45% 普通；每群至少保证 1 只特殊精英
+  // V1.84：余烬 / 冰原场景加入场景专属精英（22% 织网 / 20% 增益 / 26% 场景精英 / 32% 普通）
+  const se = sceneEliteKind();
   const kinds = [];
   for (let i = 0; i < n; i++) {
     const r = rngWorld();
-    kinds.push(r < 0.30 ? 'net' : r < 0.55 ? 'buffer' : 'normal');
+    kinds.push(se ? (r < 0.22 ? 'net' : r < 0.42 ? 'buffer' : r < 0.68 ? se : 'normal')
+      : (r < 0.30 ? 'net' : r < 0.55 ? 'buffer' : 'normal'));
   }
-  if (!kinds.some(k => k !== 'normal')) kinds[0] = rngWorld() < 0.5 ? 'net' : 'buffer';
+  if (!kinds.some(k => k !== 'normal')) kinds[0] = se || (rngWorld() < 0.5 ? 'net' : 'buffer');
   for (let i = 0; i < n; i++) {
     const a = (Math.PI * 2 / n) * i;
     spawnEnemy('elite', bx + Math.cos(a) * 70, by + Math.sin(a) * 70, { eliteKind: kinds[i] });
@@ -19965,6 +20204,42 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
         ctx.beginPath(); ctx.ellipse(-r * .4, r * .08, r * .11, r * .055, Math.PI + 0.5, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
+    } else if (e.eliteKind === 'ember') {
+      // V1.84 熔核行刑者：暗红岩躯 + 熔岩裂纹 + 火焰双角 + 熔火刃
+      const t = gameTime, glow = 0.55 + 0.45 * Math.sin(t * 5 + e.x * 0.03);
+      const aura = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 1.55);
+      aura.addColorStop(0, `rgba(255,120,40,${(0.20 + glow * 0.16).toFixed(3)})`);
+      aura.addColorStop(1, 'rgba(255,90,20,0)');
+      ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2); ctx.fill();
+      poly([[-r * .55, -r * .5], [-r * .92, -r * 1.3], [-r * .15, -r * .78]], '#ff8a3c', '#7a2a10', 1.2);
+      poly([[r * .55, -r * .5], [r * .92, -r * 1.3], [r * .15, -r * .78]], '#ff8a3c', '#7a2a10', 1.2);
+      ellipse(0, 0, r * .92, r * .88, grad);
+      ctx.strokeStyle = `rgba(255,180,90,${(0.55 + glow * 0.4).toFixed(3)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-r * .42, -r * .3); ctx.lineTo(-r * .12, 0); ctx.lineTo(-r * .36, r * .34); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(r * .44, -r * .32); ctx.lineTo(r * .12, r * .02); ctx.lineTo(r * .38, r * .38); ctx.stroke();
+      ctx.fillStyle = `rgba(255,222,140,${(0.6 + glow * 0.35).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(0, r * .2, r * .2, 0, Math.PI * 2); ctx.fill();
+      face();
+      poly([[r * .76, r * .12], [r * 1.56, -r * .52], [r * 1.3, r * .22], [r * .86, r * .4]], '#ff9b4a', '#7a2a10', 1.2);
+    } else if (e.eliteKind === 'frost') {
+      // V1.84 寒霜督军：冰蓝铠甲 + 霜晶肩甲 + 冰棱长枪
+      const t = gameTime, glow = 0.55 + 0.45 * Math.sin(t * 4 + e.y * 0.03);
+      const aura = ctx.createRadialGradient(0, 0, r * 0.5, 0, 0, r * 1.5);
+      aura.addColorStop(0, `rgba(150,220,255,${(0.18 + glow * 0.14).toFixed(3)})`);
+      aura.addColorStop(1, 'rgba(120,200,255,0)');
+      ctx.fillStyle = aura; ctx.beginPath(); ctx.arc(0, 0, r * 1.5, 0, Math.PI * 2); ctx.fill();
+      poly([[-r * .82, -r * .34], [-r * 1.18, -r * .84], [-r * .5, -r * .62]], '#d8f4ff', '#3f8dc4', 1.2);
+      poly([[r * .82, -r * .34], [r * 1.18, -r * .84], [r * .5, -r * .62]], '#d8f4ff', '#3f8dc4', 1.2);
+      ellipse(0, 0, r * .9, r * .86, grad);
+      ctx.strokeStyle = `rgba(220,246,255,${(0.5 + glow * 0.4).toFixed(3)})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(-r * .4, r * .32); ctx.lineTo(0, r * .12); ctx.lineTo(r * .4, r * .32); ctx.stroke();
+      face();
+      poly([[r * .72, r * .5], [r * 1.72, -r * .72], [r * 1.36, -r * .18], [r * .86, r * .34]], '#cdefff', '#2c5f9e', 1.2);
+      for (let k = 0; k < 3; k++) {
+        const ph = (t * 0.8 + k * 0.33) % 1;
+        ctx.fillStyle = `rgba(232,250,255,${((1 - ph) * 0.6).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(Math.cos(k * 2.1) * r * 1.1, -r * 0.4 - ph * r * 1.1, 1.6 + (1 - ph) * 1.2, 0, Math.PI * 2); ctx.fill();
+      }
     } else {
       ellipse(0, 0, r*.9, r*.9);
       for (let i=0;i<8;i++) { const a=i*Math.PI/4; poly([[Math.cos(a)*r*.65,Math.sin(a)*r*.65],[Math.cos(a+.18)*(r+9),Math.sin(a+.18)*(r+9)],[Math.cos(a-.18)*(r+9),Math.sin(a-.18)*(r+9)]], body, dark, 1); }
@@ -20156,12 +20431,29 @@ function drawAvatar(c, x, y, r, av, character, opt = {}) {
 //   swingT     精英近战前摇：地面上的一圈红色扇环（半径 = 实际命中距离）
 //   biteWind   分裂者撕咬前摇：更宽的外圈警示
 function drawEnemyWarnings(e) {
+  const isSceneEliteCast = e.type === 'elite' && !!SCENE_ELITES[e.eliteKind];
   if (e.warnT > 0 && (e.type === 'ranged' || e.type === 'hunter' || e.type === 'ember_spitter' || e.type === 'ice_archer'
-    || (e.type === 'elite' && e.eliteKind === 'net'))) {
-    const isNetter = e.type === 'elite';
-    const wind = isNetter ? (e.castKind === 'rock' ? ELITE_NET.rockWind : ELITE_NET.netWind) : ENEMY_WARN_SHOT;
+    || (e.type === 'elite' && (e.eliteKind === 'net' || isSceneEliteCast)))) {
+    const isNetter = e.type === 'elite' && !isSceneEliteCast;
+    const seSc = isSceneEliteCast ? SCENE_ELITES[e.eliteKind] : null;
+    const wind = isNetter ? (e.castKind === 'rock' ? ELITE_NET.rockWind : ELITE_NET.netWind) : (seSc ? seSc.wind : ENEMY_WARN_SHOT);
     const k = 1 - Math.max(0, Math.min(1, e.warnT / wind));   // 0 → 1 越来越亮
-    if (isNetter) {
+    if (seSc) {
+      // V1.84 场景专属精英蓄力：虚线锁定落点 + 本体蓄力光 + 外圈进度弧
+      const ice = seSc.elem === 'ice';
+      if (e.castX || e.castY) {
+        ctx.strokeStyle = ice ? `rgba(150,220,255,${0.18 + k * 0.45})` : `rgba(255,160,90,${0.18 + k * 0.45})`;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.castX, e.castY); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.fillStyle = ice ? `rgba(150,220,255,${0.28 + k * 0.5})` : `rgba(255,150,80,${0.28 + k * 0.5})`;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r * (0.45 + k * 0.7), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = ice ? `rgba(190,235,255,${0.5 + k * 0.45})` : `rgba(255,190,125,${0.5 + k * 0.45})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 9 + k * 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); ctx.stroke();
+    } else if (isNetter) {
       // 织网者（V1.50）：拉一条虚线到**锁定的落点**（落点另有红色预警圈），本体蓄力光按招式着色
       const rock = e.castKind === 'rock';
       if (e.castX || e.castY) {
@@ -21231,6 +21523,23 @@ function drawHUD() {
     ctx.fillRect(hudX, 38, ww, 2);
     ctx.fillStyle = wDef ? wDef.color : '#cfe3d8';
     ctx.fillRect(hudX, 38, ww * wRemain, 2);
+    hudX += ww + 8;
+  }
+  // V1.84 场景事件：HUD 事件名 + 剩余时间条（与天气同款表现，无播报）
+  if (sceneEventId) {
+    const ev = sceneEventDef();
+    if (ev && ev.id === sceneEventId) {
+      ctx.font = '10px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = ev.color;
+      const eTxt = '事件·' + ev.name;
+      ctx.fillText(eTxt, hudX, 34);
+      const ew = ctx.measureText(eTxt).width;
+      const eRemain = Math.max(0, Math.min(1, (sceneEventT || 0) / Math.max(0.01, sceneEventDur || 1)));
+      ctx.fillStyle = 'rgba(255,255,255,0.20)';
+      ctx.fillRect(hudX, 38, ew, 2);
+      ctx.fillStyle = ev.color;
+      ctx.fillRect(hudX, 38, ew * eRemain, 2);
+    }
   }
   ctx.textAlign = 'center'; ctx.fillStyle = theme.text; ctx.font = 'bold 14px monospace'; ctx.fillText(fmtTime(gameTime), W / 2, 32);
   ctx.textAlign = 'right'; ctx.fillStyle = theme.muted; ctx.font = '12px "Microsoft YaHei", sans-serif'; ctx.fillText('击杀 ' + kills + '  ·  金币 ' + Math.floor(runCoins), W - 24, 33);
@@ -21446,10 +21755,63 @@ function drawSceneLayer() {
   }
   ctx.restore();
 }
+// V1.84 场景事件滤镜（纯表现，按 gameTime 驱动，不消耗随机流）
+function drawSceneEventLayer() {
+  if (!sceneEventId) return;
+  const ev = sceneEventDef();
+  if (!ev || ev.id !== sceneEventId) return;
+  const t = reducedMotion.matches ? 0 : gameTime;
+  const k = Math.max(0, Math.min(1, (sceneEventT || 0) / Math.max(0.01, sceneEventDur || 1)));
+  ctx.save();
+  if (ev.elem === 'fire') {
+    ctx.fillStyle = 'rgba(255,110,30,0.08)'; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 36; i++) {
+      const px = ((i * 157.3 + Math.sin(t * 1.1 + i * 1.7) * 30) % W + W) % W;
+      const py = H - ((i * 89.9 + t * (60 + (i % 5) * 26)) % (H + 40)) + 10;
+      ctx.fillStyle = `rgba(255,${110 + (i % 3) * 40},50,${(0.3 + 0.35 * Math.abs(Math.sin(t * 3 + i))).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(px, py, 1.5 + (i % 3) * 0.8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  } else if (ev.elem === 'ice') {
+    ctx.fillStyle = 'rgba(190,225,255,0.10)'; ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 48; i++) {
+      const sp = 60 + (i % 4) * 24;
+      const px = ((i * 53.3 + t * sp) % (W + 40)) - 20;
+      const py = ((i * 101.3 + t * (90 + (i % 3) * 34)) % (H + 30)) - 15;
+      ctx.fillStyle = `rgba(242,251,255,${(0.24 + (i % 3) * 0.09).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(px, py, 1.1 + (i % 3) * 0.65, 0, Math.PI * 2); ctx.fill();
+    }
+  } else {
+    // 瘴气潮汐：紫绿雾团 + 上浮气泡
+    ctx.fillStyle = 'rgba(120,80,180,0.09)'; ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 6; i++) {
+      const px = ((i * 131.7 + Math.sin(t * 0.5 + i * 1.9) * 40) % (W + 140)) - 70;
+      const py = H * (0.14 + i * 0.15) + Math.cos(t * 0.4 + i) * 18;
+      ctx.fillStyle = `rgba(180,140,255,${(0.05 + 0.015 * (i % 3)).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(px, py, 110, 30, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let i = 0; i < 18; i++) {
+      const ph = (t * (0.25 + (i % 3) * 0.08) + i * 0.17) % 1;
+      const px = ((i * 97.3 + Math.sin(t + i) * 12) % W + W) % W;
+      const py = H - ph * (H + 20) + 10;
+      ctx.fillStyle = `rgba(210,180,255,${((1 - ph) * 0.4).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(px, py, 2 + (i % 3), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // 事件边缘色晕（越接近结束越淡）
+  const vig = ev.elem === 'fire' ? '255,130,50' : ev.elem === 'ice' ? '180,225,255' : '175,130,255';
+  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.72);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, `rgba(${vig},${(0.20 * Math.min(1, k * 3)).toFixed(3)})`);
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+}
 function drawAtmosphere() {
   // 屏幕边缘表现不会改变世界坐标或碰撞。
   const low = squadMaxHp > 0 && squadHp / squadMaxHp < .3 && isLive();
   drawSceneLayer();   // V1.74 场景色调 + 天气粒子
+  drawSceneEventLayer();   // V1.84 场景事件滤镜
   drawWeatherLayer(); // V1.79 短时天气滤镜 / 粒子 / 风向条
   // V1.63 美术：斜向林间光柱（缓慢摆动、纯表现；精简特效 / 减少动态时关闭）
   if (richEffects()) {
@@ -21735,6 +22097,7 @@ function update(dt) {
   updateEnemies(dt);
   updateTerrains(dt);           // V1.64：地形（进入提示 / 毒雾裂隙持续伤害）
   updateWeather(dt);            // V1.79：短时天气（落雷 / 雾区 / 酸池 / 血池 / 火星雨 / 暴风雪 / 灵风）
+  updateSceneEvent(dt);         // V1.84：场景事件（余烬风暴 / 极地风暴 / 瘴气潮汐）
   maybeTriggerHiddenBoss();     // V1.51：绿色精英击杀够数 → 树怪汇聚隐藏 BOSS
   updateHiddenConverge(dt);
   updateRuinWorld(dt);
@@ -24190,11 +24553,14 @@ function netSnapshot() {
     // V1.50：织网者落点技能（补网 / 落石）—— [kind, x, y, r, t, maxT, phase(0=warn/1=active/2=zone)]
     // V1.78：kind 扩展 0=落石 1=网 2=符印 3=岩浆带 4=霜寒带 5=地火喷发 6=火爆裂 7=冰爆裂
     // V1.79：8=雷暴落雷 9=火星雨 10=暴风雪冰晶
+    // V1.84：11/12/13=场景事件（火 / 冰 / 毒），14/15=场景专属精英（火 / 冰）
     strikes: enemyStrikes.map(s => {
       const sk = s.kind === 'net' ? 1 : s.kind === 'sigil' ? 2
         : s.kind === 'zone' ? (s.zone === 'lava' ? 3 : 4)
           : s.kind === 'erupt' ? 5 : s.kind === 'burst' ? (s.elem === 'ice' ? 7 : 6)
-            : s.kind === 'thunder' ? 8 : s.kind === 'ember' ? 9 : s.kind === 'blizzard' ? 10 : 0;
+            : s.kind === 'thunder' ? 8 : s.kind === 'ember' ? 9 : s.kind === 'blizzard' ? 10
+              : s.kind === 'scene_event' ? (s.elem === 'ice' ? 12 : s.elem === 'poison' ? 13 : 11)
+                : s.kind === 'scene_elite' ? (s.elem === 'ice' ? 15 : 14) : 0;
       const ph = s.phase === 'active' ? 1 : (s.phase === 'zone' ? 2 : 0);
       return [sk, r1(s.x), r1(s.y), s.r, r1(s.t), r1(s.maxT || 1), ph];
     }),
@@ -24204,6 +24570,8 @@ function netSnapshot() {
     allies: forestAllies.map(a => [0, r1(a.x), r1(a.y), a.r]),
     // V1.74：场景变换 + 玩家负面状态（客机表现层同步）
     scene: sceneId, sceneFade: r1(sceneFadeT || 0),
+    // V1.84：场景事件（客机表现层同步：事件名 / 剩余时间 / 滤镜）
+    sceneEvent: sceneEventId, sceneEventT: r1(sceneEventT || 0), sceneEventDur: r1(sceneEventDur || 0),
     // V1.79：短时天气（客机表现层同步：天气名 / 剩余时间 / 风向 / 雾区酸池血池）
     weather: weatherId, weatherT: r1(weatherT), weatherDur: r1(weatherDur), wind: r1(weatherWindAng),
     wzones: weatherZones.map(z => [WEATHER_ZONE_KIND[z.kind] || 0, r1(z.x), r1(z.y), z.r, r1(z.t), r1(z.maxT || 1)]),
@@ -24277,6 +24645,11 @@ function netApplySnap(dt) {
     addSceneTerrains((runSeed >>> 0));   // V1.83：与房主同样「保留旧地形 + 补新场景地形」（同种子 + 同换场次数 → 同一份）
   }
   if (Number.isFinite(s.sceneFade)) sceneFadeT = Math.max(0, s.sceneFade);
+  // V1.84：场景事件表现同步（客机不跑模拟，只贴事件 id / 剩余时间）
+  const v184NetEv = sceneEventDef();
+  sceneEventId = v184NetEv && s.sceneEvent === v184NetEv.id ? s.sceneEvent : '';
+  if (Number.isFinite(s.sceneEventT)) sceneEventT = Math.max(0, s.sceneEventT);
+  if (Number.isFinite(s.sceneEventDur)) sceneEventDur = Math.max(0, s.sceneEventDur);
   // V1.79：天气表现同步（客机不跑模拟，只贴天气 id / 剩余时间 / 风向 / 天气区域）
   weatherId = WEATHER_DEFS[s.weather] ? s.weather : '';
   if (Number.isFinite(s.weatherT)) weatherT = Math.max(0, s.weatherT);
@@ -24344,12 +24717,17 @@ function netApplySnap(dt) {
   applySnapList(enemyStrikes, s.strikes || [], k, false, (e, a) => {
     const c = a[0] | 0;
     e.kind = c === 1 ? 'net' : c === 2 ? 'sigil' : c === 3 || c === 4 ? 'zone' : c === 5 ? 'erupt'
-      : c === 6 || c === 7 ? 'burst' : c === 8 ? 'thunder' : c === 9 ? 'ember' : c === 10 ? 'blizzard' : 'rock';
+      : c === 6 || c === 7 ? 'burst' : c === 8 ? 'thunder' : c === 9 ? 'ember' : c === 10 ? 'blizzard'
+        : (c >= 11 && c <= 13) ? 'scene_event' : (c === 14 || c === 15) ? 'scene_elite' : 'rock';
     if (c === 3 || c === 4) { e.zone = c === 3 ? 'lava' : 'frost'; e.tickEvery = 0.5; e.tick = 0; }
     if (c === 6 || c === 7) e.elem = c === 7 ? 'ice' : 'fire';
     if (c === 8) e.elem = 'lightning';
     if (c === 9) e.elem = 'fire';
     if (c === 10) e.elem = 'ice';
+    if (c === 11 || c === 14) e.elem = 'fire';
+    if (c === 12 || c === 15) e.elem = 'ice';
+    if (c === 13) e.elem = 'poison';
+    if (c >= 11 && c <= 15) e.label = '';
     e.r = a[3]; e.t = a[4]; e.maxT = a[5]; e.phase = a[6] === 1 ? 'active' : (a[6] === 2 ? 'zone' : 'warn');
   });
   applySnapList(ruinShots, s.ruinShots || [], k, false, (e, a) => { e.kind = a[0] ? 'ruinKick' : 'ruinTree'; e.tx = a[1]; e.ty = a[2]; e.sx = a[3]; e.sy = a[4]; e.r = a[5]; e.t = a[6]; e.dur = a[7]; });
@@ -25177,12 +25555,15 @@ function devDoSpawn() {
   if (sel === 'elite:0') { type = 'elite'; affixes = []; }      // 无词缀精英
   if (sel === 'elite:net') { type = 'elite'; eliteKind = 'net'; }
   if (sel === 'elite:buffer') { type = 'elite'; eliteKind = 'buffer'; }
+  if (sel === 'elite:ember') { type = 'elite'; eliteKind = 'ember'; }   // V1.84 场景专属精英
+  if (sel === 'elite:frost') { type = 'elite'; eliteKind = 'frost'; }
 
   for (let i = 0; i < n; i++) {
     const p = devSpawnPoint(pos, i, n);
     spawnEnemy(type, p.x, p.y, Object.assign({ bossKind, eliteKind }, flags, affixes ? { affixes } : {}));
   }
-  const eliteName = eliteKind === 'net' ? ELITE_NET.name : (eliteKind === 'buffer' ? ELITE_BUFFER.name : '');
+  const eliteName = eliteKind === 'net' ? ELITE_NET.name : (eliteKind === 'buffer' ? ELITE_BUFFER.name
+    : (eliteKind && SCENE_ELITES[eliteKind] ? SCENE_ELITES[eliteKind].name : ''));
   const label = bossKind ? `BOSS · ${(BOSS_KINDS[bossKind] || {}).name || bossKind}` : (eliteName || DEV_SPAWN_LABELS[type] || type);
   devHudStatus(`已刷出 ${n} × ${label}${flags.devStatic ? '（站桩）' : ''}${flags.devPeaceful ? '（停手）' : ''}`);
   devRefreshReadout();
