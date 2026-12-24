@@ -1611,27 +1611,31 @@ function sceneBossWindMul(e) { return e.phase2 ? 0.8 : 1; }
 
 // ==================== V1.78 宝箱怪（Mimic） ====================
 // 伪装成宝箱藏在场上：玩家靠近 60px 触发 → 0.35s 开盖睁眼并瞬间变大 → 快速近战撕咬。
-// 定位精英怪（索敌按精英档），不占织网精英计数；咬中叠「咬伤」减速（每层 -6%，最多 4 层，不持续攻击会逐层掉）。
+// 定位精英怪（索敌按精英档），不占织网精英计数；咬中叠「咬伤」减速（每层 -8%，最多 4 层，不持续攻击会逐层掉）。
+// V1.83：强化「快速撕咬 + 持续减速」定位 —— 前摇 0.30→0.22s、两次撕咬间隔 0.90→0.42s、两口间隔 0.15→0.12s、
+//   追击移速 ×1.2；咬伤每层 6%→8%（4 层 -32%），被咬刷新 3s。
 const MIMIC_CFG = {
   triggerR: 60,          // 伪装宝箱的触发半径（大于宝箱开启半径 34，走过来必先触发）
   revealTime: 0.35,      // 触发后开盖变大的前摇
   revealR0: 18,          // 刚触发时的碰撞半径（演示：小箱子 → 瞬间长大）
   r: 28,                 // 成年后的碰撞半径
-  wind: 0.30,            // 撕咬前摇（盖子大张）
-  atkCd: 0.90,           // 两次撕咬之间的间隔
+  wind: 0.22,            // 撕咬前摇（盖子大张）
+  atkCd: 0.42,           // 上一轮咬完后到下一次起手的间隔（一轮结束才开始计时）
+  chaseMul: 1.2,         // 追击时移速倍率（更快贴住玩家）
   rangeExtra: 14,        // 撕咬距离 = e.r + 玩家碰撞半径 + 这个余量
   chomps: 2,             // 一次攻击连续开合咬 2 口
-  chompGap: 0.15,        // 两口之间间隔
-  slowPct: 0.06,         // 每层咬伤减速 6%
-  stackMax: 4,           // 最多 4 层（-24%）
+  chompGap: 0.12,        // 两口之间间隔
+  slowPct: 0.08,         // 每层咬伤减速 8%
+  stackMax: 4,           // 最多 4 层（-32%）
   stackDur: 3.0,         // 被咬后层数保持时间（持续被咬会刷新）
   stackDropGap: 1.0,     // 停止攻击后每 1 秒掉 1 层
   rewardCard: 1,         // 击杀必掉 1 张已选路线卡牌
 };
 
 // ==================== V1.79 短时天气（全局环境，无增益类 buff） ====================
-// 小概率事件：按「下一次天气波次」随机排期（V1.82：首场约第 8~11 波，之后间隔 10~18 波），不再每波掷概率；
-// 持续时长动态随机（8~90 秒，短则 8~20s，偶发持续 45~90s 跨波），进入 Boss 波时提前结束；无开始 / 结束播报。
+// V1.83：像真实天气一样随机 —— 第 fromWave 波起每个合格波次独立掷一次（chancePerWave，盲咒 ×1.5），
+//   结束后冷却 minGapWaves 波再继续掷；没有固定排期，可以隔很久才来，也可能来得很勤；
+// 持续时长动态随机（8~240 秒：短 8~20s / 中 20~45s / 长 45~90s / 5% 超长 90~240s ≈ 连日跨好几波），进入 Boss 波时提前结束；无开始 / 结束播报。
 // 同屏只会有 1 种天气；天气池 = 通用 4 种（雷暴 / 浓雾 / 酸雨 / 血月）+ 当前场景天气（森林灵风 / 余烬火星雨 / 冰原暴风雪）。
 // 天气效果全部作用在「敌方 / 环境 / 双方」，不提供任何玩家增益；天气元素按「本源元素」驱动，带动态美术。
 const WEATHER_DEFS = {
@@ -1644,8 +1648,10 @@ const WEATHER_DEFS = {
   spirit_wind: { name: '灵风', color: '#9be0c8', desc: '每 6 秒改变风向；所有子弹（敌我）受到约 110 px/s² 的侧向加速度；不生成天气元素。' },
 };
 const WEATHER_CFG = {
-  fromWave: 8, firstJitter: 4, gapMin: 10, gapMax: 18,
-  minDur: 8, shortMax: 20, midMax: 45, maxDur: 90,
+  // V1.83：像真实天气一样随机 —— 第 8 波起每个合格波次独立掷一次 chancePerWave，结束后至少隔 minGapWaves 波再掷
+  fromWave: 8, chancePerWave: 0.07, minGapWaves: 2,
+  // 时长：50% 短 8~20s / 30% 中 20~45s / 15% 长 45~90s / 5% 超长「连日」90~240s（约 4.5~12 波）
+  minDur: 8, shortMax: 20, midMax: 45, longMax: 90, maxDur: 240,
   maxMobs: 4, paralyzeTime: 0.35, paralyzeCd: 1.5, markTime: 6,
   thunder: {
     interval: 2.2, r: 56, warn: 0.8, dmgBase: 10, dmgPerWave: 0.8, para: 0.12,
@@ -2817,7 +2823,7 @@ function ringSpawnMul() { return ringCurseOn('tide') ? 1.2 : 1; }
 function ringHealMul() { return ringCurseOn('rot') ? 0.6 : 1; }
 function ringPickupMul() { return ringCurseOn('blind') ? 0.5 : 1; }
 function ringWeaponRangeMul() { return ringCurseOn('blind') ? 0.9 : 1; }
-function ringWeatherGapMul() { return ringCurseOn('blind') ? 2 / 3 : 1; }
+function ringWeatherChanceMul() { return ringCurseOn('blind') ? 1.5 : 1; }   // V1.83：盲咒天气出现率 +50%（旧：间隔 ×2/3）
 function ringMimicMul() { return ringCurseOn('blind') ? 1.5 : 1; }
 function ringEliteShift() { return ringCurseOn('iron') ? 2 : 0; }
 function ringEliteFirstWave() { return 5 - ringEliteShift(); }
@@ -2912,7 +2918,7 @@ let weatherId = '';
 let weatherT = 0;
 let weatherDur = 0;
 let weatherLastWave = -999;
-let weatherNextWave = 5;   // V1.79 修订：下一场天气的排期波次（随机间隔，非每波概率）
+let weatherNextWave = 8;   // V1.83：最早可再掷天气的波次（冷却闸；每波独立随机，不再是固定排期）
 let weatherWindAng = 0;
 let weatherWindT = 0;
 let weatherStrikeT = 0;
@@ -4723,17 +4729,26 @@ function terrainRand(seed, i) {
   const x = Math.sin((seed + i * 127.1) * 12.9898) * 43758.5453;
   return x - Math.floor(x);
 }
+const TERRAIN_SCENE_TYPES = { forest: ['swamp', 'miasma'], ember: ['ember'], frost: ['ice'] };   // V1.83：每个场景往地图上「补」哪些地形
 function initTerrains(seedOverride) {
   terrains = [];
+  addSceneTerrains(seedOverride);
+}
+// V1.83 地形保留：换场不再清空整张地图的地形（旧版会把森林的泥沼 / 毒雾全抹掉、换成新场景地形）。
+//   现在保留已有地形（沼泽、毒雾、余烬裂缝、冰面都在），只把当前场景的地形补进来 —— 各类型按 countMax 封顶，不会无限堆叠。
+//   种子 = 本局种子 ^ 场景盐 ^ 换场计数（联机两端按同样的种子 + 同样的换场次数 → 同一份地形）。
+function addSceneTerrains(seedOverride) {
   const seed = ((seedOverride === undefined ? runSeed : seedOverride) >>> 0);
   const salt = SCENE_CFG.salts[sceneId] || SCENE_CFG.salts.forest;
-  const local = mulberry32((seed ^ salt) >>> 0);
+  const shift = sceneShiftCount | 0;
+  const local = mulberry32((shift === 0 ? (seed ^ salt) : (seed ^ salt ^ Math.imul(shift, 0x9e3779b1))) >>> 0);
   const rnd = () => local();
   const spawnX = squad ? squad.x : WORLD.w / 2;
   const spawnY = squad ? squad.y : WORLD.h / 2;
   const place = (type) => {
     const def = TERRAIN_DEFS[type];
-    let count = def.countMin + Math.floor(rnd() * (def.countMax - def.countMin + 1));
+    const existing = terrains.filter(t => t.type === type).length;
+    let count = Math.min(def.countMin + Math.floor(rnd() * (def.countMax - def.countMin + 1)), Math.max(0, def.countMax - existing));
     let guard = 0;
     while (count > 0 && guard++ < 200) {
       const r = def.rMin + rnd() * (def.rMax - def.rMin);
@@ -4756,9 +4771,9 @@ function initTerrains(seedOverride) {
       count--;
     }
   };
-  if (sceneId === 'ember') place('ember');
-  else if (sceneId === 'frost') place('ice');
-  else { place('swamp'); place('miasma'); }
+  const types = TERRAIN_SCENE_TYPES[sceneId] || TERRAIN_SCENE_TYPES.forest;
+  for (const type of types) place(type);
+  terrainCache = null;
 }
 // 玩家是否站在某类地形内（返回命中的地形块；不给 type 则返回任意地形）
 function terrainAt(x, y, type) {
@@ -4918,7 +4933,7 @@ function applySceneShift(nextId, opts = {}) {
   sceneFadeT = SCENE_CFG.fadeTime;
   sceneRollChance = SCENE_CFG.baseChance;
   terrainCache = null;
-  initTerrains();                      // 新场景地形（独立种子派生）
+  addSceneTerrains();                  // V1.83：保留原有地形（沼泽 / 毒雾等），只补当前场景的地形（独立种子派生）
   // 换场清掉旧场景的玩家负面状态（避免把余烬的灼烧带进冰原）
   if (typeof players !== 'undefined' && Array.isArray(players)) {
     for (const p of players) {
@@ -4982,7 +4997,7 @@ function playerSlowMul() {
   return frost * mimic;
 }
 // ==================== V1.78 宝箱怪（Mimic）行为 ====================
-// 咬中叠 1 层「咬伤」：每层移速 -6%、最多 4 层；3 秒不被咬就开始逐层掉（每 1 秒掉 1 层）。
+// 咬中叠 1 层「咬伤」：每层移速 -8%（V1.83：旧 -6%）、最多 4 层；3 秒不被咬就开始逐层掉（每 1 秒掉 1 层）。
 function applyMimicSlow(soldier) {
   if (!soldier) return;
   const owner = playerOf(soldier);
@@ -5028,25 +5043,26 @@ function updateMimic(e, target, dt) {
   // 撕咬前摇：站定、盖子大张
   if (e.swingT > 0) {
     e.swingT -= dt;
-    if (e.swingT <= 0) { e.chompLeft = MIMIC_CFG.chomps; e.chompT = 0; e.atkCd = MIMIC_CFG.atkCd; }
+    if (e.swingT <= 0) { e.chompLeft = MIMIC_CFG.chomps; e.chompT = 0; }
     return;
   }
-  // 连续开合咬 2 口（每口间隔 0.15s；两口之间站定）
+  // 连续开合咬 2 口（V1.83：每口间隔 0.12s；一轮咬完才进入 atkCd，间隔 0.42s，几乎不停撕咬）
   if (e.chompLeft > 0) {
     e.chompT -= dt;
     if (e.chompT <= 0) {
       e.chompLeft--;
       e.chompT = MIMIC_CFG.chompGap;
       if (!e.devPeaceful) mimicBiteHit(e);
+      if (e.chompLeft <= 0) e.atkCd = MIMIC_CFG.atkCd;
     }
     return;
   }
-  if (e.devPeaceful) { moveEnemy(e, target, dt); return; }
+  if (e.devPeaceful) { moveEnemy(e, target, dt * MIMIC_CFG.chaseMul); return; }
   const tx = target && target.x !== undefined ? target.x : squad.x;
   const ty = target && target.y !== undefined ? target.y : squad.y;
   const d = Math.hypot(tx - e.x, ty - e.y);
   const reach = e.r + MIMIC_CFG.rangeExtra + bodyR() + 4;
-  if (d > reach) moveEnemy(e, { x: tx, y: ty }, dt);
+  if (d > reach) moveEnemy(e, { x: tx, y: ty }, dt * MIMIC_CFG.chaseMul);   // V1.83：追击更快，贴脸后持续撕咬
   e.atkCd -= dt;
   if (e.atkCd <= 0 && d <= reach) {
     e.atkCd = 0;
@@ -5088,20 +5104,18 @@ function weatherPool() {
   return base.concat('spirit_wind');
 }
 // 生成不消耗世界/战斗流：种子由波次与上次天气波次派生
-// 时长动态随机：55% 短（8~20s）、30% 中（20~45s）、15% 长（45~90s），可以很短也可以持续很久
+// V1.83：时长动态随机 —— 50% 短（8~20s）、30% 中（20~45s）、15% 长（45~90s）、5% 超长「连日」（90~240s）
 function weatherDurRoll() {
   const r = weatherWaveRand((wave | 0) * 7 + (weatherLastWave | 0) * 13 + 401);
   const c = WEATHER_CFG;
-  if (r < 0.55) return c.minDur + (r / 0.55) * (c.shortMax - c.minDur);
-  if (r < 0.85) return c.shortMax + ((r - 0.55) / 0.30) * (c.midMax - c.shortMax);
-  return c.midMax + ((r - 0.85) / 0.15) * (c.maxDur - c.midMax);
+  if (r < 0.50) return c.minDur + (r / 0.50) * (c.shortMax - c.minDur);
+  if (r < 0.80) return c.shortMax + ((r - 0.50) / 0.30) * (c.midMax - c.shortMax);
+  if (r < 0.95) return c.midMax + ((r - 0.80) / 0.15) * (c.longMax - c.midMax);
+  return c.longMax + ((r - 0.95) / 0.05) * (c.maxDur - c.longMax);
 }
-// 随机排下一场天气：间隔 6~12 波（由本局种子派生，不掷每波概率）
-function weatherPlanNext(baseWave) {
-  const r = weatherWaveRand((baseWave | 0) * 11 + (weatherLastWave | 0) * 5 + 977);
-  const gap = WEATHER_CFG.gapMin + Math.floor(r * (WEATHER_CFG.gapMax - WEATHER_CFG.gapMin + 1));
-  // V1.81 盲咒：天气出现率 +50%（间隔 ×2/3，至少 3 波）
-  weatherNextWave = (baseWave | 0) + Math.max(3, Math.round(gap * ringWeatherGapMul()));
+// V1.83：天气结束后的「冷却波次」—— 至少隔 minGapWaves 波才会再次开始掷天气
+function weatherCooldownUntil(baseWave) {
+  weatherNextWave = (baseWave | 0) + WEATHER_CFG.minGapWaves;
   return weatherNextWave;
 }
 function startWeather(id, opts) {
@@ -5126,16 +5140,23 @@ function endWeather(silent, keepNext) {
   // 清除该天气尚未落地的落点（天气标记）与该天气元素（无奖励，不触发击杀类效果）
   enemyStrikes = enemyStrikes.filter(s => !s.weather);
   enemies = enemies.filter(e => !(WEATHER_MOB_CFG[e.type] && WEATHER_MOB_CFG[e.type].weather === id));
-  if (!keepNext) weatherPlanNext(wave);
+  if (!keepNext) weatherCooldownUntil(wave);
 }
-// 新波次推进时调用：按排期波次到来、非 Boss 波、无首领存活时触发（无播报）；Boss 波把排期顺延到下一波
+// V1.83 随机天气：每个合格波次独立掷一次（像真实天气「随时可能来」），不是固定排期；
+//   · 第 fromWave 波起、当前无天气、过了冷却波次（weatherNextWave）、非 Boss 波 / 无首领存活时才掷；
+//   · 概率 = chancePerWave × ringWeatherChanceMul()（盲咒 ×1.5）；没掷中下一波继续掷；
+//   · 骰子由本局种子 + 波次 + 上次天气波次派生（weatherWaveRand），不消耗世界 / 战斗随机流。
+function weatherStartChance() {
+  return Math.min(0.5, WEATHER_CFG.chancePerWave * ringWeatherChanceMul());
+}
 function maybeStartWeatherOnWave() {
   if (hiddenBossActive || hiddenBossState || bossArena) return false;
   if (wave < WEATHER_CFG.fromWave) return false;
   if (weatherId) return false;
   if (wave < weatherNextWave) return false;
-  if (wave % 10 === 0) { weatherNextWave = wave + 1; return false; }
+  if (wave % 10 === 0) return false;                     // Boss 波不掷天气（下一波接着掷）
   if (enemies.some(e => e.type === 'boss' && !e.dead)) return false;
+  if (weatherWaveRand((wave | 0) * 29 + (weatherLastWave | 0) * 7 + 613) >= weatherStartChance()) return false;
   const pool = weatherPool();
   const idx = Math.min(pool.length - 1, Math.floor(weatherWaveRand((wave | 0) * 17 + 61) * pool.length));
   return startWeather(pool[idx]);
@@ -5640,7 +5661,8 @@ function updateTerrains(dt) {
     applyTerrainEnemyDamage(e, dmg);
   }
   // V1.74 余烬荒原：喷发中的余烬裂缝每跳对圈内玩家造成环境伤害并点燃
-  if (sceneId === 'ember') {
+  // V1.83：地形会保留 —— 不再用 sceneId === 'ember' 把关，只要地图上还有余烬裂缝就照常喷发（离开余烬场景也在）
+  if (terrains.some(t => t.type === 'ember')) {
     const edef = TERRAIN_DEFS.ember;
     const emberDmg = edef.playerBase + edef.playerPerWave * (w - 1);
     for (const p of players) {
@@ -6843,7 +6865,7 @@ const FOREST_BUFFS = {
   'player-frost': { name: '霜寒减速', desc: '每层移速 -8%，最多 3 层（-24%），持续 3 秒（再次命中刷新时长）。' },
   'player-freeze': { name: '冰冻', desc: '被冻住：0.6 秒内无法移动；冻结结束后有 7 秒内置冷却，期间不会被再次冻住。' },
   'player-sigil': { name: '弹幕符印', desc: '被弹幕者的奥术裂弹命中叠加符印（最多 3 层，持续 6 秒）：每层让裂弹绽开扇面更集中（-12% 散布）；叠满 3 层时在当前位置刻下符阵，0.8 秒后引爆（半径 72，12 点范围伤害，走出圈即可躲开）。' },
-  'player-mimic': { name: '咬伤减速', desc: '被宝箱怪咬中叠加：每层移速 -6%，最多 4 层（-24%）；持续被咬会刷新 3 秒，停止被咬 3 秒后逐层掉落（每秒 1 层）。' },
+  'player-mimic': { name: '咬伤减速', desc: '被宝箱怪咬中叠加：每层移速 -8%，最多 4 层（-32%）；持续被咬会刷新 3 秒，停止被咬 3 秒后逐层掉落（每秒 1 层）。' },
   // V1.79 短时天气 + 麻痹 / 引雷
   'weather-thunder': { name: '雷暴', desc: WEATHER_DEFS.thunder.desc },
   'weather-fog': { name: '浓雾', desc: WEATHER_DEFS.fog.desc },
@@ -7486,7 +7508,7 @@ function restoreRun(s) {
     weatherT = Number.isFinite(s.weatherT) ? Math.max(0, s.weatherT) : 0;
     weatherDur = Number.isFinite(s.weatherDur) ? Math.max(0, s.weatherDur) : 0;
     weatherLastWave = Number.isFinite(s.weatherLastWave) ? s.weatherLastWave : -999;
-    weatherNextWave = Number.isFinite(s.weatherNextWave) ? s.weatherNextWave : (wave + WEATHER_CFG.gapMin);
+    weatherNextWave = Number.isFinite(s.weatherNextWave) ? Math.min(s.weatherNextWave, wave + WEATHER_CFG.minGapWaves) : wave;   // V1.83：旧档的排期波次只当冷却闸，最多等 minGapWaves 波
     weatherWindAng = Number.isFinite(s.weatherWindAng) ? s.weatherWindAng : 0;
     weatherWindT = Number.isFinite(s.weatherWindT) ? s.weatherWindT : WEATHER_CFG.spirit_wind.switchEvery;
     weatherStrikeT = Number.isFinite(s.weatherStrikeT) ? s.weatherStrikeT : 0;
@@ -8172,9 +8194,9 @@ function reset(seed) {
   terrainTickT = 0;
   sceneId = 'forest'; sceneFadeFrom = 'forest'; sceneFadeT = 0;   // V1.74：新局从暮色森林开始
   sceneRollChance = SCENE_CFG.baseChance; sceneShiftCount = 0; sceneLastShiftWave = -999;
-  // V1.79 短时天气：新局从无天气开始；首场排期约第 5~8 波，后续随机间隔
+  // V1.79 短时天气：新局从无天气开始；V1.83 改为每波独立随机（第 8 波起开始掷，无固定排期）
   weatherId = ''; weatherT = 0; weatherDur = 0; weatherLastWave = -999;
-  weatherNextWave = WEATHER_CFG.fromWave + Math.floor(weatherWaveRand(3) * WEATHER_CFG.firstJitter);
+  weatherNextWave = WEATHER_CFG.fromWave;
   weatherWindAng = 0; weatherWindT = 0; weatherStrikeT = 0; weatherZoneT = 0; weatherMobT = 0;
   weatherZones = [];
   initTerrains();   // V1.64：地形（独立种子派生，不消耗世界 / 战斗随机流）
@@ -17847,21 +17869,68 @@ function drawSoldiers(nameOverride) {
       ctx.fillText('麻痹', s.x, s.y - r - 16);
       ctx.restore();
     }
+    // V1.83 玩家负面表现：灼烧（身上带火）/ 霜寒（冰蓝外衣 + 小冰晶）/ 咬伤（一圈向下小箭头，与冰蓝区分）
     if ((squad.burnT || 0) > 0) {
       ctx.save();
+      const bg = ctx.createRadialGradient(s.x, s.y, r * 0.2, s.x, s.y, r * 1.5);
+      bg.addColorStop(0, 'rgba(255,150,60,0.24)');
+      bg.addColorStop(1, 'rgba(255,90,30,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath(); ctx.arc(s.x, s.y, r * 1.5, 0, Math.PI * 2); ctx.fill();
       ctx.globalCompositeOperation = 'lighter';
-      for (let k = 0; k < 3; k++) {
-        const ph = (gameTime * 2.4 + k * 0.33 + i * 0.2) % 1;
-        const fx = s.x + Math.sin(gameTime * 6 + k * 2.1) * r * 0.6;
-        const fy = s.y + r * 0.2 - ph * r * 1.3;
-        ctx.fillStyle = `rgba(255,${120 + k * 30},50,${(0.5 * (1 - ph)).toFixed(3)})`;
-        ctx.beginPath(); ctx.ellipse(fx, fy, 2.6 * (1 - ph * 0.5), 4.4 * (1 - ph * 0.5), 0, 0, Math.PI * 2); ctx.fill();
+      for (let k = 0; k < 4; k++) {
+        const ph = (gameTime * 2.4 + k * 0.25 + i * 0.2) % 1;
+        const fx = s.x + Math.sin(gameTime * 6 + k * 2.1) * r * 0.62;
+        const fy = s.y + r * 0.25 - ph * r * 1.35;
+        ctx.fillStyle = `rgba(255,${120 + k * 28},50,${(0.55 * (1 - ph)).toFixed(3)})`;
+        ctx.beginPath(); ctx.ellipse(fx, fy, 2.8 * (1 - ph * 0.5), 4.8 * (1 - ph * 0.5), 0, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
-    } else if ((squad.frostT || 0) > 0 && (squad.frostStacks || 0) > 0) {
-      ctx.strokeStyle = `rgba(180,235,255,${(0.28 + 0.14 * squad.frostStacks).toFixed(3)})`;
-      ctx.lineWidth = 1.6;
+    }
+    if ((squad.frostT || 0) > 0 && (squad.frostStacks || 0) > 0) {
+      const k = Math.min(1, (squad.frostStacks || 0) / 3);
+      ctx.save();
+      // 冰蓝外衣（身上泛蓝）+ 霜环 + 环绕小冰晶
+      const g = ctx.createRadialGradient(s.x, s.y, r * 0.25, s.x, s.y, r * 1.45);
+      g.addColorStop(0, `rgba(150,220,255,${(0.10 + 0.14 * k).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(120,200,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(s.x, s.y, r * 1.45, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(170,232,255,${(0.34 + 0.22 * k).toFixed(3)})`;
+      ctx.lineWidth = 1.8;
       ctx.beginPath(); ctx.arc(s.x, s.y + 2, r + 4, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = `rgba(220,246,255,${(0.55 + 0.3 * k).toFixed(3)})`;
+      const shards = 4 + Math.round(k * 3);
+      for (let q = 0; q < shards; q++) {
+        const a = gameTime * 0.8 + q * (Math.PI * 2 / shards);
+        const sx = s.x + Math.cos(a) * (r + 7), sy = s.y + 2 + Math.sin(a) * (r + 7) * 0.82;
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(a);
+        ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(2.2, 0); ctx.lineTo(0, 4); ctx.lineTo(-2.2, 0); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    if ((squad.mimicStacks || 0) > 0) {
+      // V1.83 咬伤（宝箱怪减速）：身边一圈向下的小箭头（琥珀色，与霜寒冰蓝区分），层数越高越明显
+      const st = Math.min(MIMIC_CFG.stackMax, squad.mimicStacks || 0);
+      const al = 0.42 + 0.12 * st;
+      ctx.save();
+      ctx.strokeStyle = `rgba(224,168,107,${al.toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      const n = 10;
+      for (let q = 0; q < n; q++) {
+        const a = (Math.PI * 2 / n) * q + i * 0.25;
+        const ph = (gameTime * 1.5 + q * 0.13) % 1;            // 0→1：向下坠落并淡出
+        const ax = s.x + Math.cos(a) * (r + 8), ay = s.y + Math.sin(a) * (r + 8) * 0.9 - 3 + ph * 6;
+        ctx.globalAlpha = al * (0.35 + 0.65 * (1 - ph));
+        ctx.beginPath();
+        ctx.moveTo(ax - 3.2, ay - 2.4);
+        ctx.lineTo(ax, ay + 1.6);
+        ctx.lineTo(ax + 3.2, ay - 2.4);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     if (squad.shield > 0) {
@@ -24202,9 +24271,10 @@ function netApplySnap(dt) {
   if (s.scene && SCENE_DEFS[s.scene] && s.scene !== sceneId) {
     sceneFadeFrom = sceneId;
     sceneId = s.scene;
+    sceneShiftCount++;
     sceneFadeT = SCENE_CFG.fadeTime;
     terrainCache = null;
-    initTerrains((runSeed >>> 0));
+    addSceneTerrains((runSeed >>> 0));   // V1.83：与房主同样「保留旧地形 + 补新场景地形」（同种子 + 同换场次数 → 同一份）
   }
   if (Number.isFinite(s.sceneFade)) sceneFadeT = Math.max(0, s.sceneFade);
   // V1.79：天气表现同步（客机不跑模拟，只贴天气 id / 剩余时间 / 风向 / 天气区域）

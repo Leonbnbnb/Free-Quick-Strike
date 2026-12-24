@@ -5504,13 +5504,16 @@ async function visualChecks() {
     const v174EmberBanner = banner.text;
     assert(v174Shift === true && sceneId === 'ember' && sceneFadeFrom === 'forest' && sceneShiftCount === 1
       && Math.abs(sceneFadeT - 3.5) < 1e-9 && terrainCache === null
-      && terrains.length > 0 && terrains.every(t => t.type === 'ember')
+      && terrains.some(t => t.type === 'swamp') && terrains.some(t => t.type === 'miasma')
+      && terrains.some(t => t.type === 'ember') && !terrains.some(t => t.type === 'ice')
       && v174EmberBanner.includes('余烬荒原'),
-      'V1.74 切到余烬荒原：3.5 秒渐变、地形重建为余烬裂缝、缓存清空并弹出场景横幅');
+      'V1.83 切到余烬荒原：保留原有泥沼 / 毒雾并补进余烬裂缝（旧版会把森林地形全抹掉）');
     const v174EmberSig = terrains.map(t => t.type + ':' + t.x + ':' + t.y).join('|');
-    initTerrains();
+    // 联机一致性：同种子 + 同换场次数重演一遍 → 同一份地形（森林基础 → 余烬补地形）
+    terrains = []; sceneShiftCount = 0; sceneId = 'forest'; initTerrains();
+    sceneId = 'ember'; sceneShiftCount = 1; addSceneTerrains();
     assert(terrains.map(t => t.type + ':' + t.x + ':' + t.y).join('|') === v174EmberSig,
-      'V1.74 场景地形确定性：同一场景 + 同一种子重复生成完全一致（联机两端一致）');
+      'V1.83 场景地形确定性：同种子 + 同换场次数重演得到同一份地形（联机两端一致）');
     assert(sceneFireDmgMul() === 1.2, 'V1.74 余烬荒原规则：玩家造成的点燃伤害 ×1.2');
     enemies = [];
     spawnEnemy('grunt', squad.x + 120, squad.y, { affixes: [] });
@@ -5521,7 +5524,7 @@ async function visualChecks() {
       'V1.74 余烬规则落地：applyBurn(10) 在余烬荒原变为 12/秒（×1.2）');
 
     // 3) 余烬裂缝喷发 + 玩家灼烧 DoT
-    const v174EmberT = terrains[0];
+    const v174EmberT = terrains.find(t => t.type === 'ember');
     squad.x = v174EmberT.x; squad.y = v174EmberT.y;
     squadHp = squadMaxHp = 100; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0;
     squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
@@ -5560,12 +5563,13 @@ async function visualChecks() {
     applyPlayerBurn(5, 3); applyPlayerFrost(2, 3); squad.freezeT = 0.5;
     const v174FrostOk = applySceneShift('frost', { force: true });
     assert(v174FrostOk && sceneId === 'frost' && sceneFadeFrom === 'ember' && sceneShiftCount === 2
-      && terrains.every(t => t.type === 'ice') && sceneFireDmgMul() === 1
+      && terrains.some(t => t.type === 'ice') && terrains.some(t => t.type === 'swamp') && terrains.some(t => t.type === 'ember')
+      && sceneFireDmgMul() === 1
       && squad.burnT === 0 && squad.burnDps === 0 && squad.frostT === 0 && squad.frostStacks === 0 && squad.freezeT === 0,
-      'V1.74 切到霜雾冰原：地形重建为冰面、余烬增伤失效、旧场景负面状态清空');
+      'V1.83 切到霜雾冰原：保留已有地形（泥沼 / 余烬裂缝）并补进冰面、余烬增伤失效、旧场景负面状态清空');
     assert(TERRAIN_DEFS.ice.movePlayer === 1.10 && TERRAIN_DEFS.ice.moveEnemy === 1,
       'V1.74 冰面规则：仅玩家移速 ×1.10，敌人不受影响');
-    const v174IceT = terrains[0];
+    const v174IceT = terrains.find(t => t.type === 'ice');
     squad.x = v174IceT.x; squad.y = v174IceT.y; obstacles = [];
     squad.freezeT = 0; squad.freezeCd = 0; squad.frostT = 0; squad.frostStacks = 0;
     keys['d'] = true; const v174IceX0 = squad.x; updateSquad(0.1); keys['d'] = false;
@@ -5821,8 +5825,8 @@ async function visualChecks() {
     if (v174RTIce) { squad.x = v174RTIce.x; squad.y = v174RTIce.y; }
     let v174RenderErr2 = '';
     try { render(); render(); } catch (e) { v174RenderErr2 = String((e && e.message) || e); }
-    assert(v174RenderErr2 === '' && terrains.every(t => t.type === 'ice'),
-      'V1.74 渲染：霜雾冰原（场景层飘雪 / 冰面 / 霜牙狼与冰灵弓手 / 冰锥）不抛错');
+    assert(v174RenderErr2 === '' && terrains.some(t => t.type === 'ice') && terrains.some(t => t.type === 'swamp'),
+      'V1.83 渲染：霜雾冰原（场景层飘雪 / 冰面 / 保留的泥沼 / 霜牙狼与冰灵弓手 / 冰锥）不抛错');
 
     // 11) 调试面板：场景下拉 + 切换按钮
     reset(20261220); state = 'playing';
@@ -5833,7 +5837,7 @@ async function visualChecks() {
     if (v174Sel && v174Go) {
       v174Sel.value = 'ember';
       v174Go.click();
-      v174DevOk = sceneId === 'ember' && terrains.every(t => t.type === 'ember')
+      v174DevOk = sceneId === 'ember' && terrains.some(t => t.type === 'ember') && terrains.some(t => t.type === 'swamp')
         && document.getElementById('dev-hud-status').textContent.includes('余烬荒原');
     }
     assert(v174DevOk, 'V1.74 调试面板：切场景下拉 + 切换按钮可即时换场并更新地形与提示');
@@ -6535,13 +6539,13 @@ async function visualChecks() {
     v178Mim.atkCd = 0; v178Mim.swingT = 0; v178Mim.chompLeft = 0; v178Mim.chompT = 0;
     for (let i = 0; i < 60; i++) updateMimic(v178Mim, soldiers[0], 1 / 60);
     assert(squad.mimicStacks === 2 && Math.abs(playerSlowMul() - (1 - MIMIC_CFG.slowPct * 2)) < 1e-9 && squadHp < 200,
-      'V1.78 宝箱怪：连续撕咬 2 口叠 2 层咬伤（每层 -6% 移速）并造成伤害');
-    assert(activeForestBuffs().includes('player-mimic') && buffLiveStatus('player-mimic').badge === '-12%',
-      'V1.78 宝箱怪：咬伤减速进入 Buff 栏并显示角标');
+      'V1.78/V1.83 宝箱怪：连续撕咬 2 口叠 2 层咬伤（每层 -8% 移速）并造成伤害');
+    assert(activeForestBuffs().includes('player-mimic') && buffLiveStatus('player-mimic').badge === '-16%',
+      'V1.78/V1.83 宝箱怪：咬伤减速进入 Buff 栏并显示角标（-16%）');
     // 上限 4 层
     for (let i = 0; i < 6; i++) applyMimicSlow(soldiers[0]);
     assert(squad.mimicStacks === MIMIC_CFG.stackMax && Math.abs(playerSlowMul() - (1 - MIMIC_CFG.slowPct * 4)) < 1e-9,
-      'V1.78 宝箱怪：咬伤最多叠 4 层（移速 -24%）');
+      'V1.78/V1.83 宝箱怪：咬伤最多叠 4 层（移速 -32%）');
     // 停止被咬后逐层掉
     squad.mimicStacks = 2; squad.mimicSlowT = 0.1;
     updatePlayerCombat(activePlayer, 0.2);
@@ -6584,44 +6588,64 @@ async function visualChecks() {
     // 1) 天气框架（V1.79 修订）：小概率排期 / 动态时长 / 无播报 / 可跨波 / 结束清理
     v179Reset(2);
     assert(!maybeStartWeatherOnWave(), 'V1.79 修订：第 5 波前不会出现天气');
-    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.gapMin === 10 && WEATHER_CFG.gapMax === 18
-      && WEATHER_CFG.minDur === 8 && WEATHER_CFG.shortMax === 20 && WEATHER_CFG.midMax === 45 && WEATHER_CFG.maxDur === 90,
-      'V1.82 天气频率：天气改为排期式（首场第 8 波起、间隔 10~18 波）与动态时长（8~90 秒）');
-    assert(weatherNextWave >= 8 && weatherNextWave <= 11, 'V1.82 天气频率：首场天气排在第 8~11 波（随机抖动）');
-    weatherId = ''; wave = 12; weatherLastWave = -999; weatherNextWave = 12;   // V1.82：避开 Boss 波（第 10 波不触发天气）
+    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.chancePerWave === 0.07 && WEATHER_CFG.minGapWaves === 2
+      && WEATHER_CFG.minDur === 8 && WEATHER_CFG.shortMax === 20 && WEATHER_CFG.midMax === 45
+      && WEATHER_CFG.longMax === 90 && WEATHER_CFG.maxDur === 240,
+      'V1.83 随机天气：第 8 波起每波独立掷 7%（盲咒 ×1.5），结束后冷却 2 波；时长 8~240 秒');
+    assert(weatherNextWave === WEATHER_CFG.fromWave, 'V1.83 随机天气：新局从第 8 波开始可掷天气（无固定排期）');
+    // 每波独立随机：扫 8~240 波，应当既有落空也有触发（不是固定隔多少波）
+    const v183HitWaves = [];
+    let v183Miss = 0;
+    for (let w = 8; w <= 240; w++) {
+      weatherId = ''; weatherLastWave = -999; weatherNextWave = w; wave = w;
+      if (maybeStartWeatherOnWave()) { v183HitWaves.push(w); endWeather(true, true); }
+      else v183Miss++;
+    }
+    assert(v183HitWaves.length >= 5 && v183HitWaves.length <= 45 && v183Miss > v183HitWaves.length,
+      'V1.83 随机天气：每波独立掷一次（233 个波次触发 ' + v183HitWaves.length + ' 次；有落空也有触发，不是固定排期）');
+    const v183GapA = v183HitWaves[1] - v183HitWaves[0], v183GapB = v183HitWaves[2] - v183HitWaves[1];
+    assert(v183HitWaves.length >= 3 && v183GapA !== v183GapB,
+      'V1.83 随机天气：相邻两次间隔不固定（' + v183GapA + ' / ' + v183GapB + ' 波，随机感）');
     const v179Ban0 = banner.text;
-    assert(maybeStartWeatherOnWave() && !!WEATHER_DEFS[weatherId] && banner.text === v179Ban0,
-      'V1.79 修订：到达排期波次才触发天气（不再每波掷概率），且不播报横幅');
+    let v183Started = false;
+    for (let w = 8; w <= 80 && !v183Started; w++) {
+      if (w % 10 === 0) continue;
+      weatherId = ''; weatherLastWave = -999; weatherNextWave = w; wave = w;
+      if (maybeStartWeatherOnWave()) { v183Started = true; break; }
+    }
+    assert(v183Started && !!WEATHER_DEFS[weatherId] && banner.text === v179Ban0,
+      'V1.83 随机天气：掷中即触发天气，且不播报横幅');
     assert(!maybeStartWeatherOnWave(), 'V1.79 修订：同屏只会有 1 种天气');
     const v179DurNow = weatherDur;
-    assert(v179DurNow >= WEATHER_CFG.minDur && v179DurNow <= WEATHER_CFG.maxDur, 'V1.79 修订：天气持续时间动态落在 8~90 秒');
+    assert(v179DurNow >= WEATHER_CFG.minDur && v179DurNow <= WEATHER_CFG.maxDur, 'V1.83 天气持续时间动态落在 8~240 秒');
     weatherId = ''; wave = 10; weatherNextWave = 10; weatherLastWave = -999;
-    assert(!maybeStartWeatherOnWave() && weatherNextWave === 11, 'V1.79 修订：Boss 波不触发天气，排期顺延到下一波');
-    // 动态分段时长：短 / 中 / 长三档都会出现
-    let v179DMin = 1e9, v179DMax = 0, v179DShort = 0, v179DLong = 0;
-    for (let i = 0; i < 240; i++) {
+    assert(!maybeStartWeatherOnWave() && weatherNextWave === 10, 'V1.83 随机天气：Boss 波不掷天气（冷却闸不被改写）');
+    // 动态分段时长：短 / 中 / 长 / 超长四档都会出现
+    let v179DMin = 1e9, v179DMax = 0, v179DShort = 0, v179DLong = 0, v179DMaxTier = 0;
+    for (let i = 0; i < 600; i++) {
       wave = 11 + i; weatherLastWave = i * 3;
       const d = weatherDurRoll();
       v179DMin = Math.min(v179DMin, d); v179DMax = Math.max(v179DMax, d);
       if (d <= WEATHER_CFG.shortMax) v179DShort++;
       if (d >= WEATHER_CFG.midMax) v179DLong++;
+      if (d > WEATHER_CFG.longMax) v179DMaxTier++;
     }
-    assert(v179DMin >= WEATHER_CFG.minDur - 1e-6 && v179DMax <= WEATHER_CFG.maxDur + 1e-6 && v179DShort > 0 && v179DLong > 0,
-      'V1.79 修订：天气时长动态分段随机（短 8~20s / 长 45~90s 都会出现）');
+    assert(v179DMin >= WEATHER_CFG.minDur - 1e-6 && v179DMax <= WEATHER_CFG.maxDur + 1e-6 && v179DShort > 0 && v179DLong > 0 && v179DMaxTier > 0,
+      'V1.83 天气时长：分段随机 8~20 / 20~45 / 45~90 / 90~240（含 5% 超长「连日」档）');
     sceneId = 'forest'; assert(weatherPool().includes('spirit_wind') && !weatherPool().includes('ember_rain'), 'V1.79 天气池：森林 = 通用 4 种 + 灵风');
     sceneId = 'ember'; assert(weatherPool().includes('ember_rain') && !weatherPool().includes('blizzard'), 'V1.79 天气池：余烬 = 通用 4 种 + 火星雨');
     sceneId = 'frost'; assert(weatherPool().includes('blizzard') && !weatherPool().includes('spirit_wind'), 'V1.79 天气池：冰原 = 通用 4 种 + 暴风雪');
     sceneId = 'forest';
     weatherId = ''; weatherLastWave = 7; wave = 7;
-    assert(startWeather('thunder') && weatherDur >= WEATHER_CFG.minDur && weatherDur <= WEATHER_CFG.maxDur, 'V1.79 修订：默认天气时长落在 8~90 秒');
+    assert(startWeather('thunder') && weatherDur >= WEATHER_CFG.minDur && weatherDur <= WEATHER_CFG.maxDur, 'V1.83 默认天气时长落在 8~240 秒');
     const v179Ban1 = banner.text;
     enemies = []; enemyStrikes = [];
     spawnWeatherMob('thunder_elem', 800, 800);
     addWeatherZone('fog', 800, 800, 120, 8);
     endWeather(false);
     assert(weatherId === '' && weatherZones.length === 0 && enemies.length === 0, 'V1.79 天气结束：清掉天气区域与该天气元素');
-    assert(banner.text === v179Ban1 && weatherNextWave >= 17 && weatherNextWave <= 25,
-      'V1.82 天气频率：天气结束不播报横幅，并排下一次天气（间隔 10~18 波）');
+    assert(banner.text === v179Ban1 && weatherNextWave === wave + WEATHER_CFG.minGapWaves,
+      'V1.83 随机天气：天气结束不播报横幅，并进入 2 波冷却（之后每波重新掷）');
     assert(WEATHER_CFG.thunder.weights.player === 30 && WEATHER_CFG.thunder.weights.playerMarked === 55, 'V1.79 落雷加权：引雷时玩家候选权重 30 → 55');
     // 天气可跨普通波持续，仅在进入 Boss 波时提前结束
     v179Reset(7);
@@ -7270,10 +7294,11 @@ async function visualChecks() {
       && Math.abs(playerWeaponRange({ rangeMul: 1 }, WEAPON_DEFS.rifle) / v181RangeBase - 0.9) < 1e-9,
       'V1.81 盲咒：拾取范围 -50%、武器射程 -10%');
     assert(ringMimicMul() === 1.5, 'V1.81 盲咒：宝箱怪出现率 +50%');
-    weatherId = ''; weatherLastWave = 20; wave = 20;
-    runRingCurses = []; weatherPlanNext(20); const v181GapBase = weatherNextWave - 20;
-    runRingCurses = ['blind']; weatherLastWave = 20; weatherPlanNext(20); const v181GapBlind = weatherNextWave - 20;
-    assert(v181GapBlind < v181GapBase, 'V1.81 盲咒：天气间隔缩短（出现率 +50%）');
+    weatherId = ''; wave = 20;
+    runRingCurses = []; const v181ChanceBase = weatherStartChance();
+    runRingCurses = ['blind']; const v181ChanceBlind = weatherStartChance();
+    assert(v181ChanceBlind > v181ChanceBase && Math.abs(v181ChanceBlind / v181ChanceBase - 1.5) < 1e-9,
+      'V1.81/V1.83 盲咒：天气每波触发率 +50%（0.07 → 0.105）');
     runRingCurses = []; runCoins = 0; runCoinsEarned = 0; gainCoins(100);
     const v181CoinsBase = runCoins;
     runRingCurses = ['blood', 'swift']; runCoins = 0; runCoinsEarned = 0; gainCoins(100);
@@ -7297,15 +7322,25 @@ async function visualChecks() {
     assert(!!v181RingLine && !v181RingLine.classList.contains('hidden') && v181RingLine.textContent.includes('+24%'),
       'V1.81 七咒之戒：结算页显示本局背负诅咒与金币 / 经验收益');
 
-    // ==================== V1.82：天气频率 / 天气元素进化表现 / 散弹双喷 / 碰撞加固 / 镰刀劈障碍 / 熔核巨像美术 ====================
-    // 1) 天气频率降低：首场 8~11 波、间隔 10~18 波
+    // ==================== V1.82 / V1.83：随机天气 / 天气元素进化表现 / 散弹双喷 / 碰撞加固 / 镰刀劈障碍 / 熔核巨像美术 ====================
+    // 1) 天气频率：V1.82 降频 → V1.83 改为每波独立随机（不再是固定排期）
     v179Reset(3);
-    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.gapMin === 10 && WEATHER_CFG.gapMax === 18,
-      'V1.82 天气频率：首场第 8 波起、间隔 10~18 波（旧 5 波 / 6~12 波）');
-    assert(weatherNextWave >= 8 && weatherNextWave <= 11, 'V1.82 天气频率：首场天气排在第 8~11 波');
-    let v182GapOk = true;
-    for (let i = 0; i < 60; i++) { weatherLastWave = i; weatherPlanNext(20); const g = weatherNextWave - 20; if (g < 10 || g > 18) v182GapOk = false; }
-    assert(v182GapOk, 'V1.82 天气频率：下一次排期间隔恒在 10~18 波（60 组抽样）');
+    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.chancePerWave === 0.07 && WEATHER_CFG.minGapWaves === 2,
+      'V1.83 随机天气：第 8 波起每波独立掷 7%（旧：首场 8~11 波 / 间隔 10~18 波的固定排期）');
+    assert(weatherNextWave === WEATHER_CFG.fromWave, 'V1.83 随机天气：新局从第 8 波起具备掷天气资格');
+    let v183Hit = 0;
+    for (let w = 8; w <= 300; w++) {
+      if (w % 10 === 0) continue;
+      weatherId = ''; weatherLastWave = -999; weatherNextWave = w; wave = w;
+      if (maybeStartWeatherOnWave()) { v183Hit++; endWeather(true, true); }
+    }
+    assert(v183Hit > 0 && v183Hit < 60, 'V1.83 随机天气：连续波次里随机触发（不是固定间隔）');
+    weatherId = ''; wave = 30; weatherLastWave = -999; weatherNextWave = 30;
+    startWeather('fog', { dur: 10 });
+    endWeather(false);
+    assert(weatherNextWave === 32, 'V1.83 随机天气：天气结束后冷却 2 波（minGapWaves）');
+    weatherId = ''; weatherNextWave = 33; wave = 30;
+    assert(!maybeStartWeatherOnWave(), 'V1.83 随机天气：冷却期内（wave < weatherNextWave）不掷天气');
     // 2) 天气元素：登场显名 / 浓雾·酸雨·血月「同类区域停留 1.4s」进化 / 进度提示 / 离开回落
     v179Reset(8);
     startWeather('fog', { dur: 40 });
@@ -7444,6 +7479,60 @@ async function visualChecks() {
     for (let i = 0; i < 8 && state === 'upgrade'; i++) applyUpgrade(upgrades[0].id);
     assert(state === 'playing', 'V1.82 场景 Boss 奖励：Boss 额外升级选完回到战斗');
     sceneId = 'forest';
+
+    // ==================== V1.83：随机天气 / 地形保留 / 宝箱怪快速撕咬 / 玩家负面表现 ====================
+    // 1) 宝箱怪：快速撕咬（前摇 / 间隔 / 两口间隔 / 追击倍率）+ 持续叠加减速
+    assert(MIMIC_CFG.wind === 0.22 && MIMIC_CFG.atkCd === 0.42 && MIMIC_CFG.chompGap === 0.12
+      && MIMIC_CFG.chaseMul === 1.2 && MIMIC_CFG.slowPct === 0.08 && MIMIC_CFG.stackMax === 4,
+      'V1.83 宝箱怪：快速撕咬（前摇 0.22s / 间隔 0.42s / 两口 0.12s / 追击 ×1.2），咬伤每层 8%（4 层 -32%）');
+    v179Reset(5); enemies = []; obstacles = []; enemyStrikes = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    squad.invulnT = 0; squad.mimicStacks = 0; squad.mimicSlowT = 0; squadHp = squadMaxHp = 500;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
+    spawnEnemy('mimic', 800, 815);
+    const v183Mim = enemies[enemies.length - 1];
+    v183Mim.revealT = 0; v183Mim.r = MIMIC_CFG.r; v183Mim.atkCd = 0; v183Mim.swingT = 0; v183Mim.chompLeft = 0; v183Mim.chompT = 0;
+    let v183Bites = 0;
+    for (let i = 0; i < 180; i++) {
+      const st0 = squad.mimicStacks, hp0 = squadHp;
+      updateMimic(v183Mim, soldiers[0], 1 / 60);
+      if (squad.mimicStacks > st0 || squadHp < hp0) v183Bites++;
+    }
+    assert(v183Bites >= 4 && squad.mimicStacks === MIMIC_CFG.stackMax,
+      'V1.83 宝箱怪：3 秒内持续撕咬（咬中 ' + v183Bites + ' 次）并叠满 4 层咬伤（-32% 移速）');
+    // 2) 玩家负面表现：灼烧（身上带火）/ 霜寒（冰蓝外衣 + 冰晶）/ 咬伤（一圈向下箭头）
+    squad.burnT = 3; squad.burnDps = 4; squad.frostT = 3; squad.frostStacks = 2; squad.mimicStacks = 3; squad.mimicSlowT = 3;
+    let v183DebuffErr = '';
+    try { render(); } catch (err) { v183DebuffErr = String((err && err.message) || err); }
+    assert(v183DebuffErr === '', 'V1.83 玩家负面表现：灼烧（身上带火）/ 霜寒（冰蓝 + 冰晶）/ 咬伤（向下箭头圈）渲染不抛错');
+    // 3) 地形保留：换场后沼泽仍在，场景地形叠加；离开余烬场景后余烬裂缝照常喷发
+    visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; obstacles = []; enemyStrikes = [];
+    const v183Swamp0 = terrains.filter(t => t.type === 'swamp').length;
+    applySceneShift('ember', { force: true });
+    assert(terrains.filter(t => t.type === 'swamp').length === v183Swamp0 && terrains.some(t => t.type === 'miasma')
+      && terrains.some(t => t.type === 'ember'),
+      'V1.83 地形保留：换到余烬荒原后原本的沼泽 / 毒雾仍在，并新增余烬裂缝');
+    applySceneShift('frost', { force: true });
+    assert(terrains.some(t => t.type === 'ice') && terrains.some(t => t.type === 'ember') && terrains.some(t => t.type === 'swamp'),
+      'V1.83 地形保留：换到霜雾冰原后泥沼 / 余烬裂缝 / 冰面共存');
+    const v183EmberT = terrains.find(t => t.type === 'ember');
+    squad.x = v183EmberT.x; squad.y = v183EmberT.y; squadHp = squadMaxHp = 100; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0;
+    squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    const v183EmberOff = terrainRand((v183EmberT.seed || 1) >>> 0, 7) * TERRAIN_DEFS.ember.cycle;
+    const v183SaveGT = gameTime;
+    gameTime = TERRAIN_DEFS.ember.cycle - v183EmberOff + TERRAIN_DEFS.ember.warn + 0.1;
+    terrainTickT = TERRAIN_DEFS.ember.tick - 0.01;
+    updateTerrains(0.02);
+    gameTime = v183SaveGT;
+    assert(sceneId === 'frost' && squadHp < 100 && squad.burnT > 0,
+      'V1.83 地形保留：在霜雾冰原里站在余烬裂缝上照常被喷发伤到并点燃');
+    // 4) 随机天气冷却波次进快照
+    v179Reset(20); weatherId = ''; weatherLastWave = 19; wave = 20; weatherNextWave = 20;
+    startWeather('fog'); endWeather(false);
+    const v183WSnap = JSON.parse(JSON.stringify(snapshotRun()));
+    weatherNextWave = 0; restoreRun(v183WSnap);
+    assert(weatherNextWave === 22, 'V1.83 随机天气：冷却波次随对局快照保存 / 恢复');
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
