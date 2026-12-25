@@ -16049,12 +16049,26 @@ function resolvePick(p, id) {
   finishUpgrade();
 }
 
+// V1.84 经验溢出续级：一次拾取 / Boss 奖励后 xp 仍超过下一级门槛时，选完当前升级面板立刻接着弹下一次升级
+//   （修复「经验条已满但没有升级」：Boss 同帧拾取经验球、或单个超大经验球跨过多级门槛时，剩余经验不再压在满条上）
+function chainXpLevelUp() {
+  if (netRole === 'guest' || bossLevelUpPending || state !== 'playing') return false;
+  let opened = false, guard = 0;
+  while (xp >= xpToNext && guard++ < 30) {
+    xp -= xpToNext;
+    beginLevelUp();
+    if (state === 'upgrade') { opened = true; break; }
+  }
+  return opened;
+}
+
 // 升级面板收场：回到对局（这次升级若是从暂停里打开的，选完回到暂停）
 function finishUpgrade() {
   upgrades = [];
   setUpgradePanelMode('normal');
   setState('playing');
-  if (devUpgradeFromPause) { devUpgradeFromPause = false; pauseGame(); }
+  if (devUpgradeFromPause) { devUpgradeFromPause = false; pauseGame(); return; }
+  chainXpLevelUp();
 }
 
 // 把一张卡落到「当前上下文所属的那名玩家」身上（调用前上下文必须已经切到该玩家）
@@ -16269,6 +16283,7 @@ function triggerBossLevelUp() {
   bossLevelUpPending = false;
   if (xp >= xpToNext) xp -= xpToNext;
   beginLevelUp(true);   // V1.53：Boss 额外升级可多选（选项数 − 1 张）
+  if (state === 'playing') chainXpLevelUp();   // V1.84：没有可等面板时继续消耗溢出经验
 }
 
 // Boss 奖励：候选全部来自首领专属奖励池（不混入普通升级卡），且只选 1 项

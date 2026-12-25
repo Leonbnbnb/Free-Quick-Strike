@@ -293,9 +293,10 @@ async function visualChecks() {
     players = [P1]; activePlayer = P1; captureCtx(P1);   // 还原成单人，别影响后面的断言
     assert(players.length === 1 && activePlayer === P1, '能还原回单人局');
     // 单人局的正式升级入口（经验满 → collectXp → beginLevelUp）与改动前一致：弹面板 + 选完立刻解冻
+    // V1.84：经验溢出会自动续级，这里给足门槛只升一级，保持「选完立刻回到战斗」的原断言
     state = 'playing';
-    xpToNext = 1;
-    collectXp(200);
+    xp = 0; xpToNext = 100;
+    collectXp(100);
     assert(state === 'upgrade' && P1.pendingPick === upgrades && upgrades.length > 0,
       '单人局经验满级照常弹出三选一（走 beginLevelUp）');
     applyUpgrade(upgrades[0].id);
@@ -7725,7 +7726,31 @@ async function visualChecks() {
       && enemyStrikes[1].kind === 'scene_elite' && enemyStrikes[1].elem === 'ice',
       'V1.84 联机客机：同步场景事件表现与场景落点解码');
     netSnap = null;
-    // 8) 渲染：场景事件滤镜 + 三种场景落点 + 两种场景精英模型
+    // 8) 经验溢出续级：Boss 同帧大额经验 / 单个超大经验球跨多级时，选完当前面板立刻续上下一级
+    v179Reset(10); enemies = []; enemyStrikes = []; enemyBullets = []; sceneId = 'ember';
+    level = 5; xp = 120; xpToNext = 500; bossLevelUpPending = false; bossRewardOptions = []; choiceCount = 3;
+    spawnEnemy('boss', 900, 800, { noDrop: true, bossAffixes: [] });
+    const v184OvBoss = enemies[enemies.length - 1];
+    v184OvBoss.hp = 1; hitEnemy(v184OvBoss, 50, 0, 0);
+    collectXp(600);   // 同帧拾取：xp = 500 + 600×1.18 = 1208
+    pickBossReward(bossRewardOptions[0]);
+    let v184OvGuard = 0;
+    const v184OvLevel0 = level;
+    while (state === 'upgrade' && level === v184OvLevel0 && v184OvGuard++ < 10) applyUpgrade(localPlayer().pendingPick[0].id);
+    assert(state === 'upgrade' && level === 7 && (localPlayer().pickLeft || 1) === 1 && xp < xpToNext,
+      'V1.84 经验溢出续级：Boss 同帧大额经验在首领额外升级选完后立刻续上普通升级（不再满条卡住）');
+    v184OvGuard = 0;
+    while (state === 'upgrade' && v184OvGuard++ < 10) applyUpgrade(localPlayer().pendingPick[0].id);
+    assert(state === 'playing' && level === 7 && xp < xpToNext, 'V1.84 经验溢出续级：续级选完回到战斗，经验条不再溢出');
+    v179Reset(10); enemies = []; xp = 0; xpToNext = 50; level = 5;
+    const v184OrbAdd = 100 * xpScale();   // 118 → 跨两档：50 + 66 后剩 2
+    collectXp(100);
+    assert(state === 'upgrade' && level === 6, 'V1.84 经验溢出续级：单个大经验球首次升级正常弹出');
+    let v184OrbGuard = 0;
+    while (state === 'upgrade' && v184OrbGuard++ < 10) applyUpgrade(localPlayer().pendingPick[0].id);
+    assert(state === 'playing' && level === 7 && Math.abs(xp - (v184OrbAdd - 50 - 66)) < 1e-9 && xp < xpToNext,
+      'V1.84 经验溢出续级：跨两档经验连续升 2 级（50 → 66），剩余经验不压满条');
+    // 9) 渲染：场景事件滤镜 + 三种场景落点 + 两种场景精英模型
     v179Reset(15); sceneId = 'ember'; sceneEventId = ''; startSceneEvent({ dur: 12 });
     enemies = []; enemyStrikes = [];
     spawnEnemy('elite', 750, 800, { eliteKind: 'ember', affixes: [] });
