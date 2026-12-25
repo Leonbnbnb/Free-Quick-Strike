@@ -1331,7 +1331,7 @@ const ENEMY_TYPES = {
   treant:  { hp: 265, speed: 34,  r: 36, dmg: 24, color: '#5f8b4c', xp: 90, coin: 4 },   // V1.75 金币 3 → 4
 
   // V1.78 宝箱怪：伪装宝箱触发后瞬间变大，近战快速撕咬并叠减速（定位精英档，奖励另给）
-  mimic:   { hp: 260, speed: 118, r: 28, dmg: 15, color: '#b07a3c', xp: 60, coin: 0 },
+  mimic:   { hp: 320, speed: 120, r: 28, dmg: 10, color: '#b07a3c', xp: 60, coin: 0 },   // V1.85：高血量 / 高攻速 / 低单口伤害（260 → 320 血、15 → 10 伤害）
 
   // V1.79 天气元素（普通 + 精英进化）：免疫本系元素；普通比普通怪强、但不算精英档，精英比精英怪强
   thunder_elem:       { name: '雷元素', hp: 80,  speed: 80,  r: 19, dmg: 14, color: '#5ab6ff', xp: 15, coin: 2, elemImmune: 'lightning' },
@@ -1660,19 +1660,20 @@ function sceneBossWindMul(e) { return e.phase2 ? 0.8 : 1; }
 // ==================== V1.78 宝箱怪（Mimic） ====================
 // 伪装成宝箱藏在场上：玩家靠近 60px 触发 → 0.35s 开盖睁眼并瞬间变大 → 快速近战撕咬。
 // 定位精英怪（索敌按精英档），不占织网精英计数；咬中叠「咬伤」减速（每层 -8%，最多 4 层，不持续攻击会逐层掉）。
-// V1.83：强化「快速撕咬 + 持续减速」定位 —— 前摇 0.30→0.22s、两次撕咬间隔 0.90→0.42s、两口间隔 0.15→0.12s、
-//   追击移速 ×1.2；咬伤每层 6%→8%（4 层 -32%），被咬刷新 3s。
+// V1.83：强化「快速撕咬 + 持续减速」定位 —— 前摇 0.30→0.22s、两次撕咬间隔 0.90→0.42s、两口间隔 0.15→0.12s、追击 ×1.2；咬伤每层 8%（4 层 -32%）。
+// V1.85：改为「高攻速、低单口伤害、高血量」的撕咬怪 —— 前摇 0.16s、每轮 3 口（0.09s 间隔）、轮间隔 0.28s，约 0.62s 一轮；
+//   单口基础伤害 15 → 10、血量 260 → 320；咬伤叠层 / 掉落规则不变。
 const MIMIC_CFG = {
   triggerR: 60,          // 伪装宝箱的触发半径（大于宝箱开启半径 34，走过来必先触发）
   revealTime: 0.35,      // 触发后开盖变大的前摇
   revealR0: 18,          // 刚触发时的碰撞半径（演示：小箱子 → 瞬间长大）
   r: 28,                 // 成年后的碰撞半径
-  wind: 0.22,            // 撕咬前摇（盖子大张）
-  atkCd: 0.42,           // 上一轮咬完后到下一次起手的间隔（一轮结束才开始计时）
-  chaseMul: 1.2,         // 追击时移速倍率（更快贴住玩家）
+  wind: 0.16,            // 撕咬前摇（盖子大张，V1.85：0.22 → 0.16s）
+  atkCd: 0.28,           // 上一轮咬完后到下一次起手的间隔（一轮结束才开始计时，V1.85：0.42 → 0.28s）
+  chaseMul: 1.25,        // 追击时移速倍率（V1.85：1.2 → 1.25）
   rangeExtra: 14,        // 撕咬距离 = e.r + 玩家碰撞半径 + 这个余量
-  chomps: 2,             // 一次攻击连续开合咬 2 口
-  chompGap: 0.12,        // 两口之间间隔
+  chomps: 3,             // 一次攻击连续开合咬 3 口（V1.85：2 → 3）
+  chompGap: 0.09,        // 两口之间间隔（V1.85：0.12 → 0.09s）
   slowPct: 0.08,         // 每层咬伤减速 8%
   stackMax: 4,           // 最多 4 层（-32%）
   stackDur: 3.0,         // 被咬后层数保持时间（持续被咬会刷新）
@@ -1867,7 +1868,7 @@ const WEAPON_DEFS = {
   // V1.47：步枪单发伤害回调为 16（DPS 16.0）；补强改由弱点概率 25% → 35% 承担
   // V1.49：机枪白板射速下调（间隔 0.4 → 0.45，DPS 18.75 → 16.67）
   rifle:  { name: '步枪', cost: 0, desc: '单发直射', affixCount: 3, dmg: 16, reload: 1.0, speed: 610, range: 380, color: '#ffe066', baseCount: 1 },
-  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸', affixCount: 3, dmg: 6.5, reload: 1.5, speed: 560, range: 300, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）；V1.55：单颗伤害 7 → 6.5
+  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸', affixCount: 3, dmg: 5.5, reload: 1.5, speed: 560, range: 300, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）；V1.55：单颗伤害 7 → 6.5；V1.85：单颗伤害 6.5 → 5.5（削弱散弹）
   laser:  { name: '机枪', cost: 900, desc: '高速连射', affixCount: 3, dmg: 7.5, reload: 0.45, speed: 800, range: 420, color: '#ff4d8d', baseCount: 1 },
   sniper: { name: '狙击枪', cost: 1200, desc: '高额单发伤害 · 自带穿透 · 射速很慢', affixCount: 3, dmg: 34, reload: 2.2, speed: 1090, range: 520, color: '#c8b3ff', baseCount: 1, pierce: 1, tracer: true },
   // V1.73：鲜血祭坛专属武器（仅能在祭坛用 20% 生命换取，不在商店 / 装备页出现）
@@ -1949,9 +1950,9 @@ const SUMMON_DEFS = {
     init: { orbitAngle: 0, sizeMul: 1, blockChance: SCYTHE_BLOCK_BASE, knockback: false, lifesteal: 0 },
   },
   sword: {
-    cls: 'summon', name: '飞剑', dmg: 10, hitCd: 0.6, speed: 380, range: 300, color: '#dff3ff', baseCount: 1,
-    orbitRadius: 48, orbitSpeed: 2.0,   // 无敌人时绕角色环绕的半径与角速度
-    exitTime: 0.22,                     // 贯穿敌人后惯性滑行的时长（滑出去一段再冲下一个目标）
+    cls: 'summon', name: '飞剑', dmg: 10, hitCd: 0.52, speed: 450, range: 330, color: '#dff3ff', baseCount: 1,
+    orbitRadius: 48, orbitSpeed: 2.3,   // 无敌人时绕角色环绕的半径与角速度（V1.85：前期手感加强，hitCd 0.6→0.52 / speed 380→450 / range 300→330 / orbitSpeed 2.0→2.3）
+    exitTime: 0.2,                      // 贯穿敌人后惯性滑行的时长（滑出去一段再冲下一个目标）
     awayDist: 60,                       // 滑行后若还没拉开这个距离，就再补一点再折返
     softAvoid: 0.35,                    // 软避让：这段时间内被穿过的敌人，优先让给别的飞剑
     guardRadius: 80,                    // 护身剑阵：小队这个范围内出现敌人，待机的剑立刻回身斩击
@@ -2012,7 +2013,9 @@ const PET_DEV_CFG = {
   cdPerPoint: 0.08,     // 技能节点：每点冷却 -8%
   powerPerPoint: 0.15,  // 技能节点：每点效果（伤害）+15%
   rangePerPoint: 0.10,  // V1.73：带范围的技能——每点范围 / 半径 / 扇形距离 +10%
-  nonRangePerPoint: 0.10, // V1.73：无范围技能（连锁闪电）补偿——每点额外伤害 +10%
+  nonRangePerPoint: 0.10, // V1.73：无范围技能补偿——每点额外伤害 +10%
+  durationPerPoint: 0.10, // V1.85：带持续时间的技能——每点持续时间 +10%（含冻结 / 易伤时长）
+  nonDurationPerPoint: 0.10, // V1.85：无持续时间技能（火球 / 豪火球 / 雷暴 / 连锁闪电）补偿——每点额外伤害 +10%
   chargeMax: 100,       // 技能能量上限：攒满才释放（V1.28 充能制）
   chargePerHit: 10,     // 宠物普攻每命中 1 个敌人积攒的能量（弹跳 / 贯穿的多目标会攒得更快）
 };
@@ -2042,16 +2045,33 @@ function petEnergyOf(id) { return petDev(id).energy || 0; }
 function petSkillHasArea(sk) {
   return !!(sk && (sk.r || sk.aoe || sk.span || sk.id === 'breath'));
 }
+// V1.85：技能是否带「持续时间」（持续场 / 扇形 / 冻结 / 易伤时长）—— 有则每点 +10% 持续，没有则给额外伤害补偿
+function petSkillHasDuration(sk) {
+  return !!(sk && (sk.dur || sk.freezeTime));
+}
+// 局内「强化 +25%」卡（skillMods.power）：伤害 / 范围 / 持续时间一起放大
+function petSkillModProc(sk) {
+  const mod = (pet && pet.skillMods && pet.skillMods[sk.id]) || {};
+  return 1 + 0.25 * (mod.power || 0);
+}
 function petSkillAreaMul(sk, st) {
-  return petSkillHasArea(sk) ? 1 + PET_DEV_CFG.rangePerPoint * ((st && st.lv) || 0) : 1;
+  return petSkillHasArea(sk) ? (1 + PET_DEV_CFG.rangePerPoint * ((st && st.lv) || 0)) * petSkillModProc(sk) : 1;
+}
+function petSkillDurationMul(sk, st) {
+  return petSkillHasDuration(sk) ? (1 + PET_DEV_CFG.durationPerPoint * ((st && st.lv) || 0)) * petSkillModProc(sk) : 1;
+}
+// V1.85：专精描述按技能实际能力动态生成（范围 / 持续 / 对应补偿）
+function petSkillNodeDetail(sk) {
+  const bits = ['冷却 -8%', '伤害 +15%'];
+  bits.push(petSkillHasArea(sk) ? '范围 +10%' : '无范围补偿：额外伤害 +10%');
+  bits.push(petSkillHasDuration(sk) ? '持续 +10%' : '无持续补偿：额外伤害 +10%');
+  return bits.join(' / ');
 }
 function petTree(id) {
   const atk = { id: 'atk', name: '基础强化', reqLv: 1, max: PET_DEV_CFG.skillMax, desc: '普攻伤害 +6% / 攻速 +5%（每点）' };
   const nodes = (PET_SKILLS[id] || []).map(sk => ({
     id: sk.id, name: sk.name, reqLv: sk.req, max: PET_DEV_CFG.skillMax, skill: sk,
-    desc: petSkillHasArea(sk)
-      ? `专精：每点 冷却 -8% / 伤害 +15% / 范围 +10%（局外选定并在局内解锁「${sk.name}」后生效）`
-      : `专精：每点 冷却 -8% / 伤害 +15% / 无范围补偿：额外伤害 +10%（局外选定并在局内解锁「${sk.name}」后生效）`,
+    desc: `专精：每点 ${petSkillNodeDetail(sk)}（局外选定并在局内解锁「${sk.name}」后生效）`,
   }));
   return [atk].concat(nodes);
 }
@@ -5147,6 +5167,7 @@ function mimicBiteHit(e) {
     });
   });
   spawnParticles(e.x, e.y, '#e0a86b', 6);
+  spawnImpactFx(e.x, e.y, '#ffd9a0', false);   // V1.85：咬合命中追加一圈浅金冲击环，强化快速撕咬反馈
   return true;
 }
 function updateMimic(e, target, dt) {
@@ -5170,7 +5191,7 @@ function updateMimic(e, target, dt) {
     if (e.swingT <= 0) { e.chompLeft = MIMIC_CFG.chomps; e.chompT = 0; }
     return;
   }
-  // 连续开合咬 2 口（V1.83：每口间隔 0.12s；一轮咬完才进入 atkCd，间隔 0.42s，几乎不停撕咬）
+  // 连续开合咬 3 口（V1.85：每口间隔 0.09s；一轮咬完才进入 atkCd，间隔 0.28s，几乎不停撕咬）
   if (e.chompLeft > 0) {
     e.chompT -= dt;
     if (e.chompT <= 0) {
@@ -8904,23 +8925,60 @@ function scytheAnchor() {
   return { x: x / soldiers.length, y: y / soldiers.length };
 }
 
-// V1.75 镰刀碰撞体积：判定与月牙刀身一致（以刀柄端点为心的「前方扇形月牙环带」），
-// 而不是旧版「整圆」—— 旧圆把刀身背后与内侧空腔也算成受击区，大刀时尤其虚胖。
-// ang = 轨道角（刀身切线方向 = ang + π/2），R / r = 外刃 / 内弧半径，er = 敌人碰撞半径。
-function scytheBladeTouch(cx, cy, ang, R, r, ex, ey, er) {
-  const dx = ex - cx, dy = ey - cy;
-  const d = Math.hypot(dx, dy);
-  if (d > R + er) return false;
-  let phi = Math.atan2(dy, dx) - (ang + Math.PI / 2);
-  phi = Math.atan2(Math.sin(phi), Math.cos(phi));
-  if (Math.abs(phi) > 1.32) {
-    // 超出刀刃张角：只有贴近两端刀尖才算
-    const sgn = phi < 0 ? -1 : 1;
-    const ta = ang + Math.PI / 2 + sgn * 1.32;
-    const tipx = cx + Math.cos(ta) * R, tipy = cy + Math.sin(ta) * R;
-    return Math.hypot(ex - tipx, ey - tipy) <= er + 3;
+// V1.85 镰刀碰撞箱：按月牙刀身的实际轮廓建多边形碰撞箱（外弧 ±1.32 / 内弧 ±1.06），
+//   再做「圆（敌人）vs 多边形（刀身）」相交判定 —— 只有刀身真的碰到敌人（含其半径）才造成伤害；
+//   旧版用「扇形环带 + 刀尖 3px 兜底」近似，会把刀尖之间的空隙与内弧空腔附近也算进命中区。
+// ang = 轨道角（刀身切线方向 = ang + π/2），R / r = 外刃 / 内弧半径，er = 敌人碰撞半径，pts = 预计算的刀身多边形。
+const SCYTHE_BLADE_ARC = 1.32;
+const SCYTHE_BLADE_INNER_ARC = 1.06;
+const SCYTHE_HITBOX_SEGS = 10;
+function scytheHitboxPoints(R, r) {
+  const pts = [];
+  for (let i = 0; i <= SCYTHE_HITBOX_SEGS; i++) {
+    const a = -SCYTHE_BLADE_ARC + (2 * SCYTHE_BLADE_ARC) * (i / SCYTHE_HITBOX_SEGS);
+    pts.push([Math.cos(a) * R, Math.sin(a) * R]);
   }
-  return d + er >= r;      // 落在内弧以内的空腔不吃伤害
+  for (let i = SCYTHE_HITBOX_SEGS; i >= 0; i--) {
+    const a = -SCYTHE_BLADE_INNER_ARC + (2 * SCYTHE_BLADE_INNER_ARC) * (i / SCYTHE_HITBOX_SEGS);
+    pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  return pts;
+}
+function scythePointInPoly(x, y, pts) {
+  // 环绕数法（winding number）：射线恰好穿过多边形顶点时也不会误判（避开已有的 pointInPoly）
+  let wn = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    const cross = (b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1]);
+    if (a[1] <= y) {
+      if (b[1] > y && cross > 0) wn++;
+    } else if (b[1] <= y && cross < 0) wn--;
+  }
+  return wn !== 0;
+}
+function segDist2(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const L2 = dx * dx + dy * dy || 1;
+  let t = ((px - ax) * dx + (py - ay) * dy) / L2;
+  t = t < 0 ? 0 : (t > 1 ? 1 : t);
+  const nx = ax + dx * t, ny = ay + dy * t;
+  return (px - nx) * (px - nx) + (py - ny) * (py - ny);
+}
+function scytheBladeTouch(cx, cy, ang, R, r, ex, ey, er, pts) {
+  const dx = ex - cx, dy = ey - cy;
+  if (dx * dx + dy * dy > (R + er) * (R + er)) return false;
+  const t = ang + Math.PI / 2;
+  const ct = Math.cos(t), st = Math.sin(t);
+  const lx = dx * ct + dy * st;       // 转到刀身局部坐标：+x = 刀刃展开方向，+y = 月牙外侧
+  const ly = -dx * st + dy * ct;
+  const poly = pts || scytheHitboxPoints(R, r);
+  if (scythePointInPoly(lx, ly, poly)) return true;
+  const er2 = er * er;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    if (segDist2(lx, ly, a[0], a[1], b[0], b[1]) <= er2) return true;
+  }
+  return false;
 }
 
 function updateScythe(s, prevAngle) {
@@ -8933,6 +8991,7 @@ function updateScythe(s, prevAngle) {
   const size = def.size * (s.sizeMul || 1);
   const R = size * 1.36;                          // 与 drawScytheBlade 的外刃半径一致
   const rIn = size * 0.55;                        // 与 drawScytheBlade 的内弧半径一致
+  const bladePts = scytheHitboxPoints(R, rIn);     // V1.85：每把镰刀预计算一次月牙碰撞箱多边形
   const anchor = scytheAnchor();
   const a0 = prevAngle === undefined ? (s.orbitAngle || 0) : prevAngle;
   const a1 = s.orbitAngle || 0;
@@ -8962,7 +9021,7 @@ function updateScythe(s, prevAngle) {
         const aa = a1 - sw * (j / steps) + step;
         const cx = anchor.x + Math.cos(aa) * rad;
         const cy = anchor.y + Math.sin(aa) * rad;
-        if (scytheBladeTouch(cx, cy, aa, R, rIn, e.x, e.y, e.r)) { hit = true; nx = cx; ny = cy; }
+        if (scytheBladeTouch(cx, cy, aa, R, rIn, e.x, e.y, e.r, bladePts)) { hit = true; nx = cx; ny = cy; }
       }
       if (!hit) continue;
       if (!e.scytheT || gameTime - e.scytheT > def.hitCd * (stats.scytheHitCdMul || 1)) {
@@ -9018,7 +9077,7 @@ function updateScythe(s, prevAngle) {
         const aa = a1 - sw * (j / steps) + step;
         const cx = anchor.x + Math.cos(aa) * rad;
         const cy = anchor.y + Math.sin(aa) * rad;
-        if (scytheBladeTouch(cx, cy, aa, R, rIn, o.x, o.y, o.r)) hit = true;
+        if (scytheBladeTouch(cx, cy, aa, R, rIn, o.x, o.y, o.r, bladePts)) hit = true;
       }
       if (!hit) continue;
       if (!o.scytheT || gameTime - o.scytheT > def.hitCd * (stats.scytheHitCdMul || 1)) {
@@ -9704,8 +9763,11 @@ function petOnHit(b, e, dmg, charge = true) {
 
 function petPowerOf(sk, st) {
   const mod = (pet.skillMods && pet.skillMods[sk.id]) || {};
+  const lv = (st && st.lv) || 0;
   // V1.73：无范围技能（连锁闪电）在专精点上没有范围收益，改为每点额外伤害 +10% 作为补偿
-  const comp = petSkillHasArea(sk) ? 1 : 1 + PET_DEV_CFG.nonRangePerPoint * ((st && st.lv) || 0);
+  // V1.85：无持续时间技能（火球 / 豪火球 / 雷暴 / 连锁闪电）同样每点额外伤害 +10% 补偿；两项都没有则都吃
+  const comp = (petSkillHasArea(sk) ? 1 : 1 + PET_DEV_CFG.nonRangePerPoint * lv)
+    * (petSkillHasDuration(sk) ? 1 : 1 + PET_DEV_CFG.nonDurationPerPoint * lv);
   return st.power * comp * (1 + 0.25 * (mod.power || 0));
 }
 function petCdOf(sk, st) {
@@ -9811,7 +9873,8 @@ function updatePetSkills(dt) {
 function castPetSkill(sk, st) {
   const p = petPos();
   const power = petPowerOf(sk, st);
-  const rMul = petSkillAreaMul(sk, st);   // V1.73：局外专精每点范围 / 半径 +10%（无范围技能走 petPowerOf 的伤害补偿）
+  const rMul = petSkillAreaMul(sk, st);   // V1.73：局外专精每点范围 +10%；V1.85：局内强化卡也 +25% 范围
+  const dMul = petSkillDurationMul(sk, st);   // V1.85：带持续时间的技能每点持续 +10%（局外专精）；局内强化卡同样 +25%
   const reach = (sk.range || 320) * (pet.rangeMul || 1) * rMul;
   const self = { x: squad.x, y: squad.y };
   // 宠物技能的落点也跟随目标优先级（和普攻一致），否则切了档位只有普攻听话
@@ -9823,7 +9886,7 @@ function castPetSkill(sk, st) {
     // V1.35 修订：**喷火是宠物喷的**，所以扇形跟着宠物走（onPet），不再跟玩家（follow 会把原点拉回玩家中心）。
     petFx.push({
       kind: 'cone', x: p.x, y: p.y, a, r: reach, arc: sk.arc,
-      life: sk.dur, maxLife: sk.dur, tick: 0, tickEvery: sk.tick || 0.3,
+      life: sk.dur * dMul, maxLife: sk.dur * dMul, tick: 0, tickEvery: sk.tick || 0.3,
       dmg: petSkillDmg(sk.dmg, power), burnDps: petBurnDps(sk.burnDps), burnTime: petBurnTime(1.6),
       onPet: true, aim: true, color: '#ff9d3b',
     });
@@ -9836,7 +9899,7 @@ function castPetSkill(sk, st) {
     if (!target) return false;
     petSkillHit(target, petSkillDmg(sk.dmg, power), petBurnDps(sk.burnDps), petBurnTime(2));
     petFx.push({
-      kind: 'vortex', x: target.x, y: target.y, r: sk.r * rMul, life: sk.dur, maxLife: sk.dur,
+      kind: 'vortex', x: target.x, y: target.y, r: sk.r * rMul, life: sk.dur * dMul, maxLife: sk.dur * dMul,
       tick: 0, tickEvery: 0.4, dmg: petSkillDmg(sk.dmg * 0.18, power),
       burnDps: petBurnDps(sk.burnDps * 0.5), burnTime: petBurnTime(1.2), pull: sk.pull, color: '#ff8a5c',
     });
@@ -9846,7 +9909,7 @@ function castPetSkill(sk, st) {
   }
 
   if (sk.id === 'awe') {                                     // 龙蛋大招：龙威（标记易伤）
-    petFx.push({ kind: 'awe', x: self.x, y: self.y, r: sk.r * rMul, life: sk.dur, maxLife: sk.dur, tick: 0, tickEvery: sk.tick, vuln: sk.vuln, pulse: 1, follow: true, color: '#ffd54f' });
+    petFx.push({ kind: 'awe', x: self.x, y: self.y, r: sk.r * rMul, life: sk.dur * dMul, maxLife: sk.dur * dMul, tick: 0, tickEvery: sk.tick, vuln: sk.vuln, pulse: 1, follow: true, color: '#ffd54f' });
     spawnBlast(self.x, self.y, sk.r * 0.55 * rMul);
     spawnParticles(self.x, self.y, '#ffd54f', 26);
     spawnFloatText(self.x, self.y - 44, '龙威', '#ffd54f');
@@ -9870,7 +9933,7 @@ function castPetSkill(sk, st) {
   if (sk.id === 'lava') {                                    // 火焰精灵：熔岩（6 秒持续）
     if (!target) return false;
     petFx.push({
-      kind: 'lava', x: target.x, y: target.y, r: sk.r * rMul, life: sk.dur, maxLife: sk.dur,
+      kind: 'lava', x: target.x, y: target.y, r: sk.r * rMul, life: sk.dur * dMul, maxLife: sk.dur * dMul,
       tick: 0, tickEvery: sk.tick, dmg: petSkillDmg(sk.dmg, power),
       burnDps: petBurnDps(sk.burnDps), burnTime: petBurnTime(1.5), color: '#ff7a2f',
     });
@@ -9900,7 +9963,11 @@ function castPetSkill(sk, st) {
         tryApplyParalyze(from, (sk.stunTime || 0.5) * (pet.stunMul || 1));
       }
       const nxt = nearestEnemyExcept(from.x, from.y, 200, seen);
-      if (nxt) petFx.push({ kind: 'arc', x1: from.x, y1: from.y, x2: nxt.x, y2: nxt.y, life: 0.18, maxLife: 0.18 });
+      if (nxt) {
+        // V1.85：连锁闪电的弹跳电弧加粗 + 命中冒电火花，表现更清楚
+        petFx.push({ kind: 'arc', x1: from.x, y1: from.y, x2: nxt.x, y2: nxt.y, life: 0.2, maxLife: 0.2, color: '#9de0ff', wide: true });
+        spawnParticles(from.x, from.y, '#c7efff', 5);
+      }
       from = nxt;
       mul *= (sk.jumpFalloff || 0.7);
     }
@@ -9909,9 +9976,10 @@ function castPetSkill(sk, st) {
     return true;
   }
 
-  if (sk.id === 'field') {                                   // 雷电虫：雷电场（跟随小队的电圈）
+  if (sk.id === 'field') {                                   // 雷电虫：雷电场（跟随小队可见中心，V1.85 与镰刀同锚点）
+    const an = scytheAnchor();
     petFx.push({
-      kind: 'field', x: self.x, y: self.y, r: sk.r * rMul, life: sk.dur, maxLife: sk.dur,
+      kind: 'field', x: an.x, y: an.y, r: sk.r * rMul, life: sk.dur * dMul, maxLife: sk.dur * dMul,
       tick: 0, tickEvery: sk.tick, dmg: petSkillDmg(sk.dmg, power),
       slowMul: sk.slowMul, slowTime: sk.slowTime,
       stunChance: sk.stunChance, stunTime: sk.stunTime,
@@ -9941,7 +10009,7 @@ function castPetSkill(sk, st) {
       if (Math.hypot(e.x - self.x, e.y - self.y) > nr + e.r) continue;
       any = true;
       petSkillHit(e, dmg, 0, 0);
-      if (!e.dead) tryApplyFreeze(e, sk.freezeTime * (pet.freezeTimeMul || 1));
+      if (!e.dead) tryApplyFreeze(e, sk.freezeTime * (pet.freezeTimeMul || 1) * dMul);
     }
     if (!any) return false;
     petFx.push({ kind: 'nova', x: self.x, y: self.y, r: nr, life: 0.45, maxLife: 0.45, color: '#8fe3ff' });
@@ -9957,7 +10025,7 @@ function castPetSkill(sk, st) {
     // 刻意**不套**附魔的概率门（10~50%）：领域的减速本来必中，套上概率门反而是负体验。
     const frostEnch = cardLv('enchant-frost') > 0;
     petFx.push({
-      kind: 'field', x: target.x, y: target.y, r: sk.r * rMul, life: sk.dur, maxLife: sk.dur,
+      kind: 'field', x: target.x, y: target.y, r: sk.r * rMul, life: sk.dur * dMul, maxLife: sk.dur * dMul,
       tick: 0, tickEvery: sk.tick, dmg: petSkillDmg(sk.dmg, power),
       slowMul: frostEnch ? Math.min(sk.slowMul, FROST_MUL) : sk.slowMul,
       slowTime: frostEnch ? Math.max(sk.slowTime, FROST_TIME) : sk.slowTime,
@@ -9979,8 +10047,8 @@ function castPetSkill(sk, st) {
       any = true;
       petSkillHit(e, dmg, 0, 0);
       if (e.dead) continue;
-      tryApplyFreeze(e, sk.freezeTime * (pet.freezeTimeMul || 1));
-      applyPetVuln(e, sk.vuln, sk.dur);
+      tryApplyFreeze(e, sk.freezeTime * (pet.freezeTimeMul || 1) * dMul);
+      applyPetVuln(e, sk.vuln, sk.dur * dMul);
     }
     if (!any) return false;
     petFx.push({ kind: 'nova', x: self.x, y: self.y, r: zr, life: 0.7, maxLife: 0.7, color: '#bfe8ff' });
@@ -10029,7 +10097,11 @@ function updatePetFx(dt) {
 function petFxStep(f, i, dt) {
     f.life -= dt;
     if (f.onPet) { const pp = petPos(); f.x = pp.x; f.y = pp.y; }   // 宠物技能（喷火）：原点跟着宠物
-    else if (f.follow) { f.x = squad.x; f.y = squad.y; }
+    else if (f.follow) {
+      // V1.85：雷电场改为跟随「可见角色编队中心」（与镰刀同锚点），不再跟滞后的 squad 坐标脱节
+      if (f.kind === 'field') { const an = scytheAnchor(); f.x = an.x; f.y = an.y; }
+      else { f.x = squad.x; f.y = squad.y; }
+    }
     if (f.aim) {                                             // V1.66：喷火扇形每帧平滑转向当前目标（限制角速度，不再瞬转）
       const t = pickTarget(f.x, f.y, f.r);
       if (t) {
@@ -10282,36 +10354,87 @@ function drawPetFx(layer) {
         ctx.fill();
       }
     } else if (f.kind === 'field') {
-      const fc = f.color || '#9de0ff';               // 雷电场蓝 / 冰霜领域青
-      ctx.globalAlpha = 0.5 * fa;
-      ctx.strokeStyle = fc;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.stroke();
-      ctx.globalAlpha = 0.28 * fa;
-      ctx.fillStyle = fc;
+      // V1.85 电场重绘：地面径向柔光 + 旋转感应环 + 雷电场专属锯齿电弧 / 冰霜领域专属冰晶
+      const fc = f.color || '#9de0ff';
+      const isThunder = !!f.stunChance;
+      const t = gameTime;
+      ctx.save();
+      const g = ctx.createRadialGradient(f.x, f.y, f.r * 0.12, f.x, f.y, f.r);
+      g.addColorStop(0, isThunder ? 'rgba(140,220,255,0.16)' : 'rgba(180,240,255,0.18)');
+      g.addColorStop(0.7, isThunder ? 'rgba(100,180,255,0.08)' : 'rgba(130,220,255,0.09)');
+      g.addColorStop(1, 'rgba(60,120,200,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.min(1, fa * 1.6);
+      ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = 'rgba(230,250,255,0.85)';
-      ctx.lineWidth = 1.6;
-      for (let i = 0; i < 4; i++) {
-        const a = gameTime * 2.2 + i * 1.57;
-        const rr = f.r * (0.45 + 0.5 * Math.abs(Math.sin(gameTime * 3 + i)));
+      ctx.globalCompositeOperation = 'source-over';
+      // 旋转虚线感应环（双层，避免被看成单个护盾圈）
+      ctx.globalAlpha = 0.5 * fa;
+      ctx.strokeStyle = fc; ctx.lineWidth = 1.8;
+      ctx.setLineDash([9, 7]);
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 0.94, t * (isThunder ? 1.4 : 0.7), t * (isThunder ? 1.4 : 0.7) + Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([3, 6]);
+      ctx.globalAlpha = 0.36 * fa;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r * 0.62, -t * 0.9, -t * 0.9 + Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      if (isThunder) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 6; k++) {
+          const a = t * 1.7 + k * (Math.PI * 2 / 6);
+          ctx.strokeStyle = `rgba(200,240,255,${(0.34 + 0.3 * Math.abs(Math.sin(t * 5 + k))).toFixed(3)})`;
+          ctx.lineWidth = k % 2 ? 1.5 : 2.2;
+          ctx.beginPath();
+          ctx.moveTo(f.x + Math.cos(a) * f.r * 0.28, f.y + Math.sin(a) * f.r * 0.28);
+          for (let s = 1; s <= 3; s++) {
+            const rr = f.r * (0.28 + 0.58 * s / 3);
+            const jitter = (s === 3 ? 0.18 : 0.12) * Math.sin(t * 11 + k * 2.3 + s);
+            ctx.lineTo(f.x + Math.cos(a + jitter) * rr, f.y + Math.sin(a + jitter) * rr);
+          }
+          ctx.stroke();
+          ctx.fillStyle = `rgba(225,248,255,${(0.55 * fa).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(f.x + Math.cos(a) * f.r * 0.86, f.y + Math.sin(a) * f.r * 0.86, 1.8 + Math.abs(Math.sin(t * 9 + k)), 0, Math.PI * 2); ctx.fill();
+        }
+        const pulse = 0.5 + 0.5 * Math.sin(t * 6);
+        ctx.strokeStyle = `rgba(170,230,255,${(0.25 + pulse * 0.2).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r * (0.2 + 0.08 * pulse), 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.globalAlpha = 0.52 * fa;
+        for (let k = 0; k < 8; k++) {
+          const a = -t * 0.45 + k * (Math.PI * 2 / 8);
+          const rr = f.r * (0.5 + 0.3 * Math.abs(Math.sin(t * 1.6 + k * 1.3)));
+          const cx = f.x + Math.cos(a) * rr, cy = f.y + Math.sin(a) * rr;
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + t);
+          ctx.fillStyle = 'rgba(225,248,255,0.8)';
+          ctx.beginPath(); ctx.moveTo(0, -4.2); ctx.lineTo(2.3, 0); ctx.lineTo(0, 4.2); ctx.lineTo(-2.3, 0); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    } else if (f.kind === 'storm') {
+      // 雷暴区域（V1.85 重绘）：雷云柔光 + 旋转虚线环 + 8 个闪电刻度；落雷本身走 bolt 特效
+      const t = gameTime;
+      const g = ctx.createRadialGradient(f.x, f.y, f.span * 0.15, f.x, f.y, f.span);
+      g.addColorStop(0, 'rgba(120,200,255,0.14)');
+      g.addColorStop(0.7, 'rgba(90,150,255,0.07)');
+      g.addColorStop(1, 'rgba(70,110,220,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, f.span, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(157,224,255,${(0.4 + 0.15 * Math.sin(t * 7)).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([12, 9]);
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.span * 0.96, t * 1.4, t * 1.4 + Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(210,242,255,0.55)'; ctx.lineWidth = 1.6;
+      for (let k = 0; k < 8; k++) {
+        const a = t * 0.8 + k * Math.PI / 4;
+        const bx = f.x + Math.cos(a) * f.span * 0.88, by = f.y + Math.sin(a) * f.span * 0.88;
         ctx.beginPath();
-        ctx.moveTo(f.x + Math.cos(a) * f.r * 0.25, f.y + Math.sin(a) * f.r * 0.25);
-        ctx.lineTo(f.x + Math.cos(a + 0.3) * rr * 0.7, f.y + Math.sin(a + 0.3) * rr * 0.7);
-        ctx.lineTo(f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr);
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx - Math.cos(a + 0.2) * 7, by - Math.sin(a + 0.2) * 7);
+        ctx.lineTo(bx - Math.cos(a) * 13, by - Math.sin(a) * 13);
         ctx.stroke();
       }
-    } else if (f.kind === 'storm') {
-      // 雷暴区域：落雷本身走 bolt 特效，这里只画一片电云覆盖圈
-      ctx.globalAlpha = 0.14 * fa;
-      ctx.fillStyle = '#9de0ff';
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.span, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.42 * fa;
-      ctx.strokeStyle = 'rgba(157,224,255,0.8)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([10, 8]);
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.span, gameTime * 1.5, gameTime * 1.5 + Math.PI * 2); ctx.stroke();
-      ctx.setLineDash([]);
     } else if (f.kind === 'nova') {
       const grow = 1 - k;
       ctx.globalAlpha = 0.85 * fa;
@@ -10343,6 +10466,17 @@ function drawPetFx(layer) {
       ctx.globalAlpha = 0.8 * fa;
       ctx.fillStyle = '#dff7ff';
       ctx.beginPath(); ctx.arc(f.x, f.y, 6 + 10 * k, 0, Math.PI * 2); ctx.fill();
+      // V1.85：落点冲击光晕 + 贴地扩散环（雷暴 / 连锁闪电落点更醒目）
+      const rg = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, 26 + 18 * k);
+      rg.addColorStop(0, 'rgba(235,250,255,0.85)');
+      rg.addColorStop(0.4, 'rgba(120,200,255,0.4)');
+      rg.addColorStop(1, 'rgba(80,140,255,0)');
+      ctx.globalAlpha = 0.55 * fa;
+      ctx.fillStyle = rg;
+      ctx.beginPath(); ctx.arc(f.x, f.y, 26 + 18 * k, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.5 * fa;
+      ctx.strokeStyle = 'rgba(190,235,255,0.8)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(f.x, f.y, 10 + 26 * (1 - k), 4 + 10 * (1 - k), 0, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
     } else if (f.kind === 'arc') {
       // V1.75：电弧表现强化（外发光 + 主体 + 白色亮芯；wide = 雷电虫普攻直击）
@@ -18144,23 +18278,46 @@ function drawSoldiers(nameOverride) {
     if ((squad.frostT || 0) > 0 && (squad.frostStacks || 0) > 0) {
       const k = Math.min(1, (squad.frostStacks || 0) / 3);
       ctx.save();
-      // 冰蓝外衣（身上泛蓝）+ 霜环 + 环绕小冰晶
-      const g = ctx.createRadialGradient(s.x, s.y, r * 0.25, s.x, s.y, r * 1.45);
-      g.addColorStop(0, `rgba(150,220,255,${(0.10 + 0.14 * k).toFixed(3)})`);
-      g.addColorStop(1, 'rgba(120,200,255,0)');
+      // V1.85 霜寒减速表现重做：去掉整圈霜环（之前像护盾）→ 身体冰蓝罩衣 + 脚下薄霜裂纹 + 肩侧冰棱 + 下飘冰晶
+      const g = ctx.createRadialGradient(s.x, s.y - r * 0.1, r * 0.12, s.x, s.y, r * 1.18);
+      g.addColorStop(0, `rgba(170,230,255,${(0.20 + 0.16 * k).toFixed(3)})`);
+      g.addColorStop(0.65, `rgba(120,200,255,${(0.12 + 0.10 * k).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(100,180,255,0)');
       ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(s.x, s.y, r * 1.45, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = `rgba(170,232,255,${(0.34 + 0.22 * k).toFixed(3)})`;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath(); ctx.arc(s.x, s.y + 2, r + 4, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = `rgba(220,246,255,${(0.55 + 0.3 * k).toFixed(3)})`;
-      const shards = 4 + Math.round(k * 3);
+      ctx.beginPath(); ctx.arc(s.x, s.y, r * 1.18, 0, Math.PI * 2); ctx.fill();
+      // 脚下薄霜（扁椭圆霜层 + 裂纹，不是空心圆环）
+      ctx.fillStyle = `rgba(190,235,255,${(0.16 + 0.12 * k).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(s.x, s.y + r * 0.82, r * (1.02 + 0.08 * k), r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = `rgba(225,248,255,${(0.30 + 0.18 * k).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      for (let c = 0; c < 3; c++) {
+        const a = c * 2.1 + i * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(s.x + Math.cos(a) * r * 0.25, s.y + r * 0.82 + Math.sin(a) * r * 0.06);
+        ctx.lineTo(s.x + Math.cos(a + 0.2) * r * (0.75 + 0.1 * k), s.y + r * 0.82 + Math.sin(a + 0.2) * r * 0.2);
+        ctx.stroke();
+      }
+      // 从身体两侧向下飘落的冰晶碎屑（明确是「被冻慢」的状态，而不是环绕护盾）
+      const shards = 5 + Math.round(k * 3);
+      ctx.fillStyle = `rgba(224,246,255,${(0.55 + 0.28 * k).toFixed(3)})`;
       for (let q = 0; q < shards; q++) {
-        const a = gameTime * 0.8 + q * (Math.PI * 2 / shards);
-        const sx = s.x + Math.cos(a) * (r + 7), sy = s.y + 2 + Math.sin(a) * (r + 7) * 0.82;
-        ctx.save(); ctx.translate(sx, sy); ctx.rotate(a);
-        ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(2.2, 0); ctx.lineTo(0, 4); ctx.lineTo(-2.2, 0); ctx.closePath(); ctx.fill();
+        const ph = (gameTime * 0.9 + q * 0.23 + i * 0.17) % 1;
+        const side = q % 2 ? 1 : -1;
+        const sx = s.x + side * r * (0.55 + 0.45 * ((q * 0.37) % 1)) + Math.sin(gameTime * 2.2 + q * 1.7) * r * 0.12;
+        const sy = s.y - r * 0.9 + ph * r * 1.85;
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(ph * 2.2 + q);
+        ctx.beginPath(); ctx.moveTo(0, -4.2); ctx.lineTo(2, 0); ctx.lineTo(0, 4.2); ctx.lineTo(-2, 0); ctx.closePath(); ctx.fill();
         ctx.restore();
+      }
+      // 肩侧小冰棱
+      ctx.strokeStyle = `rgba(210,245,255,${(0.5 + 0.3 * k).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      for (const sd of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(s.x + sd * r * 0.72, s.y - r * 0.32);
+        ctx.lineTo(s.x + sd * r * 1.02, s.y - r * 0.78);
+        ctx.lineTo(s.x + sd * r * 0.8, s.y - r * 0.1);
+        ctx.stroke();
       }
       ctx.restore();
     }
@@ -20270,49 +20427,111 @@ function drawEnemyModel(e, enemyColor, avatarCtx) {
     // V1.79 天气元素：本源元素动态美术（按 type 的形状 / 配色分支）
     drawWeatherMobArt(ctx, e, r, flash);
   } else if (e.type === 'mimic') {
-    // V1.78 宝箱怪：木箱 + 金边 + 上下尖牙；撕咬时盖子弹开 / 闭合、眼睛亮起
-    const chomp = e.chompLeft > 0 ? (0.5 + 0.5 * Math.sin(gameTime * 34)) : 0;
-    const windK = e.swingT > 0 ? Math.min(1, 1 - e.swingT / MIMIC_CFG.wind) : 0;
-    const open = Math.max(windK, chomp);
-    ctx.fillStyle = 'rgba(6,25,28,0.30)';
-    ctx.beginPath(); ctx.ellipse(0, r * 0.82, r * 1.0, r * 0.32, 0, 0, Math.PI * 2); ctx.fill();
-    if (open > 0.08) {                       // 张开时露出深色口腔 + 舌头
-      ctx.fillStyle = '#2a120c';
-      ctx.beginPath(); ctx.roundRect(-r * 0.84, -r * 0.72, r * 1.68, r * 0.9, r * 0.16); ctx.fill();
+    // V1.85 宝箱怪美术重做：木箱 + 铁艺包角 + 金边 + 双排尖牙 + 口腔舌头；
+    //   前摇蓄势张大 → 连咬阶段每口快速闭合再张开（由 e.chompT 驱动），咬合瞬间前冲 + 冲击线
+    const t = gameTime;
+    const gap = Math.max(0.01, MIMIC_CFG.chompGap);
+    const inChomp = e.chompLeft > 0;
+    const snap = inChomp ? Math.max(0, Math.min(1, (gap - (e.chompT || 0)) / gap)) : 0;   // 0=刚咬合 / 1=张到最大
+    const windK = e.swingT > 0 ? Math.max(0, Math.min(1, 1 - e.swingT / MIMIC_CFG.wind)) : 0;
+    let open;
+    if (e.swingT > 0) open = 0.05 + 0.95 * windK + Math.sin(t * 46) * 0.025;             // 前摇：盖子逐渐张大并微颤
+    else if (inChomp) open = 0.06 + 0.94 * Math.sin(snap * Math.PI / 2);                  // 连咬：快速开合
+    else open = 0;
+    const biteFlash = inChomp && snap < 0.24 ? 1 - snap / 0.24 : 0;
+    ctx.save();
+    ctx.translate(0, biteFlash * r * 0.06);
+    // 地面阴影
+    ctx.fillStyle = 'rgba(6,25,28,0.32)';
+    ctx.beginPath(); ctx.ellipse(0, r * 0.84, r * 1.02, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+    // 张开时露出深色口腔 + 舌头 + 喉部暖光
+    if (open > 0.04) {
+      const mouthH = r * (0.2 + 0.62 * open);
+      const mg = ctx.createLinearGradient(0, -mouthH, 0, r * 0.12);
+      mg.addColorStop(0, '#190805'); mg.addColorStop(1, '#5c1d14');
+      ctx.fillStyle = mg;
+      ctx.beginPath(); ctx.roundRect(-r * 0.82, -mouthH + r * 0.06, r * 1.64, mouthH + r * 0.12, r * 0.12); ctx.fill();
+      ctx.fillStyle = 'rgba(255,96,72,0.22)';
+      ctx.beginPath(); ctx.ellipse(0, -mouthH * 0.44, r * 0.34, mouthH * 0.24, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#c0403f';
-      ctx.beginPath(); ctx.ellipse(0, r * 0.02, r * 0.36, r * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(r * 0.08, -mouthH * 0.16 + r * 0.06, r * 0.3, r * 0.12, 0.12, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.fillStyle = '#8a5528'; ctx.strokeStyle = '#2e1d0e'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.roundRect(-r * 0.86, -r * 0.24, r * 1.72, r * 1.04, r * 0.16); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#b37436';
-    ctx.beginPath(); ctx.roundRect(-r * 0.78, -r * 0.16, r * 1.56, r * 0.34, r * 0.1); ctx.fill();
+    // 箱体（木纹渐变）
+    const wood = ctx.createLinearGradient(0, -r * 0.22, 0, r * 0.86);
+    wood.addColorStop(0, '#a86a32'); wood.addColorStop(0.55, '#8a5528'); wood.addColorStop(1, '#5d3517');
+    ctx.fillStyle = wood; ctx.strokeStyle = '#2b1a0c'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(-r * 0.88, -r * 0.22, r * 1.76, r * 1.06, r * 0.14); ctx.fill(); ctx.stroke();
+    // 木板拼缝
+    ctx.strokeStyle = 'rgba(44,24,10,0.55)'; ctx.lineWidth = 1;
+    for (let k = 0; k < 2; k++) {
+      const yy = r * (0.12 + k * 0.34);
+      ctx.beginPath(); ctx.moveTo(-r * 0.82, yy); ctx.lineTo(r * 0.82, yy); ctx.stroke();
+    }
+    // 底部铁艺箍 + 金边
+    ctx.fillStyle = '#6f4a24';
+    ctx.fillRect(-r * 0.86, r * 0.62, r * 1.72, r * 0.16);
+    ctx.fillStyle = '#d9b56a'; ctx.strokeStyle = '#5c3f18'; ctx.lineWidth = 1.1;
+    ctx.fillRect(-r * 0.86, r * 0.6, r * 1.72, r * 0.07);
+    ctx.fillRect(-r * 0.86, r * 0.76, r * 1.72, r * 0.05);
+    for (const sx of [-1, 1]) {              // 左右金属包角
+      ctx.fillStyle = '#c9a25e'; ctx.strokeStyle = '#54401e'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(sx > 0 ? r * 0.68 : -r * 0.88, r * 0.6, r * 0.2, r * 0.34, r * 0.05); ctx.fill(); ctx.stroke();
+    }
+    // 正面锁扣
     ctx.fillStyle = '#d9b56a'; ctx.strokeStyle = '#5c3f18'; ctx.lineWidth = 1.2;
-    ctx.fillRect(-r * 0.12, -r * 0.2, r * 0.24, r * 0.96);
-    ctx.beginPath(); ctx.arc(0, r * 0.22, r * 0.14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#f3ead2'; ctx.strokeStyle = '#6b5a3a'; ctx.lineWidth = 0.8;
-    for (let i = -2; i <= 2; i++) {          // 下排牙齿
-      const tx = i * r * 0.28;
-      ctx.beginPath(); ctx.moveTo(tx - r * 0.11, -r * 0.2); ctx.lineTo(tx, -r * 0.44 - open * r * 0.1); ctx.lineTo(tx + r * 0.11, -r * 0.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(-r * 0.11, r * 0.06, r * 0.22, r * 0.3, r * 0.05); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#5a3d12';
+    ctx.beginPath(); ctx.arc(0, r * 0.2, r * 0.055, 0, Math.PI * 2); ctx.fill();
+    // 下排牙齿（箱体上缘）
+    ctx.fillStyle = '#f7efd8'; ctx.strokeStyle = '#6b5a3a'; ctx.lineWidth = 0.8;
+    for (let i = -2; i <= 2; i++) {
+      const tx = i * r * 0.3;
+      const th = r * (0.2 + open * 0.12);
+      ctx.beginPath(); ctx.moveTo(tx - r * 0.11, -r * 0.18); ctx.lineTo(tx, -r * 0.18 - th); ctx.lineTo(tx + r * 0.11, -r * 0.18); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
-    ctx.save();                               // 盖子绕后侧铰链旋转开合
-    ctx.translate(-r * 0.84, -r * 0.26);
-    ctx.rotate(-open * 1.05);
-    ctx.fillStyle = '#a56e34'; ctx.strokeStyle = '#2e1d0e'; ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.roundRect(0, -r * 0.62, r * 1.68, r * 0.62, r * 0.16); ctx.fill(); ctx.stroke();
+    // 盖子（绕后侧铰链旋转；咬合瞬间快速闭合）
+    ctx.save();
+    ctx.translate(-r * 0.86, -r * 0.24);
+    ctx.rotate(-open * (1.08 + 0.14 * snap));
+    const lidGrad = ctx.createLinearGradient(0, -r * 0.64, 0, 0);
+    lidGrad.addColorStop(0, '#c17f3c'); lidGrad.addColorStop(1, '#96602c');
+    ctx.fillStyle = lidGrad; ctx.strokeStyle = '#2b1a0c'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(0, -r * 0.62, r * 1.74, r * 0.64, r * 0.16); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#d9b56a';
-    ctx.fillRect(r * 0.72, -r * 0.56, r * 0.24, r * 0.56);
-    ctx.fillStyle = '#f3ead2'; ctx.strokeStyle = '#6b5a3a'; ctx.lineWidth = 0.8;
-    for (let i = 0; i < 5; i++) {             // 上排牙齿（盖子下缘）
-      const tx = r * 0.22 + i * r * 0.29;
-      ctx.beginPath(); ctx.moveTo(tx - r * 0.10, 0); ctx.lineTo(tx, r * 0.24); ctx.lineTo(tx + r * 0.10, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillRect(r * 0.74, -r * 0.58, r * 0.22, r * 0.58);
+    ctx.fillStyle = 'rgba(255,235,190,0.28)';
+    ctx.beginPath(); ctx.roundRect(r * 0.12, -r * 0.56, r * 1.45, r * 0.16, r * 0.07); ctx.fill();
+    // 上排牙齿（盖子下缘）
+    ctx.fillStyle = '#f7efd8'; ctx.strokeStyle = '#6b5a3a'; ctx.lineWidth = 0.8;
+    for (let i = 0; i < 5; i++) {
+      const tx = r * 0.2 + i * r * 0.3;
+      ctx.beginPath(); ctx.moveTo(tx - r * 0.1, 0); ctx.lineTo(tx, r * 0.26); ctx.lineTo(tx + r * 0.1, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
-    const eyeGlow = 0.65 + 0.35 * Math.sin(gameTime * 9) * (open > 0.2 ? 1 : 0.4);
-    ctx.fillStyle = `rgba(255,210,90,${eyeGlow.toFixed(3)})`;
-    ctx.beginPath(); ctx.ellipse(r * 0.52, -r * 0.32, r * 0.12, r * 0.14, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(r * 1.14, -r * 0.32, r * 0.12, r * 0.14, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#7a240c';
-    ctx.beginPath(); ctx.arc(r * 0.55, -r * 0.32, r * 0.055, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(r * 1.17, -r * 0.32, r * 0.055, 0, Math.PI * 2); ctx.fill();
+    // 眼睛（前摇 / 张口时发亮，咬合瞬间眯起）
+    const eyeOpen = 1 - biteFlash * 0.65;
+    const eyeGlow = 0.6 + 0.4 * Math.sin(t * (e.swingT > 0 ? 18 : 9)) * (open > 0.2 ? 1 : 0.45);
+    for (const exx of [r * 0.58, r * 1.1]) {
+      ctx.fillStyle = `rgba(255,210,90,${eyeGlow.toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(exx, -r * 0.34, r * 0.13, r * 0.15 * eyeOpen, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#7a240c';
+      ctx.beginPath(); ctx.arc(exx + r * 0.03, -r * 0.34, r * 0.055 * eyeOpen + 0.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    // 咬合瞬间冲击线（口腔正面迸出）
+    if (biteFlash > 0.02) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(255,236,190,${(biteFlash * 0.9).toFixed(3)})`;
+      ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      for (let k = 0; k < 3; k++) {
+        const a = -1.0 + k * 0.34;
+        const r0 = r * 0.55, r1 = r * (1.0 + 0.3 * biteFlash);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r0, r * 0.08 + Math.sin(a) * r0);
+        ctx.lineTo(Math.cos(a) * r1, r * 0.08 + Math.sin(a) * r1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.restore();
   } else if (e.type === 'boss') {
     ellipse(0, 0, r*.98, r*.92);

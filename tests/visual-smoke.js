@@ -5090,10 +5090,10 @@ async function visualChecks() {
 
     // ==================== V1.39：武器初始数值微调 + 怪物成长线性化 ====================
     assert(WEAPON_DEFS.rifle.dmg === 16 && WEAPON_DEFS.rifle.speed === 610 && WEAPON_DEFS.rifle.reload === 1.0
-      && WEAPON_DEFS.shotgun.dmg === 6.5 && WEAPON_DEFS.shotgun.speed === 560 && WEAPON_DEFS.shotgun.reload === 1.5
+      && WEAPON_DEFS.shotgun.dmg === 5.5 && WEAPON_DEFS.shotgun.speed === 560 && WEAPON_DEFS.shotgun.reload === 1.5
       && WEAPON_DEFS.laser.dmg === 7.5 && WEAPON_DEFS.laser.speed === 800 && WEAPON_DEFS.laser.reload === 0.45
       && WEAPON_DEFS.sniper.dmg === 34 && WEAPON_DEFS.sniper.speed === 1090 && WEAPON_DEFS.sniper.reload === 2.2,
-      'V1.55 武器初始值：散弹单颗 7 → 6.5（6 发一轮 39）、弹速 560；狙击伤害 34/间隔 2.2、机枪伤害 7.5/弹速 800；V1.47 步枪回调为 16；V1.49 机枪间隔 0.4 → 0.45');
+      'V1.55 武器初始值：散弹单颗 7 → 6.5、弹速 560；V1.85 散弹单颗 6.5 → 5.5（6 发一轮 39 → 33）；狙击 34/2.2、机枪 7.5/800；步枪 16');
     visualSetup(); reset(); state = 'playing';
     wave = 1; bossKills = 0;
     assert(Math.abs(enemyHpScale() - 1) < 1e-9 && Math.abs(enemyDmgScale() - 1) < 1e-9 && Math.abs(xpScale() - 1) < 1e-9,
@@ -5409,8 +5409,8 @@ async function visualChecks() {
     enemies = []; enemyBullets = []; bullets = [];
     const v173bChainSt = pet.skills.chain;
     assert(petSkillAreaMul(PET_SKILLS.thunder[0], v173bChainSt) === 1
-      && Math.abs(petPowerOf(PET_SKILLS.thunder[0], v173bChainSt) - v173bChainSt.power * 1.3) < 1e-9,
-      'V1.73 无范围技能补偿：连锁闪电不吃范围，改为每点额外伤害 +10%（3 点：1.45 × 1.3）');
+      && Math.abs(petPowerOf(PET_SKILLS.thunder[0], v173bChainSt) - v173bChainSt.power * 1.3 * 1.3) < 1e-9,
+      'V1.73/V1.85 无范围 / 无持续技能补偿：连锁闪电每点额外伤害 +10% ×2（3 点：1.45 × 1.3 × 1.3）');
 
     // 10) 渲染：雷电虫新模型 / 弹幕者新弹幕 / 剑气溅射（无剑冢时也能画）
     visualSetup(); state = 'playing';
@@ -6532,17 +6532,17 @@ async function visualChecks() {
     updateMimic(v178Mim, soldiers[0], MIMIC_CFG.revealTime + 0.01);
     assert(v178Mim.r === MIMIC_CFG.r && v178Mim.revealT <= 0,
       'V1.78 宝箱怪：开盖后瞬间变大到 28 半径并进入战斗');
-    // 撕咬：一口两口，每口叠 1 层咬伤（-6%/层）
+    // 撕咬：V1.85 每轮 3 口快速开合，每口叠 1 层咬伤（8%/层）
     v178Mim.x = 800; v178Mim.y = 800; squad.x = 800; squad.y = 815; soldiers.forEach(s => { s.x = 800; s.y = 815; });
     squadHp = squadMaxHp = 200; squad.shield = 0; squad.shieldMax = 0; squad.invulnT = 0;
     squad.mimicStacks = 0; squad.mimicSlowT = 0; squad.freezeT = 0; squad.freezeCd = 0;
     stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
     v178Mim.atkCd = 0; v178Mim.swingT = 0; v178Mim.chompLeft = 0; v178Mim.chompT = 0;
     for (let i = 0; i < 60; i++) updateMimic(v178Mim, soldiers[0], 1 / 60);
-    assert(squad.mimicStacks === 2 && Math.abs(playerSlowMul() - (1 - MIMIC_CFG.slowPct * 2)) < 1e-9 && squadHp < 200,
-      'V1.78/V1.83 宝箱怪：连续撕咬 2 口叠 2 层咬伤（每层 -8% 移速）并造成伤害');
-    assert(activeForestBuffs().includes('player-mimic') && buffLiveStatus('player-mimic').badge === '-16%',
-      'V1.78/V1.83 宝箱怪：咬伤减速进入 Buff 栏并显示角标（-16%）');
+    assert(squad.mimicStacks === MIMIC_CFG.stackMax && Math.abs(playerSlowMul() - (1 - MIMIC_CFG.slowPct * 4)) < 1e-9 && squadHp < 200,
+      'V1.78/V1.83/V1.85 宝箱怪：1 秒内快速连续撕咬叠满 4 层咬伤（每层 -8% 移速）并造成伤害');
+    assert(activeForestBuffs().includes('player-mimic') && buffLiveStatus('player-mimic').badge === '-32%',
+      'V1.78/V1.83/V1.85 宝箱怪：咬伤减速进入 Buff 栏并显示角标（-32%）');
     // 上限 4 层
     for (let i = 0; i < 6; i++) applyMimicSlow(soldiers[0]);
     assert(squad.mimicStacks === MIMIC_CFG.stackMax && Math.abs(playerSlowMul() - (1 - MIMIC_CFG.slowPct * 4)) < 1e-9,
@@ -7483,9 +7483,10 @@ async function visualChecks() {
 
     // ==================== V1.83：随机天气 / 地形保留 / 宝箱怪快速撕咬 / 玩家负面表现 ====================
     // 1) 宝箱怪：快速撕咬（前摇 / 间隔 / 两口间隔 / 追击倍率）+ 持续叠加减速
-    assert(MIMIC_CFG.wind === 0.22 && MIMIC_CFG.atkCd === 0.42 && MIMIC_CFG.chompGap === 0.12
-      && MIMIC_CFG.chaseMul === 1.2 && MIMIC_CFG.slowPct === 0.08 && MIMIC_CFG.stackMax === 4,
-      'V1.83 宝箱怪：快速撕咬（前摇 0.22s / 间隔 0.42s / 两口 0.12s / 追击 ×1.2），咬伤每层 8%（4 层 -32%）');
+    assert(MIMIC_CFG.wind === 0.16 && MIMIC_CFG.atkCd === 0.28 && MIMIC_CFG.chompGap === 0.09
+      && MIMIC_CFG.chomps === 3 && MIMIC_CFG.chaseMul === 1.25 && MIMIC_CFG.slowPct === 0.08 && MIMIC_CFG.stackMax === 4
+      && ENEMY_TYPES.mimic.hp === 320 && ENEMY_TYPES.mimic.dmg === 10,
+      'V1.85 宝箱怪：高攻速低伤害高血量（前摇 0.16s / 每轮 3 口 0.09s 间隔 / 轮间隔 0.28s / 追击 ×1.25；血量 320、单口 10）');
     v179Reset(5); enemies = []; obstacles = []; enemyStrikes = [];
     squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
     squad.invulnT = 0; squad.mimicStacks = 0; squad.mimicSlowT = 0; squadHp = squadMaxHp = 500;
@@ -7767,6 +7768,113 @@ async function visualChecks() {
     try { render(); } catch (err) { v184RenderErr = String((err && err.message) || err); }
     assert(v184RenderErr === '', 'V1.84 渲染：场景事件滤镜 / 三种场景落点 / 熔核行刑者与寒霜督军模型不抛错');
     sceneId = 'forest'; sceneEventId = ''; sceneEventT = 0; sceneEventDur = 0; enemyStrikes = []; enemies = [];
+
+    // ==================== V1.85：镰刀碰撞箱 / 散弹削弱 / 飞剑前期 / 宝箱怪 / 雷电虫 / 宠物路线 / 减速表现 ====================
+    // 1) 镰刀碰撞箱：按真实月牙多边形做圆-多边形判定（刀尖间空隙不再误伤）
+    {
+      const v185R = SUMMON_DEFS.scythe.size * 1.36, v185r = SUMMON_DEFS.scythe.size * 0.55;
+      const v185Cx = 800, v185Cy = 800, v185Ang = -Math.PI / 2;
+      const v185D = v185r * 1.05, v185A = 1.25;
+      const v185MissX = v185Cx + Math.cos(v185A) * v185D, v185MissY = v185Cy + Math.sin(v185A) * v185D;
+      const v185HitX = v185Cx + (v185R + v185r) / 2, v185HitY = v185Cy;
+      assert(!scytheBladeTouch(v185Cx, v185Cy, v185Ang, v185R, v185r, v185MissX, v185MissY, 1)
+        && scytheBladeTouch(v185Cx, v185Cy, v185Ang, v185R, v185r, v185HitX, v185HitY, 1)
+        && SUMMON_DEFS.scythe.hitCd === 0.16,
+        'V1.85 镰刀碰撞箱：真实月牙多边形判定（刀尖间空隙不误伤、刀身内命中），碰撞箱随刀身大小缩放');
+    }
+    // 2) 散弹单颗伤害 -1
+    assert(WEAPON_DEFS.shotgun.dmg === 5.5 && Math.abs(WEAPON_DEFS.shotgun.dmg * WEAPON_DEFS.shotgun.baseCount - 33) < 1e-9,
+      'V1.85 散弹削弱：单颗 6.5 → 5.5（6 发满喷 39 → 33；110px 内 ×1.4：54.6 → 46.2；衰减后 ×0.35：13.65 → 11.55）');
+    // 3) 飞剑前期数值增强
+    assert(SUMMON_DEFS.sword.dmg === 10 && SUMMON_DEFS.sword.hitCd === 0.52 && SUMMON_DEFS.sword.speed === 450
+      && SUMMON_DEFS.sword.range === 330 && SUMMON_DEFS.sword.orbitSpeed === 2.3 && SUMMON_DEFS.sword.exitTime === 0.2,
+      'V1.85 飞剑前期增强：速度 380→450 / 命中冷却 0.6→0.52 / 射程 300→330 / 环绕 2.0→2.3 / 滑行 0.22→0.20（伤害保持 10）');
+    // 4) 宝箱怪：高攻速低伤害高血量 + 快速连续开合 + 美术阶段
+    v179Reset(5); enemies = []; obstacles = []; enemyStrikes = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    squad.invulnT = 0; squad.mimicStacks = 0; squad.mimicSlowT = 0; squadHp = squadMaxHp = 100; squad.shield = 10000; squad.shieldMax = 10000;
+    stats.dodge = 0; stats.damageTaken = 1; stats.atomicGuard = false; stats.lifesteal = 0; squad.altarPacts = {};
+    spawnEnemy('mimic', 800, 815);
+    const v185Mim = enemies[enemies.length - 1];
+    v185Mim.revealT = 0; v185Mim.r = MIMIC_CFG.r; v185Mim.atkCd = 0; v185Mim.swingT = 0; v185Mim.chompLeft = 0; v185Mim.chompT = 0;
+    let v185Bites = 0;
+    for (let i = 0; i < 180; i++) {
+      const sh0 = squad.shield;
+      updateMimic(v185Mim, soldiers[0], 1 / 60);
+      if (squad.shield < sh0) v185Bites++;
+    }
+    assert(v185Bites >= 10 && squad.mimicStacks === MIMIC_CFG.stackMax && ENEMY_TYPES.mimic.hp === 320 && ENEMY_TYPES.mimic.dmg === 10,
+      'V1.85 宝箱怪：3 秒内快速连续开合撕咬 ' + v185Bites + ' 口并叠满 4 层咬伤（-32%）；血量 260→320 / 单口 15→10');
+    let v185MimErr = '';
+    try {
+      v185Mim.swingT = MIMIC_CFG.wind * 0.6; v185Mim.chompLeft = 0; render();
+      v185Mim.swingT = 0; v185Mim.chompLeft = 2; v185Mim.chompT = 0.01; render();
+      v185Mim.chompT = MIMIC_CFG.chompGap; render();
+    } catch (err) { v185MimErr = String((err && err.message) || err); }
+    assert(v185MimErr === '', 'V1.85 宝箱怪美术：前摇张大 / 咬合瞬间 / 张口阶段渲染不抛错');
+    // 5) 雷电虫雷电场：跟随可见编队中心（与镰刀同锚点）+ 持续加成 + 表现渲染
+    visualSetup(); state = 'playing';
+    meta.unlocked.pets = ['none', 'dragon', 'thunder', 'frost', 'fairy']; meta.equipped.pet = 'thunder';
+    meta.petDev.thunder = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { field: 3 }, skillPick: 'field' };
+    startGame(); state = 'playing';
+    enemies = []; petFx = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    const v185FieldOk = castPetSkill(PET_SKILLS.thunder[1], pet.skills.field);
+    const v185Field = petFx.find(f => f.kind === 'field');
+    squad.x = 1200; squad.y = 1200; soldiers.forEach(s => { s.x = 1300; s.y = 1200; });
+    updatePetFx(1 / 60);
+    const v185An = scytheAnchor();
+    assert(v185FieldOk && !!v185Field && Math.abs(v185Field.x - v185An.x) < 1e-6 && Math.abs(v185Field.y - v185An.y) < 1e-6
+      && Math.abs(v185Field.x - squad.x) > 20
+      && Math.abs(v185Field.maxLife - PET_SKILLS.thunder[1].dur * 1.3) < 1e-9,
+      'V1.85 雷电虫：雷电场跟随可见编队中心（与镰刀同锚点，不再落后于 squad）且持续 4s ×1.3 = 5.2s');
+    petFx.push(
+      { kind: 'storm', x: 800, y: 800, span: 200, r: 80, life: 1.2, maxLife: 1.5, next: 0, every: 0.13, left: 10, dmg: 10, stunChance: 0.35, stunTime: 0.6, color: '#9de0ff' },
+      { kind: 'bolt', x: 820, y: 800, life: 0.15, maxLife: 0.2, color: '#9de0ff' },
+      { kind: 'arc', x1: 700, y1: 800, x2: 830, y2: 810, life: 0.2, maxLife: 0.24, color: '#9de0ff', wide: true },
+      { kind: 'field', x: 800, y: 800, r: 150, life: 3, maxLife: 5, tick: 0, tickEvery: 0.5, dmg: 4, slowMul: 0.45, slowTime: 1, freezeChance: 0.12, freezeTime: 1, color: '#8fe3ff' });
+    let v185PetFxErr = '';
+    try { render(); } catch (err) { v185PetFxErr = String((err && err.message) || err); }
+    assert(v185PetFxErr === '', 'V1.85 雷电虫表现：雷电场 / 雷暴区域 / 落雷 / 连锁电弧渲染不抛错');
+    petFx = [];
+    // 6) 宠物升级路线：持续 / 范围各 +10% 每点；缺失项给额外伤害 +10% 补偿；强化卡同时作用范围与持续
+    assert(PET_DEV_CFG.durationPerPoint === 0.10 && PET_DEV_CFG.nonDurationPerPoint === 0.10
+      && PET_TREES.dragon.find(n => n.id === 'breath').desc.includes('范围 +10%')
+      && PET_TREES.dragon.find(n => n.id === 'breath').desc.includes('持续 +10%')
+      && PET_TREES.fairy.find(n => n.id === 'fireball').desc.includes('无持续补偿：额外伤害 +10%')
+      && PET_TREES.thunder.find(n => n.id === 'chain').desc.includes('无范围补偿：额外伤害 +10%')
+      && PET_TREES.thunder.find(n => n.id === 'chain').desc.includes('无持续补偿：额外伤害 +10%'),
+      'V1.85 宠物升级路线：范围 / 持续各 +10%/点；无范围或无持续分别给额外伤害 +10% 补偿（两项都无则都吃）');
+    meta.equipped.pet = 'dragon';
+    meta.petDev.dragon = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { breath: 3 }, skillPick: 'breath' };
+    startGame(); state = 'playing';
+    enemies = []; petFx = []; pet.skillMods = {};
+    spawnEnemy('elite', squad.x + 200, squad.y, { affixes: [] });
+    const v185BreathSt = pet.skills.breath;
+    castPetSkill(PET_SKILLS.dragon[0], v185BreathSt);
+    const v185Cone = petFx.find(f => f.kind === 'cone');
+    assert(!!v185Cone && Math.abs(v185Cone.maxLife - PET_SKILLS.dragon[0].dur * 1.3) < 1e-9
+      && Math.abs(v185Cone.r - PET_SKILLS.dragon[0].range * 1.3) < 1e-9,
+      'V1.85 宠物专精（喷火）：3 点持续 2.4 → 3.12s / 范围 240 → 312');
+    pet.skillMods = { breath: { cd: 0, power: 1 } }; petFx = [];
+    castPetSkill(PET_SKILLS.dragon[0], v185BreathSt);
+    const v185Cone2 = petFx.find(f => f.kind === 'cone');
+    assert(!!v185Cone2 && Math.abs(v185Cone2.maxLife - PET_SKILLS.dragon[0].dur * 1.3 * 1.25) < 1e-9
+      && Math.abs(v185Cone2.r - PET_SKILLS.dragon[0].range * 1.3 * 1.25) < 1e-9,
+      'V1.85 宠物强化卡：伤害 / 范围 / 持续 +25% 同时作用于范围与持续（喷火 3.9s / 390px）');
+    const v185FireP = petPowerOf(PET_SKILLS.fairy[0], { lv: 3, power: 1.45 });
+    const v185StormP = petPowerOf(PET_SKILLS.thunder[2], { lv: 3, power: 1.45 });
+    const v185ChainP = petPowerOf(PET_SKILLS.thunder[0], { lv: 3, power: 1.45 });
+    assert(Math.abs(v185FireP - 1.45 * 1.3) < 1e-9 && Math.abs(v185StormP - 1.45 * 1.3) < 1e-9
+      && Math.abs(v185ChainP - 1.45 * 1.69) < 1e-9,
+      'V1.85 宠物无持续补偿：火球 / 豪火球 / 雷暴每点额外伤害 +10%；连锁闪电无范围无持续 → ×1.3×1.3');
+    // 7) 玩家减速表现：霜寒不再画整圈霜环（冰蓝罩衣 + 脚下薄霜 + 下落冰晶 + 肩侧冰棱）
+    squad.frostT = 3; squad.frostStacks = 2; squad.mimicStacks = 2; squad.mimicSlowT = 3;
+    let v185SlowErr = '';
+    try { render(); } catch (err) { v185SlowErr = String((err && err.message) || err); }
+    assert(v185SlowErr === '', 'V1.85 减速表现：霜寒去掉整圈霜环改为冰蓝罩衣 / 脚下薄霜 / 下落冰晶 / 肩侧冰棱，渲染不抛错');
+    squad.frostT = 0; squad.frostStacks = 0; squad.mimicStacks = 0; squad.mimicSlowT = 0; squad.shield = 0; squad.shieldMax = 0;
+    pet.skillMods = {};
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
