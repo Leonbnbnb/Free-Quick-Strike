@@ -1697,10 +1697,14 @@ const WEATHER_DEFS = {
   spirit_wind: { name: '灵风', color: '#9be0c8', desc: '每 6 秒改变风向；所有子弹（敌我）受到约 110 px/s² 的侧向加速度；不生成天气元素。' },
 };
 const WEATHER_CFG = {
-  // V1.83：像真实天气一样随机 —— 第 8 波起每个合格波次独立掷一次 chancePerWave，结束后至少隔 minGapWaves 波再掷
-  fromWave: 8, chancePerWave: 0.07, minGapWaves: 2,
-  // 时长：50% 短 8~20s / 30% 中 20~45s / 15% 长 45~90s / 5% 超长「连日」90~240s（约 4.5~12 波）
-  minDur: 8, shortMax: 20, midMax: 45, longMax: 90, maxDur: 240,
+  // V1.86：像 MC 一样不可预测的天气 —— 第 8 波起每个合格波次独立掷 4%（盲咒 ×1.5 = 6%），无冷却波次；
+  //   进行中的天气在每次进入新一波时也有 28% 概率散掉、6% 概率直接换成另一种；
+  //   持续时长改为逐秒几何随机（每 1 秒 3.5% 概率结束，平均约 35 秒、最早 8 秒、最长 240 秒），没有固定档位。
+  fromWave: 8, chancePerWave: 0.04, minGapWaves: 0,
+  waveEndChance: 0.28, waveSwapChance: 0.06,
+  minDur: 8, maxDur: 240, durStepSec: 1, durStepEnd: 0.035,
+  // 旧字段（V1.83 的四档时长）保留不再使用，避免旧测试 / 旧读数引用报错
+  shortMax: 20, midMax: 45, longMax: 90,
   maxMobs: 4, paralyzeTime: 0.35, paralyzeCd: 1.5, markTime: 6,
   thunder: {
     interval: 2.2, r: 56, warn: 0.8, dmgBase: 10, dmgPerWave: 0.8, para: 0.12,
@@ -1867,14 +1871,15 @@ const WEAPON_DEFS = {
   // V1.39：步枪弹伤/弹速下调约 5%；散弹回调 7×6 / 560；狙击枪伤害回调 34；机枪伤害再次下调至 7.5；弹速与射速仍为下调后的值
   // V1.47：步枪单发伤害回调为 16（DPS 16.0）；补强改由弱点概率 25% → 35% 承担
   // V1.49：机枪白板射速下调（间隔 0.4 → 0.45，DPS 18.75 → 16.67）
-  rifle:  { name: '步枪', cost: 0, desc: '单发直射', affixCount: 3, dmg: 16, reload: 1.0, speed: 610, range: 380, color: '#ffe066', baseCount: 1 },
-  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸', affixCount: 3, dmg: 5.5, reload: 1.5, speed: 560, range: 300, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）；V1.55：单颗伤害 7 → 6.5；V1.85：单颗伤害 6.5 → 5.5（削弱散弹）
-  laser:  { name: '机枪', cost: 900, desc: '高速连射', affixCount: 3, dmg: 7.5, reload: 0.45, speed: 800, range: 420, color: '#ff4d8d', baseCount: 1 },
-  sniper: { name: '狙击枪', cost: 1200, desc: '高额单发伤害 · 自带穿透 · 射速很慢', affixCount: 3, dmg: 34, reload: 2.2, speed: 1090, range: 520, color: '#c8b3ff', baseCount: 1, pierce: 1, tracer: true },
+  // V1.86：按武器定位重设攻击范围 —— 步枪中距离均衡、散弹近距离、机枪中近距离、狙击枪远距离
+  rifle:  { name: '步枪', cost: 0, desc: '单发直射 · 中距离均衡', affixCount: 3, dmg: 16, reload: 1.0, speed: 610, range: 420, color: '#ffe066', baseCount: 1 },
+  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸 · 近距离', affixCount: 3, dmg: 5.5, reload: 1.5, speed: 560, range: 280, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）；V1.55：单颗伤害 7 → 6.5；V1.85：单颗伤害 6.5 → 5.5（削弱散弹）
+  laser:  { name: '机枪', cost: 900, desc: '高速连射 · 中近距离压制', affixCount: 3, dmg: 7.5, reload: 0.45, speed: 800, range: 360, color: '#ff4d8d', baseCount: 1 },
+  sniper: { name: '狙击枪', cost: 1200, desc: '高额单发伤害 · 自带穿透 · 超远射程', affixCount: 3, dmg: 34, reload: 2.2, speed: 1090, range: 720, color: '#c8b3ff', baseCount: 1, pierce: 1, tracer: true },
   // V1.73：鲜血祭坛专属武器（仅能在祭坛用 20% 生命换取，不在商店 / 装备页出现）
   // V1.80：数值与机制全面加强（血月弩：双发穿透 + 月蚀追击；祭焰炮：爆裂 + 余烬回响）
-  bloodbow: { name: '血月弩', cost: 0, desc: '祭坛专属 · 双发穿透弩矢 · 月蚀追击（同一目标 1.2s 内连中两箭触发 40% 月牙追击）', affixCount: 3, dmg: 12, reload: 0.85, speed: 860, range: 460, color: '#ff7b9c', baseCount: 2, spread: 0.08, pierce: 2, altarOnly: true },
-  pyre:     { name: '祭焰炮', cost: 0, desc: '祭坛专属 · 高伤爆裂弹 · 余烬回响（爆炸留下余烬持续火伤 + 对已点燃目标爆炸 +25%）', affixCount: 3, dmg: 34, reload: 1.65, speed: 620, range: 460, color: '#ff9d4d', baseCount: 1, aoe: 76, burnDps: 6, burnTime: 2.0, tracer: true, altarOnly: true },
+  bloodbow: { name: '血月弩', cost: 0, desc: '祭坛专属 · 双发穿透弩矢 · 中远距离精准射击 · 月蚀追击（同一目标 1.2s 内连中两箭触发 40% 月牙追击）', affixCount: 3, dmg: 12, reload: 0.85, speed: 860, range: 520, color: '#ff7b9c', baseCount: 2, spread: 0.08, pierce: 2, altarOnly: true },
+  pyre:     { name: '祭焰炮', cost: 0, desc: '祭坛专属 · 高伤爆裂弹 · 中距离范围炮击 · 余烬回响（爆炸留下余烬持续火伤 + 对已点燃目标爆炸 +25%）', affixCount: 3, dmg: 34, reload: 1.65, speed: 620, range: 440, color: '#ff9d4d', baseCount: 1, aoe: 76, burnDps: 6, burnTime: 2.0, tracer: true, altarOnly: true },
 };
 // V1.80 祭坛双武器被动 / 专属卡参数
 const BLOODBOW_CFG = { eclipseWindow: 1.2, eclipsePct: 0.4, eclipseCd: 1.5, extraPct: 0.8, extraEclipseMul: 1.25 };
@@ -1966,11 +1971,12 @@ const POWER_DEFS = Object.assign({}, ELEMENT_DEFS, SUMMON_DEFS);
 // elem 决定普攻附带的状态：fire 点燃 / lightning 麻痹（短暂定身）/ ice 减速
 // 局外养成路线见 PET_TREES：普攻强化 + 3 个技能节点（等级前置），技能本体在局内攒满能量才释放。
 // V1.28：宠物定位为「辅助」—— 普攻与技能基础值整体下调约 40%（见 docs/需求方案.md 4.4 的实测 DPS）。
+// V1.86：按宠物定位重设攻击范围 —— 龙蛋中距离（喷火 240）、火焰精灵远距离（火球 380）、雷电虫最远（雷电 420）、冰冻精灵近距离控场（320）
 const PET_DEFS = {
-  dragon:  { name: '龙蛋',     elem: 'fire',      dmg: 5, range: 360, shootInterval: 1.0,  bulletSpeed: 420, color: '#ff8a5c', burnDps: 4, burnTime: 1 },
-  fairy:   { name: '火焰精灵', elem: 'fire',      dmg: 4, range: 340, shootInterval: 0.6,  bulletSpeed: 460, color: '#ffb347', burnDps: 3, burnTime: 0.8 },
-  thunder: { name: '雷电虫',   elem: 'lightning', dmg: 4, range: 380, shootInterval: 0.85, bulletSpeed: 520, color: '#9de0ff', chainMax: 2, chainFalloff: 0.6, stunChance: 0.25, stunTime: 0.45 },
-  frost:   { name: '冰冻精灵', elem: 'ice',       dmg: 4, range: 360, shootInterval: 0.9,  bulletSpeed: 440, color: '#8fe3ff', slowMul: 0.6, slowTime: 1.6, freezeChance: 0.12, freezeTime: 0.9 },
+  dragon:  { name: '龙蛋',     elem: 'fire',      dmg: 5, range: 340, shootInterval: 1.0,  bulletSpeed: 420, color: '#ff8a5c', burnDps: 4, burnTime: 1 },
+  fairy:   { name: '火焰精灵', elem: 'fire',      dmg: 4, range: 380, shootInterval: 0.6,  bulletSpeed: 460, color: '#ffb347', burnDps: 3, burnTime: 0.8 },
+  thunder: { name: '雷电虫',   elem: 'lightning', dmg: 4, range: 420, shootInterval: 0.85, bulletSpeed: 520, color: '#9de0ff', chainMax: 2, chainFalloff: 0.6, stunChance: 0.25, stunTime: 0.45 },
+  frost:   { name: '冰冻精灵', elem: 'ice',       dmg: 4, range: 320, shootInterval: 0.9,  bulletSpeed: 440, color: '#8fe3ff', slowMul: 0.6, slowTime: 1.6, freezeChance: 0.12, freezeTime: 0.9 },
 };
 
 // 宠物技能（每只 3 个，局外「天赋树加点解锁」）
@@ -1984,18 +1990,18 @@ const PET_SKILLS = {
     { id: 'awe',     name: '龙威',   req: 10, cd: 30, r: 260, dur: 6, tick: 2, vuln: 0.5, desc: '大招：周期性威慑周围敌人并标记它们，宠物与玩家对被标记的敌人造成 1.5 倍伤害' },
   ],
   fairy: [
-    { id: 'fireball', name: '火球',   req: 3,  cd: 5,  dmg: 13, burnDps: 4, aoe: 90, desc: '甩出一枚火球，落点小范围爆炸并点燃' },
-    { id: 'lava',     name: '熔岩',   req: 6,  cd: 10, dmg: 4,  burnDps: 4, r: 95, dur: 6, tick: 0.5, desc: '在目标敌人脚下铺开熔岩，持续 6 秒：每 0.5 秒造成火焰伤害并点燃' },
-    { id: 'meteor',   name: '豪火球', req: 10, cd: 30, dmg: 24, burnDps: 6, r: 165, desc: '大招：从空中砸下大火球，落点大范围一次性火焰爆炸并点燃' },
+    { id: 'fireball', name: '火球',   req: 3,  cd: 5,  dmg: 13, range: 380, burnDps: 4, aoe: 90, desc: '甩出一枚火球，落点小范围爆炸并点燃' },
+    { id: 'lava',     name: '熔岩',   req: 6,  cd: 10, dmg: 4,  range: 360, burnDps: 4, r: 95, dur: 6, tick: 0.5, desc: '在目标敌人脚下铺开熔岩，持续 6 秒：每 0.5 秒造成火焰伤害并点燃' },
+    { id: 'meteor',   name: '豪火球', req: 10, cd: 30, dmg: 24, range: 400, burnDps: 6, r: 165, desc: '大招：从空中砸下大火球，落点大范围一次性火焰爆炸并点燃' },
   ],
   thunder: [
-    { id: 'chain', name: '连锁闪电', req: 3,  cd: 6,  dmg: 12, range: 340, jumps: 4, jumpFalloff: 0.7, stunChance: 0.4, stunTime: 0.6, desc: '向最近敌人放出一道连锁闪电，在最多 4 个敌人之间弹跳（每跳伤害 ×0.7），命中后 40% 概率麻痹 0.6s' },
+    { id: 'chain', name: '连锁闪电', req: 3,  cd: 6,  dmg: 12, range: 400, jumps: 4, jumpFalloff: 0.7, stunChance: 0.4, stunTime: 0.6, desc: '向最近敌人放出一道连锁闪电，在最多 4 个敌人之间弹跳（每跳伤害 ×0.7），命中后 40% 概率麻痹 0.6s' },
     { id: 'field', name: '雷电场',   req: 6,  cd: 12, dmg: 4,  r: 160, dur: 4, tick: 0.5, slowMul: 0.5, slowTime: 0.8, stunChance: 0.25, stunTime: 0.4, desc: '自身周围张开电圈（跟着部队走），持续 4 秒：每 0.5 秒造成电击伤害并减速 50%，每次有 25% 概率麻痹 0.4s' },
     { id: 'storm', name: '雷暴',     req: 10, cd: 30, dmg: 14, r: 80, strikes: 10, span: 340, stunChance: 0.35, stunTime: 0.6, desc: '大招：在周围连续落下 10 道雷，每道小范围电击伤害并有 35% 概率麻痹 0.6s' },
   ],
   frost: [
     { id: 'nova',   name: '霜冻新星', req: 3,  cd: 8,  dmg: 10, r: 180, freezeTime: 1.5, desc: '自身周围炸开寒潮：范围冰霜伤害并冻结敌人 1.5s' },
-    { id: 'chill',  name: '冰霜领域', req: 6,  cd: 12, dmg: 4,  r: 150, dur: 5, tick: 0.5, slowMul: 0.45, slowTime: 1.0, freezeChance: 0.12, freezeTime: 1.0, desc: '在敌人脚下铺开寒冰地带，持续 5 秒：每 0.5 秒造成冰霜伤害并减速 55%，每次有 12% 概率冻结 1s（≈每 1.5 秒 32%）' },
+    { id: 'chill',  name: '冰霜领域', req: 6,  cd: 12, dmg: 4,  range: 300, r: 150, dur: 5, tick: 0.5, slowMul: 0.45, slowTime: 1.0, freezeChance: 0.12, freezeTime: 1.0, desc: '在敌人脚下铺开寒冰地带，持续 5 秒：每 0.5 秒造成冰霜伤害并减速 55%，每次有 12% 概率冻结 1s（≈每 1.5 秒 32%）' },
     { id: 'zero',   name: '绝对零度', req: 10, cd: 30, dmg: 18, r: 320, freezeTime: 2.5, vuln: 0.3, dur: 6, desc: '大招：大范围冻结敌人 2.5s，并让它们 6 秒内受到的伤害提高 30%' },
   ],
 };
@@ -2671,6 +2677,10 @@ const SITE_EVENT = {
   hireBase: 150, hirePerBoss: 140, hirePerWave5: 70,
   healCost: 40, shieldCost: 70,
   rerollBase: 60, rerollPerBoss: 60, rerollPerWave5: 30,
+  // V1.86：商店新增「召唤契约 / 宠物秘药 / 生命上限」
+  summonBase: 200, summonPerBoss: 140, summonPerWave5: 60,
+  petBase: 140, petPerBoss: 100, petPerWave5: 50,
+  vitalityBase: 70, vitalityPerWave5: 30, vitalityPct: 0.15,
   altarCut: 0.20,          // V1.72：30% → 20%
   supplyHeal: 0.12, supplyShield: 15, supplyXpBase: 10, supplyCoin: 12,   // V1.75：补给金币 6 → 12
 };
@@ -2678,18 +2688,25 @@ const SITE_EVENT = {
 // V1.71：新增「赏金猎人」；玻璃大炮 / 背水一战 惩罚下调；背水一战改为「本局仅触发一次」的保命技；每局最多订立 2 张血契
 // V1.72：献祭改为 20% 当前上限；每次只亮 1 张血契（收下 / 放弃 / 重抽，重抽同样再扣 20% 当前上限，100 → 80 → 64）
 const ALTAR_PACTS = [
-  { id: 'lastStand', name: '背水一战', side: '移速 -30%；触发时清空护盾并 4 秒不回盾；触发后 2 秒禁疗',
+  { id: 'lastStand', tag: '保命', name: '背水一战', side: '移速 -30%；触发时清空护盾并 4 秒不回盾；触发后 2 秒禁疗',
     desc: '受到致命伤害时触发（本局仅一次）：生命立刻锁定为 1，0.8 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响击退距离较短），期间全局伤害 +60%；0.8 秒后生命停留在 1。' },
-  { id: 'bloodrage', name: '狂血', side: '受到伤害 +25%；治疗效果 -35%；拾取范围 -40%',
+  { id: 'bloodrage', tag: '通用', name: '狂血', side: '受到伤害 +25%；治疗效果 -35%；拾取范围 -40%',
     desc: '全局伤害 +50%。' },
-  { id: 'glasscannon', name: '玻璃大炮', side: '最大生命上限 -20%；受到伤害 +10%；移速 -10%；护盾恢复 -35%',
+  { id: 'glasscannon', tag: '武器', name: '玻璃大炮', side: '最大生命上限 -20%；受到伤害 +10%；移速 -10%；护盾恢复 -35%',
     desc: '枪械（武器子弹）伤害 +80%。' },
-  { id: 'grit', name: '愈战愈勇', side: '易伤体质：受到伤害 +20%；无法获得护盾（护盾上限 -100%）；无法获得无敌时间；后续不再出现护盾 / 受伤无敌类卡牌',
+  { id: 'grit', tag: '通用', name: '愈战愈勇', side: '易伤体质：受到伤害 +20%；无法获得护盾（护盾上限 -100%）；无法获得无敌时间；后续不再出现护盾 / 受伤无敌类卡牌',
     desc: '生命值越低，全局伤害越高：满血 ×1.0，生命每损失 1% 额外 +1.2%（空血 ×2.2）。' },
-  { id: 'bounty', name: '赏金猎人', side: '每累计获得 1000 金币，受到伤害 +1%（易伤）',
+  { id: 'bounty', tag: '经济', name: '赏金猎人', side: '每累计获得 1000 金币，受到伤害 +1%（易伤）',
     desc: '金币获取 +20%；木桶 / 箱子掉宝箱概率 20% → 35%、掉落金币 ×2；与商人交易 -20% 价格；本局每累计获得 500 金币，全局伤害 +1%。' },
-  { id: 'bloodbond', name: '饮血体质', side: '最大生命上限 -33%；渴血 10 秒内未回到 70% 生命 → 虚弱 6 秒（禁疗 + 受到伤害 +20%）；渴血每 60 秒只能触发一次',
+  { id: 'bloodbond', tag: '吸血', name: '饮血体质', side: '最大生命上限 -33%；渴血 10 秒内未回到 70% 生命 → 虚弱 6 秒（禁疗 + 受到伤害 +20%）；渴血每 60 秒只能触发一次',
     desc: '攻击命中获得额外 +10% 吸血（与嗜血同类相加）；生命值低于 20% 时进入「渴血」10 秒：本血契吸血加成翻倍（+20%）；10 秒内生命回到 70% 以上则避免虚弱。' },
+  // V1.86：新增「召唤物 / 宠物 / 反伤」三张血契，补齐随从路线
+  { id: 'beastmaster', tag: '召唤物', name: '兽王誓约', side: '武器伤害 -20%',
+    desc: '召唤物（镰刀 / 飞剑 / 雷电）伤害 +40%。' },
+  { id: 'pack', tag: '宠物', name: '兽群血契', side: '最大生命上限 -15%',
+    desc: '宠物伤害 +40%；宠物技能冷却 -15%。' },
+  { id: 'bramble', tag: '生存', name: '荆棘血契', side: '治疗效果 -25%；最大生命上限 -10%',
+    desc: '受到伤害时，对周围 70px 内敌人反弹该次伤害的 60%。' },
 ];
 // V1.71：每局最多订立 2 张血契（同一张只能拿一次）；标准 20 波本来只有第 8 / 16 波两座祭坛
 const ALTAR_PACT_MAX = 2;
@@ -2779,11 +2796,11 @@ function setState(next, opts = {}) {
   if (stageEl) stageEl.classList.toggle('paused', next === 'paused');
   if (def.overlay) showOverlay(def.overlay);   // 预留状态（如 merchant）没有对应遮罩时静默跳过
   // 局内按钮（暂停 / 目标优先级）只在「可操作的对局」里出现，由状态表统一决定显隐
-  ['btn-pause', 'btn-aim'].forEach(id => {
+  ['btn-pause', 'btn-aim', 'btn-mute'].forEach(id => {
     const b = document.getElementById(id);
     if (b) b.classList.toggle('hidden', !def.pauseBtn);
   });
-  if (def.pauseBtn) screenAimLabel();
+  if (def.pauseBtn) { screenAimLabel(); syncMuteBtn(); }
   renderGuide();       // 首局引导提示条只在「对局中」显示（V1.35）
   return true;
 }
@@ -4245,7 +4262,7 @@ function buildUpgradePool() {
   if (cardLv('hp') > 0 && poolGate(!appliedIds.has('giant-lite') && !appliedIds.has('giant-big'))) {
     pool.push({
       id: 'giant-lite', name: '小小巨人',
-      desc: '体型 -50%、移速 +20%、生命上限 -40%、每秒回复 +5（需先选「生命上限 +20%」，与「大大巨人」二选一）',
+      desc: '体型 -50%（更难顶开怪）、移速 +20%、生命上限 -40%、每秒回复 +8（需先选「生命上限 +20%」，与「大大巨人」二选一）',
       weight: W_NORM,
       apply() {
         stats.bodyMul = bodyMul() * 0.5;
@@ -4253,17 +4270,17 @@ function buildUpgradePool() {
         stats.maxHp *= 0.6;
         refreshSquadPool();
         squadHp = Math.min(squadHp, squadMaxHp);
-        stats.regen = (stats.regen || 0) + 5;
+        stats.regen = (stats.regen || 0) + 8;   // V1.86：每秒回复 +5 → +8
       },
     });
     pool.push({
       id: 'giant-big', name: '大大巨人',
-      desc: '体型 +50%、移速 -20%、生命上限 +30%（需先选「生命上限 +20%」，与「小小巨人」二选一）',
+      desc: '体型 +50%（更容易顶开怪）、移速 -20%、生命上限 +50%（需先选「生命上限 +20%」，与「小小巨人」二选一）',
       weight: W_NORM,
       apply() {
         stats.bodyMul = bodyMul() * 1.5;
         stats.moveSpeed *= 0.8;
-        stats.maxHp *= 1.3;
+        stats.maxHp *= 1.5;                     // V1.86：生命上限 +30% → +50%
         const before = squadMaxHp;
         refreshSquadPool();
         squadHp += Math.max(0, squadMaxHp - before);
@@ -4987,6 +5004,21 @@ function sceneFloraPalette() {
   };
   return null;
 }
+// V1.86：藤蔓跟随场景变换 —— 森林翠绿 / 余烬焦枯带火星 / 冰原覆霜冰蓝
+function vinePalette(sc) {
+  if (sc === 'ember') return {
+    base: '#3a2218', baseHi: '#66301c', stemA: '#8a3f1e', stemB: '#5a2a18',
+    leaf: '#d06a32', leafHi: '#ffb066', hold: '#ff9d5c', spark: '#ff9d3b',
+  };
+  if (sc === 'frost') return {
+    base: '#203c4c', baseHi: '#356d8c', stemA: '#5fa7cc', stemB: '#356d8c',
+    leaf: '#9fd8ff', leafHi: '#e8fbff', hold: '#bfe9ff', spark: '#bfe9ff',
+  };
+  return {
+    base: '#2c5a1c', baseHi: '#3f7a2a', stemA: '#6fd04a', stemB: '#4c8c2c',
+    leaf: '#9be060', leafHi: '#5fae3a', hold: '#9be060', spark: '#5fae3a',
+  };
+}
 // 场景随机（本局种子派生的独立序列，不消耗 rngWorld / rngCombat）
 function sceneWaveRand(k) {
   const local = mulberry32((((runSeed >>> 0) ^ 0x7c3b9e61) + Math.imul((k | 0) + 1, 2654435761)) >>> 0);
@@ -5015,6 +5047,7 @@ function applySceneShift(nextId, opts = {}) {
   sceneRollChance = SCENE_CFG.baseChance;
   terrainCache = null;
   addSceneTerrains();                  // V1.83：保留原有地形（沼泽 / 毒雾等），只补当前场景的地形（独立种子派生）
+  for (const v of vines) v.scene = id;   // V1.86：藤蔓跟随场景变换（外观 + 缠绕时的元素效果一起切换）
   endSceneEvent(true);                 // V1.84：换场结束当前场景事件，并给新场景留出冷却
   sceneEventNextWave = Math.max(sceneEventNextWave, (wave | 0) + SCENE_EVENT_CFG.minGapWaves);
   // 换场清掉旧场景的玩家负面状态（避免把余烬的灼烧带进冰原）
@@ -5249,16 +5282,18 @@ function weatherPool() {
   return base.concat('spirit_wind');
 }
 // 生成不消耗世界/战斗流：种子由波次与上次天气波次派生
-// V1.83：时长动态随机 —— 50% 短（8~20s）、30% 中（20~45s）、15% 长（45~90s）、5% 超长「连日」（90~240s）
+// V1.86：时长改为逐秒几何随机 —— 每 1 秒有 durStepEnd(3.5%) 概率结束（无记忆，随时可能停），
+//   最短 minDur(8s)，最长 maxDur(240s)；没有固定档位，无法预判「大概还会下多久」。
 function weatherDurRoll() {
-  const r = weatherWaveRand((wave | 0) * 7 + (weatherLastWave | 0) * 13 + 401);
   const c = WEATHER_CFG;
-  if (r < 0.50) return c.minDur + (r / 0.50) * (c.shortMax - c.minDur);
-  if (r < 0.80) return c.shortMax + ((r - 0.50) / 0.30) * (c.midMax - c.shortMax);
-  if (r < 0.95) return c.midMax + ((r - 0.80) / 0.15) * (c.longMax - c.midMax);
-  return c.longMax + ((r - 0.95) / 0.05) * (c.maxDur - c.longMax);
+  let t = c.minDur, k = 0;
+  while (t < c.maxDur) {
+    if (weatherWaveRand((wave | 0) * 37 + (weatherLastWave | 0) * 11 + k * 101 + 401) < c.durStepEnd) break;
+    t += c.durStepSec; k++;
+  }
+  return Math.min(c.maxDur, t);
 }
-// V1.83：天气结束后的「冷却波次」—— 至少隔 minGapWaves 波才会再次开始掷天气
+// V1.85 起不再有「冷却波次」：天气结束后下一波立刻可以再掷（minGapWaves = 0）
 function weatherCooldownUntil(baseWave) {
   weatherNextWave = (baseWave | 0) + WEATHER_CFG.minGapWaves;
   return weatherNextWave;
@@ -5287,20 +5322,31 @@ function endWeather(silent, keepNext) {
   enemies = enemies.filter(e => !(WEATHER_MOB_CFG[e.type] && WEATHER_MOB_CFG[e.type].weather === id));
   if (!keepNext) weatherCooldownUntil(wave);
 }
-// V1.83 随机天气：每个合格波次独立掷一次（像真实天气「随时可能来」），不是固定排期；
-//   · 第 fromWave 波起、当前无天气、过了冷却波次（weatherNextWave）、非 Boss 波 / 无首领存活时才掷；
-//   · 概率 = chancePerWave × ringWeatherChanceMul()（盲咒 ×1.5）；没掷中下一波继续掷；
-//   · 骰子由本局种子 + 波次 + 上次天气波次派生（weatherWaveRand），不消耗世界 / 战斗随机流。
+// V1.86 随机天气（MC 式不可预测）：每个合格波次独立掷一次，没有固定排期 / 冷却；
+//   · 无天气时：第 fromWave 波起每波独立掷 chancePerWave（盲咒 ×1.5）；没掷中下一波继续掷；
+//   · 有天气时：每进入新一波，28% 概率直接结束、6% 概率换成另一种天气，其余继续维持（随时可能变天）；
+//   · Boss 波不掷（进入 Boss 波提前结束天气）；骰子由本局种子 + 波次 + 上次天气波次派生，不消耗世界 / 战斗流。
 function weatherStartChance() {
   return Math.min(0.5, WEATHER_CFG.chancePerWave * ringWeatherChanceMul());
 }
 function maybeStartWeatherOnWave() {
   if (hiddenBossActive || hiddenBossState || bossArena) return false;
   if (wave < WEATHER_CFG.fromWave) return false;
-  if (weatherId) return false;
-  if (wave < weatherNextWave) return false;
   if (wave % 10 === 0) return false;                     // Boss 波不掷天气（下一波接着掷）
   if (enemies.some(e => e.type === 'boss' && !e.dead)) return false;
+  if (weatherId) {
+    const r = weatherWaveRand((wave | 0) * 43 + (weatherLastWave | 0) * 11 + 919);
+    if (r < WEATHER_CFG.waveEndChance) { endWeather(); return false; }
+    if (r < WEATHER_CFG.waveEndChance + WEATHER_CFG.waveSwapChance) {
+      const pool = weatherPool().filter(id => id !== weatherId);
+      if (pool.length) {
+        const idx = Math.min(pool.length - 1, Math.floor(weatherWaveRand((wave | 0) * 17 + 61) * pool.length));
+        return startWeather(pool[idx]);
+      }
+    }
+    return false;
+  }
+  if (wave < weatherNextWave) return false;
   if (weatherWaveRand((wave | 0) * 29 + (weatherLastWave | 0) * 7 + 613) >= weatherStartChance()) return false;
   const pool = weatherPool();
   const idx = Math.min(pool.length - 1, Math.floor(weatherWaveRand((wave | 0) * 17 + 61) * pool.length));
@@ -5921,12 +5967,47 @@ const CONTACT_PAD = 6;
 const ENEMY_SQUAD_PAD = 2;   // V1.82：分离半径额外留 2px，碰撞更「实」，不容易蹭进模型里
 // V1.82 小怪碰撞加固：与玩家重叠时不再被整块推开 —— 按体型 / 档位只吃一小部分推力，其余反推士兵。
 // 普通怪约吃 18% 推力，精英 / 天气元素 / 树怪更重，首领完全不让步（全部由士兵让开）。
-function enemyPushShare(e) {
-  if (e.type === 'boss') return 0;
-  if (e.weatherMob && WEATHER_MOB_CFG[e.type]) return WEATHER_MOB_CFG[e.type].elite ? 0.03 : 0.08;
-  if (e.type === 'treant') return 0.04;
-  if (e.type === 'elite') return 0.06;
-  return Math.max(0.10, Math.min(0.22, 0.22 - e.r * 0.0018));
+// V1.86：推力再乘「玩家体型」—— 小小巨人（0.5）更难顶开怪、大大巨人（1.5）更容易推开。
+function enemyPushBodyFactor(bm) {
+  return Math.max(0.4, Math.min(1.6, bm || 1));
+}
+function enemyPushShare(e, bm) {
+  let base;
+  if (e.type === 'boss') base = 0;
+  else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) base = WEATHER_MOB_CFG[e.type].elite ? 0.03 : 0.08;
+  else if (e.type === 'treant') base = 0.04;
+  else if (e.type === 'elite' || e.type === 'mimic') base = 0.06;
+  else base = Math.max(0.10, Math.min(0.22, 0.22 - e.r * 0.0018));
+  return Math.min(0.6, base * enemyPushBodyFactor(bm));
+}
+// V1.86：顶着怪走时的移动阻力（0~0.72）—— 只在「朝敌人方向走」时生效；
+//   小小巨人体型小阻力更高、大大巨人更容易把怪顶开。用来替代「怪完全推不动 → 士兵被弹回」的生硬碰撞。
+function squadContactResist(dx, dy) {
+  if (!soldiers.length || !enemies.length) return 0;
+  const br = bodyR();
+  let resist = 0;
+  for (const s of soldiers) {
+    for (const e of enemies) {
+      if (e.dead || e.devStatic || e.conv || e.kicked) continue;
+      const ex = e.x - s.x, ey = e.y - s.y;
+      const d = Math.hypot(ex, ey);
+      const reach = e.r + br + ENEMY_SQUAD_PAD + 7;
+      if (d > reach) continue;
+      const dot = d > 0.001 ? (ex * dx + ey * dy) / d : 1;
+      if (dot < 0.15) continue;                 // 背着敌人 / 侧移不吃阻力
+      let w;
+      if (e.type === 'boss') w = 0.55;
+      else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) w = WEATHER_MOB_CFG[e.type].elite ? 0.2 : 0.12;
+      else if (e.type === 'treant') w = 0.3;
+      else if (e.type === 'elite' || e.type === 'mimic') w = 0.22;
+      else w = 0.14;
+      const k = 0.4 + 0.6 * Math.min(1, (reach - d) / Math.max(8, reach * 0.5));
+      resist += w * k * dot;
+    }
+  }
+  const bm = bodyMul() || 1;
+  const bodyFact = Math.max(0.4, Math.min(1.6, 1.8 - 0.8 * bm));   // 0.5 → 1.4；1 → 1.0；1.5 → 0.6
+  return Math.min(0.72, resist * bodyFact);
 }
 // V1.37 双人：**每名玩家的小兵**都要把敌人推开（否则敌人会叠在客机身上）。
 // 单人局与改动前完全等价（players 只有 P1，循环退化成 for e { for s }）。
@@ -5936,9 +6017,12 @@ function separateEnemiesFromSquad() {
     const arr = soldiersOf(p);
     if (!arr.length) continue;
     const br = withCtx(p, () => bodyR());
+    const bm = withCtx(p, () => bodyMul());
+    const sq = squadOf(p);
+    let sx = 0, sy = 0, cnt = 0;
     for (const e of enemies) {
       if (e.dead || e.devStatic || e.conv || e.kicked) continue;        // 调试：站桩敌人也不被玩家推开（V1.51 汇聚 / 踢飞同理）
-      const share = enemyPushShare(e);
+      const share = enemyPushShare(e, bm);
       for (const s of arr) {
         const dx = e.x - s.x, dy = e.y - s.y;
         const minD = e.r + br + ENEMY_SQUAD_PAD;
@@ -5947,7 +6031,7 @@ function separateEnemiesFromSquad() {
         const d = Math.sqrt(d2);
         if (d < 0.001) {                                                // 完全重合：沿 +x 分开，按重量分摊
           e.x = s.x + minD * share; e.y = s.y;
-          s.x -= minD * (1 - share);
+          sx -= minD * (1 - share); cnt++;
           moved = true;
           continue;
         }
@@ -5959,11 +6043,19 @@ function separateEnemiesFromSquad() {
           moved = true;
         }
         if (share < 1) {
-          s.x -= ux * push * (1 - share);
-          s.y -= uy * push * (1 - share);
+          sx -= ux * push * (1 - share);
+          sy -= uy * push * (1 - share);
+          cnt++;
           moved = true;
         }
       }
+    }
+    // V1.86：被挡住时整队一起让开（含队伍中心 = 镜头锚点）——
+    //   旧版只推小兵、下一帧小兵又按 dt×10 急速吸回队形，导致画面「突然加速回弹 / 视角跳变」。
+    if (cnt > 0) {
+      const ax = sx / cnt, ay = sy / cnt;
+      for (const s of arr) { s.x += ax; s.y += ay; }
+      sq.x += ax; sq.y += ay;
     }
   }
   return moved;
@@ -6049,7 +6141,7 @@ function spawnFlora(treeCount, vineCount) {
     if (Math.hypot(p.x - squad.x, p.y - squad.y) < 220) continue;              // 与玩家保持安全距离
     if (vines.some(v => Math.hypot(v.x - p.x, v.y - p.y) < 150)) continue;
     // state 'grow'：长出动画，长成后才可触发缠绕
-    vines.push({ x: p.x, y: p.y, state: 'grow', t: c.growTime, life: c.minLife + rngWorld() * (c.maxLife - c.minLife), cool: 0 });
+    vines.push({ x: p.x, y: p.y, state: 'grow', t: c.growTime, life: c.minLife + rngWorld() * (c.maxLife - c.minLife), cool: 0, scene: sceneId });
     spawnParticles(p.x, p.y, '#5fae3a', 8);
     added++;
   }
@@ -6993,6 +7085,10 @@ const FOREST_BUFFS = {
   'pact-grit': { name: '愈战愈勇', desc: '生命值越低，全局伤害越高：满血 ×1.0，生命每损失 1% 额外 +1.2%（空血 ×2.2）。副作用：易伤体质（受到伤害 +20%）；无法获得护盾（护盾上限 -100%）；无法获得无敌时间；后续不再出现护盾 / 受伤无敌类卡牌。' },
   'pact-bounty': { name: '赏金猎人', desc: '金币获取 +20%；木桶 / 箱子掉宝箱概率 20% → 35%、掉落金币 ×2；与商人交易 -20% 价格；本局每累计获得 500 金币，全局伤害 +1%。副作用：每累计获得 1000 金币，受到伤害 +1%（易伤）。' },
   'pact-bloodbond': { name: '饮血体质', desc: '攻击命中获得额外 +10% 吸血（与嗜血同类相加）；生命值低于 20% 时进入「渴血」10 秒：本血契吸血加成翻倍（+20%）；10 秒内生命回到 70% 以上则避免虚弱，否则虚弱 6 秒（禁疗 + 受到伤害 +20%）；渴血每 60 秒最多触发一次。副作用：最大生命上限 -33%。' },
+  // V1.86 新增血契
+  'pact-beastmaster': { name: '兽王誓约', desc: '召唤物（镰刀 / 飞剑 / 雷电）伤害 +40%。副作用：武器伤害 -20%。' },
+  'pact-pack': { name: '兽群血契', desc: '宠物伤害 +40%；宠物技能冷却 -15%。副作用：最大生命上限 -15%。' },
+  'pact-bramble': { name: '荆棘血契', desc: '受到伤害时，对周围 70px 内敌人反弹该次伤害的 60%。副作用：治疗效果 -25%；最大生命上限 -10%。' },
   // V1.72：地形减益（站在泥沼 / 毒雾里时进入同一条 Buff 图标栏，点击看效果；离开地形即消失）
   'terrain-swamp': {
     name: '泥沼浅水',
@@ -7049,6 +7145,15 @@ function forestBuffIconSvg(id) {
   }
   if (id === 'pact-bloodbond') {
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c3 4 5 6.4 5 9.4A5 5 0 0 1 7 12.4C7 9.4 9 7 12 3z"/><path d="M8 12.4h2.1l1.2-2.4 1.8 4.8 1.2-2.4H16"/></svg>';
+  }
+  if (id === 'pact-beastmaster') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l4-1 3-3"/><path d="M20 17l-4-1-3-3"/><path d="M12 4l2.6 5.4L20 10l-4 4 1 5.6-5-2.8-5 2.8 1-5.6-4-4 5.4-.6z"/></svg>';
+  }
+  if (id === 'pact-pack') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="4.2"/><path d="M5 8l1.8 2.6M19 8l-1.8 2.6M8 20c1.2-1.8 2.4-2.6 4-2.6s2.8.8 4 2.6"/><circle cx="10.4" cy="12.4" r=".8"/><circle cx="13.6" cy="12.4" r=".8"/></svg>';
+  }
+  if (id === 'pact-bramble') {
+    return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V6"/><path d="M12 10l-4-3M12 14l4-3M12 18l-3 2M12 8l3-2"/><path d="M8 6l1.5 2.2M16 7l-1.5 2"/></svg>';
   }
   // V1.72：地形减益图标（泥沼：水波 + 气泡；毒雾：毒云 + 滴落）
   if (id === 'terrain-swamp') {
@@ -7194,6 +7299,16 @@ function buffLiveStatus(id) {
     return { badge: '+' + d + '%', state: 'up',
       line: `累计金币 ${Math.floor(runCoinsEarned)} → 全局伤害 +${d}% / 受到伤害 +${v}%（易伤）；金币 +20% · 商人 -20%` };
   }
+  // V1.86 新增血契的实时状态
+  if (id === 'pact-beastmaster') {
+    return { badge: '+40%', state: 'up', line: '已生效：召唤物伤害 +40%；武器伤害 -20%' };
+  }
+  if (id === 'pact-pack') {
+    return { badge: '+40%', state: 'up', line: '已生效：宠物伤害 +40%、宠物技能冷却 -15%；最大生命上限 -15%' };
+  }
+  if (id === 'pact-bramble') {
+    return { badge: '反伤', state: 'up', line: `已生效：受到伤害时对周围 ${THORNS_RADIUS}px 内敌人反弹 60%；治疗 -25% / 最大生命 -10%` };
+  }
   // V1.72：地形减益的实时状态（配色走 debuff，不套血契的红色样式）
   if (id === 'terrain-swamp') {
     const d = TERRAIN_DEFS.swamp;
@@ -7261,7 +7376,7 @@ function buffLiveStatus(id) {
     const wid = id.slice(8);
     const def = WEATHER_DEFS[wid];
     if (!def || weatherId !== wid) return null;
-    let line = `当前天气：${def.name}，剩余约 ${Math.ceil(weatherT)} 秒`;
+    let line = `当前天气：${def.name}，剩余约 ${Math.ceil(weatherT)} 秒（随时可能提前结束）`;
     if (wid === 'acid') line += acidWeakOn() ? '；你正站在酸池中（虚弱：伤害 -10% / 治疗 -30% / 护盾恢复 -40%）' : '；站在酸池内会陷入虚弱';
     if (wid === 'spirit_wind') line += `；当前风向 ${Math.round(((weatherWindAng || 0) * 180 / Math.PI + 360) % 360)}°`;
     return { badge: Math.ceil(weatherT) + 's', state: 'debuff', debuff: true, line };
@@ -7656,6 +7771,7 @@ function restoreRun(s) {
     terrainTickT = 0;
     // V1.74 场景与玩家负面状态：旧快照没有这些字段 → 默认暮色森林 / 无负面状态
     sceneId = SCENE_DEFS[s.sceneId] ? s.sceneId : 'forest';
+    vines.forEach(v => { if (!v.scene) v.scene = sceneId; });   // V1.86：旧档藤蔓按当前场景补齐
     sceneFadeFrom = SCENE_DEFS[s.sceneFadeFrom] ? s.sceneFadeFrom : sceneId;
     sceneFadeT = Number.isFinite(s.sceneFadeT) ? Math.max(0, s.sceneFadeT) : 0;
     sceneRollChance = Number.isFinite(s.sceneRollChance) ? s.sceneRollChance : SCENE_CFG.baseChance;
@@ -8530,7 +8646,10 @@ function updateSquad(dt) {
   if (mx || my) {
     const l = Math.hypot(mx, my);
     const dx = mx / l, dy = my / l;
-    const step = moveSpeed() * terrainPlayerMoveMul() * playerSlowMul() * weatherPlayerMoveMul() * dt;   // V1.64：泥沼 / 浅水减速；V1.74：霜寒减速；V1.77：按脚底落点判定地形；V1.79：暴风雪
+    let step = moveSpeed() * terrainPlayerMoveMul() * playerSlowMul() * weatherPlayerMoveMul() * dt;   // V1.64：泥沼 / 浅水减速；V1.74：霜寒减速；V1.77：按脚底落点判定地形；V1.79：暴风雪
+    // V1.86：顶着怪物走改为「有阻力」—— 减速而不是被生硬弹回；体型越大越容易把怪顶开
+    const resist = squadContactResist(dx, dy);
+    if (resist > 0) step *= (1 - resist);
     squad.x += dx * step;
     squad.y += dy * step;
     // 首局引导第 1 步：累计走出一小段就算「会移动了」
@@ -9990,7 +10109,8 @@ function castPetSkill(sk, st) {
   }
 
   if (sk.id === 'storm') {                                   // 雷电虫大招：雷暴（多道落雷）
-    if (!pickTarget(squad.x, squad.y, 620)) return false;
+    // V1.86：雷暴的索敌范围按落雷散布 span 推导（不再写死 620）
+    if (!pickTarget(squad.x, squad.y, Math.max(420, sk.span * rMul + 120))) return false;
     petFx.push({
       kind: 'storm', x: self.x, y: self.y, span: sk.span * rMul, r: sk.r * rMul, life: 1.5, maxLife: 1.5,
       next: 0, every: 0.13, left: sk.strikes, dmg: petSkillDmg(sk.dmg, power),
@@ -12591,6 +12711,17 @@ function updateEnemyStrikes(dt) {
       }
       continue;
     }
+    // V1.86：场景 Boss 三波震击改为跟随震击 —— 预警期间缓慢追向最近的玩家小兵（玩家移速更快可甩开）
+    if (s.kind === 'burst' && s.follow && s.phase === 'warn' && s.t > 0) {
+      const ft = nearestSoldier(s.x, s.y);
+      if (ft) {
+        const dx = ft.x - s.x, dy = ft.y - s.y, dl = Math.hypot(dx, dy);
+        if (dl > 1) {
+          const mv = Math.min(dl, BURST_FOLLOW_SPEED * dt);
+          s.x += dx / dl * mv; s.y += dy / dl * mv;
+        }
+      }
+    }
     s.t -= dt;
     if (s.phase === 'warn' && s.t <= 0) {
       resolveEnemyStrike(s);
@@ -12924,6 +13055,9 @@ function updateBoss(e, target, dt) {
     if (d < e.r + bodyR() + CONTACT_PAD && e.atkCd <= 0) {
       const dmg = enemyDmg(e);
       damageSoldier(target, dmg);
+      // V1.86：场景 Boss（熔核巨像 / 霜牙领主）近战接触附带自身场景元素（点燃 / 霜寒）
+      const sbCfg = SCENE_BOSS_CFG[e.kind];
+      if (sbCfg) applySceneHitDebuff(target, e, { elem: sbCfg.passive, burnChance: 0.55, freezeChance: 0.12 });
       bossLifesteal(e, dmg);
       e.atkCd = 1.0;
     }
@@ -13354,7 +13488,9 @@ function summonSceneMinions(e) {
   spawnFloatText(e.x, e.y - e.r - 22, '召唤 ' + cfg.summonName, '#ffd35c');
 }
 
-// 爆裂模块：三波扩散红圈 / 冰环（每波 0.6s 间隔，可提前走位躲开）；寒潮第三波额外冻结 1.2s
+// 爆裂模块：三波扩散红圈 / 冰环（每波 0.6s 间隔）；V1.86：改为「跟随震击」——
+//   预警期间震击圈以 170px/s 追踪最近的玩家小兵（玩家移速更快可以走位甩开），到位后锁圈结算
+const BURST_FOLLOW_SPEED = 170;
 function triggerSceneBurst(e) {
   const cfg = SCENE_BOSS_CFG[e.kind];
   const b = cfg.burst;
@@ -13368,6 +13504,7 @@ function triggerSceneBurst(e) {
       frost: b.frost || 0,
       freeze: (cfg.passive === 'ice' && i === b.waves - 1) ? (b.freezeThird || 0) : 0,
       waveIdx: i + 1,
+      follow: true,
     });
   }
   spawnParticles(e.x, e.y, cfg.passiveColor, 18);
@@ -14132,6 +14269,11 @@ function damageSoldier(s, dmg, cause, elem) {
   if (squad.invulnT > 0) return;
   if (stats.dodge > 0 && rngCombat() < stats.dodge) {
     spawnParticles(s.x, s.y, '#9fe0ff', 4);
+    // V1.86：成功闪避时在角色头顶标出 MISS（0.22s 节流，避免多段伤害刷屏）
+    if (!((squad.missT || 0) > 0)) {
+      squad.missT = 0.22;
+      spawnFloatText(s.x, s.y - 26, 'MISS', '#9fe0ff');
+    }
     return;
   }
   if (elem) dmg *= sceneElemDmgMul(elem);   // V1.75：场景全局元素增伤（敌人的火 / 冰攻击同样吃）
@@ -14931,6 +15073,10 @@ function merchantPrice(base) {
 function merchantCardCost() { return merchantPrice(SITE_EVENT.cardBase + SITE_EVENT.cardPerBoss * bossKills + SITE_EVENT.cardPerWave5 * Math.floor(wave / 5)); }
 function merchantHireCost() { return merchantPrice(SITE_EVENT.hireBase + SITE_EVENT.hirePerBoss * bossKills + SITE_EVENT.hirePerWave5 * Math.floor(wave / 5)); }
 function merchantRerollCost() { return merchantPrice(SITE_EVENT.rerollBase + SITE_EVENT.rerollPerBoss * bossKills + SITE_EVENT.rerollPerWave5 * Math.floor(wave / 5)); }
+// V1.86：商店新增商品的价格（与旧商品同一套「Boss 数 + 波次/5」上浮规则）
+function merchantSummonCost() { return merchantPrice(SITE_EVENT.summonBase + SITE_EVENT.summonPerBoss * bossKills + SITE_EVENT.summonPerWave5 * Math.floor(wave / 5)); }
+function merchantPetCost() { return merchantPrice(SITE_EVENT.petBase + SITE_EVENT.petPerBoss * bossKills + SITE_EVENT.petPerWave5 * Math.floor(wave / 5)); }
+function merchantVitalityCost() { return merchantPrice(SITE_EVENT.vitalityBase + SITE_EVENT.vitalityPerWave5 * Math.floor(wave / 5)); }
 function altarPactOwned(id) { return !!(squad && squad.altarPacts && squad.altarPacts[id]); }
 // V1.71：本局已订立的血契数量（每局最多 ALTAR_PACT_MAX 张）
 function altarPactCount() {
@@ -14954,7 +15100,7 @@ function renderSiteEventPanel() {
   if (site.type === 'merchant') {
     if (ey) ey.textContent = 'WANDERING MERCHANT';
     if (title) title.textContent = '行脚商人';
-    if (desc) desc.textContent = site.pickMode ? '挑一张你需要的卡牌吧。' : ('花本局金币换点东西。打开面板时世界暂停，慢慢选。' + (bountyPactOn() ? ' 赏金猎人：全部商品 -20%。' : ''));
+    if (desc) desc.textContent = site.pickMode ? '挑一张你需要的卡牌吧。' : ('花本局金币换点东西：卡牌与补给 / 随从与伙伴 / 行商服务。打开面板时世界暂停，慢慢选。' + (bountyPactOn() ? ' 赏金猎人：全部商品 -20%。' : ''));
     if (coins) {
       coins.classList.remove('hidden');
       coins.innerHTML = '本局金币 <b>' + Math.floor(runCoins) + '</b>';
@@ -14966,22 +15112,45 @@ function renderSiteEventPanel() {
       }).join('');
     } else {
       const b = site.bought || {};
-      const rows = [];
-      const addRow = (key, name, text, cost, sold, lockLabel) => {
+      const secs = [];
+      const addSec = (title, rows) => {
+        if (!rows.length) return;
+        secs.push(`<div class="merchant-section"><div class="ms-title">${title}</div>${rows.join('')}</div>`);
+      };
+      let rows = [];
+      const addRow = (key, ico, name, text, cost, sold, lockLabel) => {
         const locked = sold || !!lockLabel;
         const poor = !locked && runCoins < cost;
         const dis = locked || poor;
         const priceTxt = locked ? (sold ? '已购买' : lockLabel) : (cost + ' 金币');
-        rows.push(`<button type="button" class="merchant-item${sold ? ' sold' : ''}" data-mact="${key}" ${dis ? 'disabled' : ''}>`
+        rows.push(`<button type="button" class="merchant-item${sold ? ' sold' : ''}${poor ? ' poor' : ''}" data-mact="${key}" ${dis ? 'disabled' : ''}>`
+          + `<span class="mi-ico">${ico}</span>`
           + `<span class="mi-main"><span class="mi-name">${name}</span><span class="mi-desc">${text}</span></span>`
           + `<span class="mi-price">${priceTxt}</span></button>`);
       };
-      addRow('card', '神秘卡牌 · 三选一', '从当前可出的升级卡里选 1 张', merchantCardCost(), !!b.card);
-      addRow('heal', '治疗包', `回复 ${Math.round(SITE_EVENT.healPct * 100)}% 最大生命`, merchantPrice(SITE_EVENT.healCost), !!b.heal);
-      addRow('shield', '护盾充能', `护盾上限 +${Math.round(SITE_EVENT.shieldAdd * shieldGainMul())} 并充满`, merchantPrice(SITE_EVENT.shieldCost), !!b.shield, shieldBlocked() ? '无法获得护盾' : '');
-      addRow('reroll', '奥术骰子', '下次升级重掷次数 +1', merchantRerollCost(), !!b.reroll);
-      addRow('hire', '雇佣商人', '跟随 2 波（40 秒），每 8 秒丢一次补给', merchantHireCost(), !!b.hire, merchantHire ? '随行中' : '');
-      items.innerHTML = rows.join('');
+      // 卡牌与补给
+      addRow('card', '卡', '神秘卡牌 · 三选一', '从当前可出的升级卡里选 1 张（打开面板时世界暂停，慢慢选）', merchantCardCost(), !!b.card);
+      addRow('heal', '疗', '治疗包', `回复 ${Math.round(SITE_EVENT.healPct * 100)}% 最大生命`, merchantPrice(SITE_EVENT.healCost), !!b.heal);
+      addRow('shield', '盾', '护盾充能', `护盾上限 +${Math.round(SITE_EVENT.shieldAdd * shieldGainMul())} 并充满`, merchantPrice(SITE_EVENT.shieldCost), !!b.shield, shieldBlocked() ? '无法获得护盾' : '');
+      addRow('vitality', '命', '生命上限 +15%', `最大生命上限 +${Math.round(SITE_EVENT.vitalityPct * 100)}% 并回复等量生命`, merchantVitalityCost(), !!b.vitality);
+      addSec('卡牌与补给', rows);
+      // 随从与伙伴（V1.86 新增召唤物 / 宠物）
+      rows = [];
+      const missingSummons = ['scythe', 'sword', 'lightning'].filter(id => !getSummon(id));
+      const summonTxt = missingSummons.length
+        ? '随机获得一个尚未拥有的召唤物：' + missingSummons.map(id => POWER_DEFS[id].name).join(' / ')
+        : '全部召唤物已拥有：所有召唤物伤害 +15%（同类加算）';
+      addRow('summon', '召', '召唤契约', summonTxt, merchantSummonCost(), !!b.summon);
+      addRow('pet', '宠', '宠物秘药',
+        pet ? '本局宠物伤害 +20%（同类加算），并立刻充满宠物技能能量' : '未携带宠物',
+        merchantPetCost(), !!b.pet, !pet ? '未携带宠物' : '');
+      addSec('随从与伙伴', rows);
+      // 行商服务
+      rows = [];
+      addRow('reroll', '骰', '奥术骰子', '下次升级重掷次数 +1', merchantRerollCost(), !!b.reroll);
+      addRow('hire', '雇', '雇佣商人', '跟随 2 波（40 秒），每 8 秒丢一次补给', merchantHireCost(), !!b.hire, merchantHire ? '随行中' : '');
+      addSec('行商服务', rows);
+      items.innerHTML = secs.join('');
     }
     if (leave) leave.textContent = '离开';
   } else {
@@ -15012,10 +15181,10 @@ function renderSiteEventPanel() {
         : `献祭换取祭坛专属武器：同样消耗 <b>${cutPct}% 当前最大生命上限</b>，并清空原武器专属强化（保留子弹伤害加成 / 减成）。`;
       items.innerHTML = `<div class="merchant-altar-note">${note}<br>当前代价：约 <b>${Math.ceil(squadMaxHp * SITE_EVENT.altarCut)}</b> 点生命。</div>`
         + (list.length ? list.map(([id, def]) => `<button type="button" class="merchant-item" data-mact="pickweapon" data-w="${id}" ${paid ? 'disabled' : ''}>`
-          + `<span class="mi-main"><span class="mi-name">${def.name}</span><span class="mi-desc">${def.desc}</span></span>`
+          + `<span class="mi-ico">武</span><span class="mi-main"><span class="mi-name">${def.name}</span><span class="mi-desc">${def.desc}</span></span>`
           + `<span class="mi-price">${paid ? '已完成' : '献祭'}</span></button>`).join('')
           : '<div class="merchant-altar-note">没有可选武器。</div>')
-        + `<button type="button" class="merchant-item" data-mact="altarbak"><span class="mi-main"><span class="mi-name">返回祭坛</span><span class="mi-desc">回到鲜血祭坛主菜单</span></span></button>`;
+        + `<button type="button" class="merchant-item" data-mact="altarbak"><span class="mi-ico">返</span><span class="mi-main"><span class="mi-name">返回祭坛</span><span class="mi-desc">回到鲜血祭坛主菜单</span></span></button>`;
       if (leave) leave.textContent = '离开';
       return;
     }
@@ -15032,7 +15201,7 @@ function renderSiteEventPanel() {
         if (desc) desc.textContent = `献祭已生效 · 仅此一张：收下、放弃，或再献 ${cutPct}% 换一张`;
         items.innerHTML = `<div class="pact-offer">`
           + `<div class="card pact-card" data-pact="${offer.id}">`
-          + `<span class="card-copy"><span class="name">${offer.name}</span>`
+          + `<span class="card-copy"><span class="name">${offer.name}<span class="pact-tag">${offer.tag || '血契'}</span></span>`
           + `<span class="desc">${offer.desc}</span>`
           + `<span class="pact-side">副作用：${offer.side}</span></span></div>`
           + `<div class="pact-actions">`
@@ -15050,19 +15219,22 @@ function renderSiteEventPanel() {
       const swapPaid = !!(site.bought && site.bought.swap);
       const craftPaid = !!(site.bought && site.bought.craft);
       const altarWeaponKinds = Object.entries(WEAPON_DEFS).filter(([, def]) => def.altarOnly);
-      items.innerHTML = `<div class="merchant-altar-note">献出 <b>${cutPct}% 当前最大生命上限</b>，开启血契（每次只亮 1 张，可收下 / 放弃 / 重抽；重抽同样再扣 ${cutPct}% 当前上限，例：100 → 80 → 64）。本局最多订立 ${ALTAR_PACT_MAX} 张血契，同一张只能拿一次。<br>当前代价：约 <b>${Math.ceil(squadMaxHp * SITE_EVENT.altarCut)}</b> 点生命。</div>`
+      const tagChips = ALTAR_PACTS.map(p => `<span class="pact-chip${altarPactOwned(p.id) ? ' owned' : ''}">${p.tag || '血契'}·${p.name}</span>`).join('');
+      items.innerHTML = `<div class="merchant-altar-note">献出 <b>${cutPct}% 当前最大生命上限</b>，开启血契（每次只亮 1 张，可收下 / 放弃 / 重抽；重抽同样再扣 ${cutPct}% 当前上限，例：100 → 80 → 64）。本局最多订立 ${ALTAR_PACT_MAX} 张血契，同一张只能拿一次。<br>当前代价：约 <b>${Math.ceil(squadMaxHp * SITE_EVENT.altarCut)}</b> 点生命。`
+        + `<div class="pact-chips">${tagChips}</div></div>`
+        + `<div class="merchant-section"><div class="ms-title">血契交易</div>`
         + `<button type="button" class="merchant-item" data-mact="altar" ${blocked ? 'disabled' : ''}>`
-        + `<span class="mi-main"><span class="mi-name">${title}</span>`
+        + `<span class="mi-ico">契</span><span class="mi-main"><span class="mi-name">${title}</span>`
         + `<span class="mi-desc">${subTxt}</span></span>`
         + `<span class="mi-price">${priceTxt}</span></button>`
         + `<button type="button" class="merchant-item" data-mact="swapmenu" ${swapPaid ? 'disabled' : ''}>`
-        + `<span class="mi-main"><span class="mi-name">更换武器（献 ${cutPct}% 上限）</span>`
+        + `<span class="mi-ico">换</span><span class="mi-main"><span class="mi-name">更换武器（献 ${cutPct}% 上限）</span>`
         + `<span class="mi-desc">${swapPaid ? '本次祭坛已更换过武器' : '保留子弹伤害加成 / 减成，失去原武器其他一切加成'}</span></span>`
         + `<span class="mi-price">${swapPaid ? '已完成' : '献祭'}</span></button>`
         + `<button type="button" class="merchant-item" data-mact="craftmenu" ${craftPaid ? 'disabled' : ''}>`
-        + `<span class="mi-main"><span class="mi-name">换取祭坛武器（献 ${cutPct}% 上限）</span>`
+        + `<span class="mi-ico">铸</span><span class="mi-main"><span class="mi-name">换取祭坛武器（献 ${cutPct}% 上限）</span>`
         + `<span class="mi-desc">${craftPaid ? '本次祭坛已换取过祭坛武器' : '祭坛专属：' + altarWeaponKinds.map(([, def]) => def.name).join(' / ') + '（仅此处可获得）'}</span></span>`
-        + `<span class="mi-price">${craftPaid ? '已完成' : '献祭'}</span></button>`;
+        + `<span class="mi-price">${craftPaid ? '已完成' : '献祭'}</span></button></div>`;
       if (leave) leave.textContent = (done || maxed) ? '带着血契离开' : '离开';
     }
   }
@@ -15078,9 +15250,13 @@ function buyMerchantItem(key) {
   else if (key === 'shield') cost = merchantPrice(SITE_EVENT.shieldCost);
   else if (key === 'reroll') cost = merchantRerollCost();
   else if (key === 'hire') cost = merchantHireCost();
+  else if (key === 'summon') cost = merchantSummonCost();
+  else if (key === 'pet') cost = merchantPetCost();
+  else if (key === 'vitality') cost = merchantVitalityCost();
   else return false;
   if (key === 'hire' && merchantHire) return false;
   if (key === 'shield' && shieldBlocked()) return false;
+  if (key === 'pet' && !pet) return false;
   if (runCoins < cost) return false;
   runCoins -= cost;
   site.bought[key] = true;
@@ -15102,6 +15278,27 @@ function buyMerchantItem(key) {
   } else if (key === 'hire') {
     merchantHire = { t: WAVE_TIME * SITE_EVENT.hireWaves, next: SITE_EVENT.hireFirst, pulse: 0, x: squad.x - 42, y: squad.y + 12 };
     site.result = '行脚商人开始随行（2 波 / 40 秒）';
+  } else if (key === 'summon') {
+    // V1.86：召唤契约 —— 随机补一个尚未拥有的召唤物；全拥有则改为召唤物伤害 +15%
+    const missing = ['scythe', 'sword', 'lightning'].filter(id => !getSummon(id));
+    if (missing.length) {
+      const pick = missing[Math.floor(rngWorld() * missing.length) % missing.length];
+      addSummon(pick);
+      site.result = `获得召唤物：${POWER_DEFS[pick].name}`;
+    } else {
+      addDamageBonus('summon', 0.15);
+      site.result = '召唤共鸣：所有召唤物伤害 +15%';
+    }
+  } else if (key === 'pet') {
+    addDamageBonus('pet', 0.2);
+    if (pet) pet.energy = PET_DEV_CFG.chargeMax;
+    site.result = '宠物伤害 +20%，技能能量已充满';
+  } else if (key === 'vitality') {
+    const before = squadMaxHp;
+    stats.maxHp *= 1 + SITE_EVENT.vitalityPct;
+    refreshSquadPool();
+    squadHp = Math.min(squadMaxHp, squadHp + Math.max(0, squadMaxHp - before));
+    site.result = `生命上限 +${Math.round(SITE_EVENT.vitalityPct * 100)}%`;
   }
   renderSiteEventPanel();
   sfxPickup();
@@ -15284,6 +15481,26 @@ function chooseAltarPact(id) {
     dropSoldiersToFitPool();
     stats.lifesteal = (stats.lifesteal || 0) + BLOODBOND_PACT.leech;
     squad.thirstT = 0; squad.thirstCd = 0; squad.weakT = 0;
+  } else if (pid === 'beastmaster') {
+    // V1.86 兽王誓约：召唤物伤害 +40%，武器伤害 -20%（同类加算区，带地板保护）
+    addDamageBonus('summon', 0.4);
+    addDamageBonus('bullet', -0.2);
+  } else if (pid === 'pack') {
+    // V1.86 兽群血契：宠物伤害 +40%、宠物技能冷却 -15%；最大生命 -15%
+    addDamageBonus('pet', 0.4);
+    if (pet && pet.skills) Object.values(pet.skills).forEach(s => { s.cdMul = Math.max(0.25, (s.cdMul || 1) * 0.85); });
+    stats.maxHp *= 0.85;
+    refreshSquadPool();
+    squadHp = Math.max(1, Math.min(squadHp, squadMaxHp));
+    dropSoldiersToFitPool();
+  } else if (pid === 'bramble') {
+    // V1.86 荆棘血契：反伤 60%；治疗 -25%、最大生命 -10%
+    stats.thorns = (stats.thorns || 0) + 0.6;
+    stats.healMul *= 0.75;
+    stats.maxHp *= 0.9;
+    refreshSquadPool();
+    squadHp = Math.max(1, Math.min(squadHp, squadMaxHp));
+    dropSoldiersToFitPool();
   }
   site.pickMode = false;
   site.offerId = null;
@@ -15732,8 +15949,15 @@ function updateVines(dt) {
           squadRootedT = Math.max(squadRootedT, c.holdTime);
           shake = Math.min(10, shake + 2);
           sfxHurt();
-          spawnParticles(squad.x, squad.y, '#5fae3a', 12);
-          spawnFloatText(squad.x, squad.y - 34, '被缠住！', '#9be060');
+          const vp = vinePalette(v.scene || sceneId);
+          spawnParticles(squad.x, squad.y, vp.hold, 12);
+          spawnFloatText(squad.x, squad.y - 34, '被缠住！', vp.leaf);
+          // V1.86：藤蔓跟随场景 —— 缠绕命中附带对应场景元素（余烬点燃 / 冰原霜寒 + 低概率冻结）
+          const ve = sceneElem();
+          if (ve) {
+            const vt = nearestSoldier(squad.x, squad.y) || soldiers[0];
+            if (vt) applySceneHitDebuff(vt, null, { elem: ve, burnChance: 0.6, freezeChance: 0.12 });
+          }
         } else {
           v.state = 'idle';        // 被躲开
           v.cool = c.cooldown;
@@ -18034,10 +18258,14 @@ function drawVines() {
 
     ctx.scale(s, s);
 
+    // V1.86：藤蔓配色跟随所属场景（森林翠绿 / 余烬焦枯 / 冰原冰蓝）
+    const vsc = v.scene || sceneId;
+    const vpal = vinePalette(vsc);
+
     // 藤丛底座
-    ctx.fillStyle = '#2c5a1c';
+    ctx.fillStyle = vpal.base;
     ctx.beginPath(); ctx.ellipse(0, 2, 15, 9.5, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#3f7a2a';
+    ctx.fillStyle = vpal.baseHi;
     ctx.beginPath(); ctx.ellipse(-1, -1, 11.5, 7.5, 0, 0, Math.PI * 2); ctx.fill();
 
     const idleSway = Math.sin(gameTime * 1.8 + v.x * 0.03) * 0.14;
@@ -18049,8 +18277,8 @@ function drawVines() {
         const a = ta + (i - 2) * 0.3;
         const reach = 14 + c.grabR * prog;
         const ex = Math.cos(a) * reach, ey = Math.sin(a) * reach;
-        drawTaper(0, 0, Math.cos(a) * reach * 0.45, Math.sin(a) * reach * 0.45 - 9, ex, ey, 5, 1.8, i % 2 ? '#6fd04a' : '#4c8c2c');
-        drawLeaf(ex, ey, a, 8, '#9be060');
+        drawTaper(0, 0, Math.cos(a) * reach * 0.45, Math.sin(a) * reach * 0.45 - 9, ex, ey, 5, 1.8, i % 2 ? vpal.stemA : vpal.stemB);
+        drawLeaf(ex, ey, a, 8, vpal.leaf);
       }
       ctx.strokeStyle = `rgba(255,90,90,${0.25 + prog * 0.5})`;
       ctx.lineWidth = 2;
@@ -18063,8 +18291,8 @@ function drawVines() {
         const a = (Math.PI * 2 / 6) * i + 0.5 + idleSway;
         const len = 14 + (i % 2) * 6;
         const ex = Math.cos(a) * len, ey = Math.sin(a) * len - 4;
-        drawTaper(0, 0, Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.5 - 7, ex, ey, 4.4, 1.5, i % 2 ? '#4c8c2c' : '#3f7a2a');
-        drawLeaf(ex, ey, a, 7, '#5fae3a');
+        drawTaper(0, 0, Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.5 - 7, ex, ey, 4.4, 1.5, i % 2 ? vpal.stemB : vpal.stemA);
+        drawLeaf(ex, ey, a, 7, vpal.leafHi);
       }
       // V1.51 联动：BOSS 战期间「活化的藤蔓」带一圈脉动提示
       if (hiddenBossActive) {
@@ -18095,7 +18323,7 @@ function drawVines() {
         const a = gameTime * 4 + i * 2.1;
         const mx = (v.x + squad.x) / 2 + Math.cos(a) * 16;
         const my = (v.y + squad.y) / 2 + Math.sin(a) * 16;
-        drawTaper(v.x, v.y, mx, my, squad.x, squad.y, 5.5, 2.5, '#4c8c2c');
+        drawTaper(v.x, v.y, mx, my, squad.x, squad.y, 5.5, 2.5, vpal.stemB);
       }
       // V1.53 美术：缠紧的亮色藤芯 + 呼吸光环
       ctx.strokeStyle = `rgba(155,224,96,${0.55 + 0.25 * Math.abs(Math.sin(gameTime * 6))})`;
@@ -18103,7 +18331,7 @@ function drawVines() {
       ctx.beginPath(); ctx.arc(squad.x, squad.y, 22 + Math.sin(gameTime * 6) * 1.5, 0, Math.PI * 2); ctx.stroke();
       for (let i = 0; i < 6; i++) {
         const a = gameTime * 2 + i * 1.05;
-        drawLeaf(squad.x + Math.cos(a) * 22, squad.y + Math.sin(a) * 22, a + Math.PI / 2, 8, '#9be060');
+        drawLeaf(squad.x + Math.cos(a) * 22, squad.y + Math.sin(a) * 22, a + Math.PI / 2, 8, vpal.leaf);
       }
     }
   });
@@ -22240,6 +22468,7 @@ function updatePlayerCombat(p, dt) {
       }
     }
     // V1.79 天气负面：麻痹 / 内置冷却 / 引雷
+    if ((squad.missT || 0) > 0) squad.missT = Math.max(0, squad.missT - dt);   // V1.86：MISS 提示节流
     if ((squad.paralyzeT || 0) > 0) squad.paralyzeT = Math.max(0, squad.paralyzeT - dt);
     if ((squad.paralyzeCd || 0) > 0) squad.paralyzeCd = Math.max(0, squad.paralyzeCd - dt);
     if ((squad.thunderMarkT || 0) > 0) squad.thunderMarkT = Math.max(0, squad.thunderMarkT - dt);
@@ -22420,6 +22649,28 @@ function screenAimLabel() {
   if (label !== lastAimLabel) { setAimButtonText(aimBtn, label); lastAimLabel = label; }
 }
 
+// V1.86：局内静音按键 —— 与设置页「音效」开关共用 meta.settings.sound；静音时同时挂起 AudioContext
+function syncMuteBtn() {
+  const b = document.getElementById('btn-mute');
+  if (!b) return;
+  const off = !meta.settings.sound;
+  b.classList.toggle('muted', off);
+  b.title = off ? '取消静音' : '静音';
+  b.setAttribute('aria-label', off ? '取消静音' : '静音');
+  if (!b.dataset.bound) {
+    b.dataset.bound = '1';
+    b.onclick = () => {
+      meta.settings.sound = !meta.settings.sound;
+      saveMeta();
+      const cb = document.getElementById('opt-sound');
+      if (cb) cb.checked = !!meta.settings.sound;
+      if (meta.settings.sound) initAudio();
+      else if (audioCtx && audioCtx.state === 'running') { try { audioCtx.suspend(); } catch (e) {} }
+      syncMuteBtn();
+    };
+  }
+}
+
 // ==================== 暂停 / 显示设置 ====================
 // 按设备像素比渲染，保证手机高清屏不模糊（上限 2 倍，兼顾性能）
 function canvasDpr() { return Math.min(window.devicePixelRatio || 1, 2); }
@@ -22448,6 +22699,8 @@ function applyOrientation() {
   canvas.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   document.getElementById('btn-pause').style.top = (42 / H * 100) + '%';
+  const muteBtn = document.getElementById('btn-mute');
+  if (muteBtn) muteBtn.style.top = (42 / H * 100) + '%';
   updateCamera();
 }
 
@@ -23575,6 +23828,7 @@ function renderMenu(keepView) {
   renderPetDev();
   renderBag();
   document.getElementById('opt-sound').checked = !!meta.settings.sound;
+  syncMuteBtn();
   renderDevMode();
 }
 
@@ -25180,7 +25434,7 @@ if (guideSkipBtn) guideSkipBtn.onclick = skipGuide;      // 首局引导：一�
 // 这里做一个全局手势守卫（捕获阶段，早于元素自己的 onclick）：本次手势位移超过 TAP_SLOP 的一律不算点击。
 // 只对「点错代价大」的元素生效：升级三选一卡牌、各页返回键、局内暂停 / 目标优先级 / 结算按钮。
 const TAP_SLOP = 12;
-const TAP_GUARD_SEL = '.card, .nav-back, #btn-pause, #btn-aim, #btn-restart, #btn-change, #btn-resume, #btn-quit, #btn-end-run, .buff-btn, .boss-buff-btn, #btn-announce-ok';
+const TAP_GUARD_SEL = '.card, .nav-back, #btn-pause, #btn-aim, #btn-mute, #btn-restart, #btn-change, #btn-resume, #btn-quit, #btn-end-run, .buff-btn, .boss-buff-btn, #btn-announce-ok';
 let tapStartX = 0, tapStartY = 0, tapDown = false, tapMoved = 0;
 document.addEventListener('pointerdown', e => { tapDown = true; tapMoved = 0; tapStartX = e.clientX; tapStartY = e.clientY; }, true);
 document.addEventListener('pointerup', e => {
@@ -25339,6 +25593,7 @@ function renderDevMode() {
 document.getElementById('opt-sound').addEventListener('change', e => {
   meta.settings.sound = e.target.checked;
   saveMeta();
+  syncMuteBtn();
   if (devModeOn()) return;
   soundTapCount++;
   if (soundTapCount >= SOUND_TAP_UNLOCK) {

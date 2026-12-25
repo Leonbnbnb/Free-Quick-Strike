@@ -4471,7 +4471,9 @@ async function visualChecks() {
       && appliedIds.size === v169AppliedA && siteEvent.pickMode && siteEvent.offerId
       && ALTAR_PACTS.some(p => p.id === siteEvent.offerId),
       'V1.72 鲜血祭坛：献祭 20% 当前最大生命上限（100 → 80，当前生命 100 → 80）并只亮出 1 张血契（不再给首领奖励）');
-    assert(ALTAR_PACTS.length === 6 && ALTAR_PACTS.some(p => p.id === 'bloodbond') && document.querySelectorAll('#merchant-items .card.pact-card').length === 1
+    assert(ALTAR_PACTS.length === 9 && ALTAR_PACTS.some(p => p.id === 'bloodbond')
+      && ALTAR_PACTS.some(p => p.id === 'beastmaster') && ALTAR_PACTS.some(p => p.id === 'pack') && ALTAR_PACTS.some(p => p.id === 'bramble')
+      && document.querySelectorAll('#merchant-items .card.pact-card').length === 1
       && document.querySelectorAll('#merchant-items .pact-btn').length === 3
       && document.querySelector('#merchant-items [data-mact="pickpact"]')
       && document.querySelector('#merchant-items [data-mact="rerollpact"]')
@@ -6589,10 +6591,11 @@ async function visualChecks() {
     // 1) 天气框架（V1.79 修订）：小概率排期 / 动态时长 / 无播报 / 可跨波 / 结束清理
     v179Reset(2);
     assert(!maybeStartWeatherOnWave(), 'V1.79 修订：第 5 波前不会出现天气');
-    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.chancePerWave === 0.07 && WEATHER_CFG.minGapWaves === 2
-      && WEATHER_CFG.minDur === 8 && WEATHER_CFG.shortMax === 20 && WEATHER_CFG.midMax === 45
-      && WEATHER_CFG.longMax === 90 && WEATHER_CFG.maxDur === 240,
-      'V1.83 随机天气：第 8 波起每波独立掷 7%（盲咒 ×1.5），结束后冷却 2 波；时长 8~240 秒');
+    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.chancePerWave === 0.04 && WEATHER_CFG.minGapWaves === 0
+      && WEATHER_CFG.waveEndChance === 0.28 && WEATHER_CFG.waveSwapChance === 0.06
+      && WEATHER_CFG.minDur === 8 && WEATHER_CFG.maxDur === 240
+      && WEATHER_CFG.durStepSec === 1 && WEATHER_CFG.durStepEnd === 0.035,
+      'V1.86 MC 式随机天气：第 8 波起每波独立掷 4%（盲咒 ×1.5 = 6%），无冷却波次；每波 28% 变天 / 6% 换天气；时长逐秒几何随机 8~240 秒');
     assert(weatherNextWave === WEATHER_CFG.fromWave, 'V1.83 随机天气：新局从第 8 波开始可掷天气（无固定排期）');
     // 每波独立随机：扫 8~240 波，应当既有落空也有触发（不是固定隔多少波）
     const v183HitWaves = [];
@@ -6602,8 +6605,8 @@ async function visualChecks() {
       if (maybeStartWeatherOnWave()) { v183HitWaves.push(w); endWeather(true, true); }
       else v183Miss++;
     }
-    assert(v183HitWaves.length >= 5 && v183HitWaves.length <= 45 && v183Miss > v183HitWaves.length,
-      'V1.83 随机天气：每波独立掷一次（233 个波次触发 ' + v183HitWaves.length + ' 次；有落空也有触发，不是固定排期）');
+    assert(v183HitWaves.length >= 3 && v183HitWaves.length <= 35 && v183Miss > v183HitWaves.length,
+      'V1.86 随机天气：每波独立掷一次（233 个波次触发 ' + v183HitWaves.length + ' 次；有落空也有触发，不是固定排期）');
     const v183GapA = v183HitWaves[1] - v183HitWaves[0], v183GapB = v183HitWaves[2] - v183HitWaves[1];
     assert(v183HitWaves.length >= 3 && v183GapA !== v183GapB,
       'V1.83 随机天气：相邻两次间隔不固定（' + v183GapA + ' / ' + v183GapB + ' 波，随机感）');
@@ -6616,23 +6619,23 @@ async function visualChecks() {
     }
     assert(v183Started && !!WEATHER_DEFS[weatherId] && banner.text === v179Ban0,
       'V1.83 随机天气：掷中即触发天气，且不播报横幅');
-    assert(!maybeStartWeatherOnWave(), 'V1.79 修订：同屏只会有 1 种天气');
+    assert(!!WEATHER_DEFS[weatherId], 'V1.86 随机天气：掷中即开始一种天气（同屏只会存在 1 种天气）');
     const v179DurNow = weatherDur;
-    assert(v179DurNow >= WEATHER_CFG.minDur && v179DurNow <= WEATHER_CFG.maxDur, 'V1.83 天气持续时间动态落在 8~240 秒');
+    assert(v179DurNow >= WEATHER_CFG.minDur && v179DurNow <= WEATHER_CFG.maxDur, 'V1.86 天气持续时间落在 8~240 秒');
     weatherId = ''; wave = 10; weatherNextWave = 10; weatherLastWave = -999;
-    assert(!maybeStartWeatherOnWave() && weatherNextWave === 10, 'V1.83 随机天气：Boss 波不掷天气（冷却闸不被改写）');
-    // 动态分段时长：短 / 中 / 长 / 超长四档都会出现
+    assert(!maybeStartWeatherOnWave() && weatherNextWave === 10, 'V1.86 随机天气：Boss 波不掷天气');
+    // V1.86：逐秒几何随机（无固定档位）：短 / 长 / 超长都会出现
     let v179DMin = 1e9, v179DMax = 0, v179DShort = 0, v179DLong = 0, v179DMaxTier = 0;
     for (let i = 0; i < 600; i++) {
       wave = 11 + i; weatherLastWave = i * 3;
       const d = weatherDurRoll();
       v179DMin = Math.min(v179DMin, d); v179DMax = Math.max(v179DMax, d);
-      if (d <= WEATHER_CFG.shortMax) v179DShort++;
-      if (d >= WEATHER_CFG.midMax) v179DLong++;
-      if (d > WEATHER_CFG.longMax) v179DMaxTier++;
+      if (d <= 20) v179DShort++;
+      if (d >= 45) v179DLong++;
+      if (d > 90) v179DMaxTier++;
     }
     assert(v179DMin >= WEATHER_CFG.minDur - 1e-6 && v179DMax <= WEATHER_CFG.maxDur + 1e-6 && v179DShort > 0 && v179DLong > 0 && v179DMaxTier > 0,
-      'V1.83 天气时长：分段随机 8~20 / 20~45 / 45~90 / 90~240（含 5% 超长「连日」档）');
+      'V1.86 天气时长：逐秒几何随机 8~240 秒（随时可能结束；短 / 长 / 超长都会出现，没有固定档位）');
     sceneId = 'forest'; assert(weatherPool().includes('spirit_wind') && !weatherPool().includes('ember_rain'), 'V1.79 天气池：森林 = 通用 4 种 + 灵风');
     sceneId = 'ember'; assert(weatherPool().includes('ember_rain') && !weatherPool().includes('blizzard'), 'V1.79 天气池：余烬 = 通用 4 种 + 火星雨');
     sceneId = 'frost'; assert(weatherPool().includes('blizzard') && !weatherPool().includes('spirit_wind'), 'V1.79 天气池：冰原 = 通用 4 种 + 暴风雪');
@@ -6646,7 +6649,7 @@ async function visualChecks() {
     endWeather(false);
     assert(weatherId === '' && weatherZones.length === 0 && enemies.length === 0, 'V1.79 天气结束：清掉天气区域与该天气元素');
     assert(banner.text === v179Ban1 && weatherNextWave === wave + WEATHER_CFG.minGapWaves,
-      'V1.83 随机天气：天气结束不播报横幅，并进入 2 波冷却（之后每波重新掷）');
+      'V1.86 随机天气：天气结束不播报横幅，且无冷却波次（下一波起随时可能再来）');
     assert(WEATHER_CFG.thunder.weights.player === 30 && WEATHER_CFG.thunder.weights.playerMarked === 55, 'V1.79 落雷加权：引雷时玩家候选权重 30 → 55');
     // 天气可跨普通波持续，仅在进入 Boss 波时提前结束
     v179Reset(7);
@@ -7299,7 +7302,7 @@ async function visualChecks() {
     runRingCurses = []; const v181ChanceBase = weatherStartChance();
     runRingCurses = ['blind']; const v181ChanceBlind = weatherStartChance();
     assert(v181ChanceBlind > v181ChanceBase && Math.abs(v181ChanceBlind / v181ChanceBase - 1.5) < 1e-9,
-      'V1.81/V1.83 盲咒：天气每波触发率 +50%（0.07 → 0.105）');
+      'V1.86 盲咒：天气每波触发率 +50%（0.04 → 0.06）');
     runRingCurses = []; runCoins = 0; runCoinsEarned = 0; gainCoins(100);
     const v181CoinsBase = runCoins;
     runRingCurses = ['blood', 'swift']; runCoins = 0; runCoinsEarned = 0; gainCoins(100);
@@ -7326,8 +7329,8 @@ async function visualChecks() {
     // ==================== V1.82 / V1.83：随机天气 / 天气元素进化表现 / 散弹双喷 / 碰撞加固 / 镰刀劈障碍 / 熔核巨像美术 ====================
     // 1) 天气频率：V1.82 降频 → V1.83 改为每波独立随机（不再是固定排期）
     v179Reset(3);
-    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.chancePerWave === 0.07 && WEATHER_CFG.minGapWaves === 2,
-      'V1.83 随机天气：第 8 波起每波独立掷 7%（旧：首场 8~11 波 / 间隔 10~18 波的固定排期）');
+    assert(WEATHER_CFG.fromWave === 8 && WEATHER_CFG.chancePerWave === 0.04 && WEATHER_CFG.minGapWaves === 0,
+      'V1.86 随机天气：第 8 波起每波独立掷 4%（盲咒 ×1.5 = 6%），无冷却波次');
     assert(weatherNextWave === WEATHER_CFG.fromWave, 'V1.83 随机天气：新局从第 8 波起具备掷天气资格');
     let v183Hit = 0;
     for (let w = 8; w <= 300; w++) {
@@ -7335,13 +7338,25 @@ async function visualChecks() {
       weatherId = ''; weatherLastWave = -999; weatherNextWave = w; wave = w;
       if (maybeStartWeatherOnWave()) { v183Hit++; endWeather(true, true); }
     }
-    assert(v183Hit > 0 && v183Hit < 60, 'V1.83 随机天气：连续波次里随机触发（不是固定间隔）');
+    assert(v183Hit > 0 && v183Hit < 60, 'V1.86 随机天气：连续波次里随机触发（不是固定间隔）');
     weatherId = ''; wave = 30; weatherLastWave = -999; weatherNextWave = 30;
     startWeather('fog', { dur: 10 });
     endWeather(false);
-    assert(weatherNextWave === 32, 'V1.83 随机天气：天气结束后冷却 2 波（minGapWaves）');
-    weatherId = ''; weatherNextWave = 33; wave = 30;
-    assert(!maybeStartWeatherOnWave(), 'V1.83 随机天气：冷却期内（wave < weatherNextWave）不掷天气');
+    assert(weatherNextWave === 30, 'V1.86 随机天气：天气结束后无冷却波次（minGapWaves = 0）');
+    // V1.86：MC 式「随时可能变天」—— 进行中天气在每进入新一波时 28% 散掉 / 6% 换天气 / 其余维持
+    let v186Ends = 0, v186Swaps = 0, v186Stays = 0;
+    for (let w = 9; w <= 200; w++) {
+      if (w % 10 === 0) continue;
+      weatherId = 'fog'; weatherLastWave = 8; weatherNextWave = w; wave = w; weatherT = 60; weatherDur = 60;
+      weatherZones = []; enemies = [];
+      const swapped = maybeStartWeatherOnWave();
+      if (!weatherId) v186Ends++;
+      else if (swapped && weatherId !== 'fog') v186Swaps++;
+      else v186Stays++;
+      if (weatherId) endWeather(true, true);
+    }
+    assert(v186Ends > 20 && v186Swaps > 5 && v186Stays > 50,
+      'V1.86 随机天气：进行中的天气每进入新一波 28% 结束 / 6% 换天气（实测 ' + v186Ends + ' 次结束 / ' + v186Swaps + ' 次换天气 / ' + v186Stays + ' 次维持）');
     // 2) 天气元素：登场显名 / 浓雾·酸雨·血月「同类区域停留 1.4s」进化 / 进度提示 / 离开回落
     v179Reset(8);
     startWeather('fog', { dur: 40 });
@@ -7534,7 +7549,7 @@ async function visualChecks() {
     startWeather('fog'); endWeather(false);
     const v183WSnap = JSON.parse(JSON.stringify(snapshotRun()));
     weatherNextWave = 0; restoreRun(v183WSnap);
-    assert(weatherNextWave === 22, 'V1.83 随机天气：冷却波次随对局快照保存 / 恢复');
+    assert(weatherNextWave === 20, 'V1.86 随机天气：天气闸门（无冷却 = 当前波次）随对局快照保存 / 恢复');
 
     // ==================== V1.84：场景扩展（场景事件 / 场景专属精英 / 掉落倾向） ====================
     // 1) 配置表
@@ -7875,6 +7890,140 @@ async function visualChecks() {
     assert(v185SlowErr === '', 'V1.85 减速表现：霜寒去掉整圈霜环改为冰蓝罩衣 / 脚下薄霜 / 下落冰晶 / 肩侧冰棱，渲染不抛错');
     squad.frostT = 0; squad.frostStacks = 0; squad.mimicStacks = 0; squad.mimicSlowT = 0; squad.shield = 0; squad.shieldMax = 0;
     pet.skillMods = {};
+
+    // ==================== V1.86：跟随震击 / 碰撞阻力 / MISS / 藤蔓场景 / 商店祭坛扩充 / 巨人 / 定位射程 / 静音键 ====================
+    // 1) 场景 Boss 三波震击改为跟随震击
+    v179Reset(13); enemies = []; enemyStrikes = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    triggerSceneBurst({ x: 1000, y: 800, kind: 'ember_colossus', phase2: false });
+    const v186Bursts = enemyStrikes.filter(s => s.kind === 'burst');
+    assert(v186Bursts.length === 3 && v186Bursts.every(s => s.follow === true),
+      'V1.86 Boss 三波震击：改为跟随震击（3 波均带 follow）');
+    const v186B0 = v186Bursts[0]; v186B0.x = 700; v186B0.y = 800; v186B0.t = 0.5; v186B0.maxT = 0.5;
+    updateEnemyStrikes(0.2);
+    assert(Math.abs(v186B0.x - (700 + 170 * 0.2)) < 1e-6 && Math.abs(v186B0.y - 800) < 1e-6,
+      'V1.86 跟随震击：预警期间以 170px/s 追向最近玩家小兵（0.2s 前移 34px）');
+    enemyStrikes = [];
+
+    // 2) 玩家-怪碰撞阻力 + 体型影响 + 整队一起让开（不再只推小兵后急速吸回）
+    v179Reset(10); enemies = []; obstacles = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    const v186Foe = spawnEnemy('grunt', 835, 800, { devPeaceful: true });
+    const v186E = enemies[enemies.length - 1];
+    const v186ResistToward = squadContactResist(1, 0);
+    const v186ResistAway = squadContactResist(-1, 0);
+    assert(v186ResistToward > 0 && v186ResistAway === 0,
+      'V1.86 碰撞阻力：朝怪物方向走有阻力（' + v186ResistToward.toFixed(3) + '），背向 / 侧移不吃阻力');
+    stats.bodyMul = 0.5; const v186ResistSmall = squadContactResist(1, 0); const v186ShareSmall = enemyPushShare(v186E, 0.5);
+    stats.bodyMul = 1; const v186ResistNorm = squadContactResist(1, 0); const v186ShareNorm = enemyPushShare(v186E, 1);
+    stats.bodyMul = 1.5; const v186ResistBig = squadContactResist(1, 0); const v186ShareBig = enemyPushShare(v186E, 1.5);
+    stats.bodyMul = 1;
+    assert(v186ResistSmall > v186ResistNorm && v186ResistBig < v186ResistNorm
+      && v186ShareBig > v186ShareNorm && v186ShareSmall < v186ShareNorm,
+      'V1.86 体型碰撞：小小巨人更难顶开怪（阻力更高 / 推力 ×0.5），大大巨人更容易顶开（推力 ×1.5）');
+    const v186Sq0 = squad.x, v186E0 = v186E.x;
+    separateEnemiesFromSquad();
+    assert(squad.x < v186Sq0 && soldiers[0].x < 800 && v186E.x > v186E0 && (v186E.x - v186E0) < (v186Sq0 - squad.x),
+      'V1.86 碰撞回弹修复：被挡住时整队（含镜头锚点 squad）一起让开，怪物只被小幅推动');
+    enemies = [];
+
+    // 3) 闪避 MISS 标识
+    v179Reset(5); enemies = []; squadHp = squadMaxHp = 200; stats.dodge = 1; damageNumbers = [];
+    const v186Hp0 = squadHp;
+    damageSoldier(soldiers[0], 10, 'melee');
+    assert(squadHp === v186Hp0 && damageNumbers.some(d => d.text === 'MISS') && (squad.missT || 0) > 0,
+      'V1.86 闪避：成功闪避后头顶标出 MISS 且不掉血');
+    const v186MissN = damageNumbers.length;
+    damageSoldier(soldiers[0], 10, 'melee');
+    assert(damageNumbers.length === v186MissN, 'V1.86 闪避：MISS 提示 0.22s 节流（连续闪避不刷屏）');
+    stats.dodge = 0; squad.missT = 0;
+
+    // 4) 藤蔓跟随场景变换 + 缠绕附带场景元素
+    v179Reset(12); enemies = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    sceneId = 'forest'; sceneFadeFrom = 'forest'; vines = [{ x: 800, y: 810, state: 'idle', t: 0, life: 20, cool: 0, scene: 'forest' }];
+    applySceneShift('ember', { force: true });
+    assert(vines.length === 1 && vines[0].scene === 'ember', 'V1.86 藤蔓跟随场景变换：换场后藤蔓切换为当前场景外观（森林 → 余烬）');
+    sceneId = 'ember'; sceneFadeFrom = 'ember'; squadRootedT = 0; squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0;
+    const v186RngBak = window.rngCombat; window.rngCombat = () => 0;
+    try {
+      updateVines(0.01);
+      updateVines(FLORA_CFG.vine.windTime + 0.05);
+    } finally { window.rngCombat = v186RngBak; }
+    assert(squadRootedT > 0 && squad.burnT > 0, 'V1.86 藤蔓 × 场景：余烬场景缠绕命中会点燃玩家（冰原场景对应霜寒）');
+    vines = []; squadRootedT = 0; squad.burnT = 0; squad.burnDps = 0; squad.burnTick = 0; sceneId = 'forest'; sceneFadeFrom = 'forest';
+
+    // 5) 商店 / 祭坛扩充与布局
+    visualSetup(); meta.unlocked.pets = ['none', 'dragon', 'thunder', 'frost', 'fairy']; meta.equipped.pet = 'dragon';
+    meta.petDev.dragon = { lv: 5, exp: 0, energy: 0, star: 1, affixes: [], talents: {}, skillPick: null };
+    startGame(); state = 'playing'; enemies = []; runCoins = 10000;
+    siteEvent = spawnSiteEvent('merchant', squad.x + 20, squad.y); updateSiteEvent(1 / 60);
+    assert(document.querySelectorAll('#merchant-items .merchant-section').length === 3
+      && document.querySelector('#merchant-items [data-mact="summon"] .mi-ico')
+      && document.querySelector('#merchant-items [data-mact="pet"] .mi-ico')
+      && document.querySelector('#merchant-items [data-mact="vitality"]'),
+      'V1.86 商店：分组卡片布局（卡牌与补给 / 随从与伙伴 / 行商服务）+ 召唤契约 / 宠物秘药 / 生命上限');
+    const v186Sum0 = summons.length;
+    assert(buyMerchantItem('summon') && summons.length === v186Sum0 + 1, 'V1.86 商店召唤契约：获得一个尚未拥有的召唤物');
+    const v186PetDmg0 = stats.petDamage;
+    assert(buyMerchantItem('pet') && stats.petDamage > v186PetDmg0 && pet.energy === PET_DEV_CFG.chargeMax,
+      'V1.86 商店宠物秘药：宠物伤害 +20%（同类加算）并立刻充满技能能量');
+    const v186VHp0 = squadMaxHp;
+    assert(buyMerchantItem('vitality') && squadMaxHp > v186VHp0, 'V1.86 商店生命上限：上限 +15% 并回复等量生命');
+    closeSiteEvent();
+    siteEvent = spawnSiteEvent('altar', squad.x + 20, squad.y); updateSiteEvent(1 / 60);
+    assert(ALTAR_PACTS.length === 9 && document.querySelector('#merchant-items .pact-chips')
+      && document.getElementById('merchant-items').textContent.includes('召唤物') && document.getElementById('merchant-items').textContent.includes('宠物'),
+      'V1.86 祭坛：新增兽王誓约 / 兽群血契 / 荆棘血契，并按标签列出');
+    siteEvent.pickMode = true; siteEvent.offerId = 'beastmaster';
+    const v186SumD0 = stats.summonDamage, v186BulD0 = stats.bulletDamage;
+    assert(chooseAltarPact('beastmaster') && stats.summonDamage > v186SumD0 && stats.bulletDamage < v186BulD0,
+      'V1.86 血契·兽王誓约：召唤物伤害 +40% / 武器伤害 -20%');
+    siteEvent.pickMode = true; siteEvent.offerId = 'pack';
+    const v186PackD0 = stats.petDamage, v186PackCd0 = pet.skills.breath.cdMul, v186PackHp0 = stats.maxHp;
+    assert(chooseAltarPact('pack') && stats.petDamage > v186PackD0 && pet.skills.breath.cdMul < v186PackCd0 && stats.maxHp < v186PackHp0,
+      'V1.86 血契·兽群血契：宠物伤害 +40% / 技能冷却 -15% / 最大生命 -15%');
+    siteEvent.pickMode = true; siteEvent.offerId = 'bramble';
+    const v186Th0 = stats.thorns || 0, v186Heal0 = stats.healMul;
+    assert(chooseAltarPact('bramble') && Math.abs(stats.thorns - v186Th0 - 0.6) < 1e-9 && stats.healMul < v186Heal0,
+      'V1.86 血契·荆棘血契：反伤 +60% / 治疗 -25% / 最大生命 -10%');
+    closeSiteEvent();
+
+    // 6) 小小 / 大大巨人增强
+    visualSetup(); reset(20261220); state = 'playing';
+    applyUpgradeCard(buildUpgradePool().find(u => u.id === 'hp'));
+    const v186LiteCard = buildUpgradePool().find(u => u.id === 'giant-lite');
+    const v186Regen0 = stats.regen || 0;
+    v186LiteCard.apply();
+    assert(Math.abs((stats.regen || 0) - v186Regen0 - 8) < 1e-9 && stats.bodyMul === 0.5,
+      'V1.86 小小巨人增强：每秒回复 +5 → +8');
+    visualSetup(); reset(20261220); state = 'playing';
+    applyUpgradeCard(buildUpgradePool().find(u => u.id === 'hp'));
+    const v186BigCard = buildUpgradePool().find(u => u.id === 'giant-big');
+    const v186Max0 = stats.maxHp;
+    v186BigCard.apply();
+    assert(Math.abs(stats.maxHp / v186Max0 - 1.5) < 1e-9 && stats.bodyMul === 1.5,
+      'V1.86 大大巨人增强：生命上限 +30% → +50%');
+
+    // 7) 武器 / 宠物攻击范围按定位重设
+    assert(WEAPON_DEFS.rifle.range === 420 && WEAPON_DEFS.shotgun.range === 280 && WEAPON_DEFS.laser.range === 360
+      && WEAPON_DEFS.sniper.range === 720 && WEAPON_DEFS.bloodbow.range === 520 && WEAPON_DEFS.pyre.range === 440
+      && PET_DEFS.dragon.range === 340 && PET_DEFS.fairy.range === 380 && PET_DEFS.thunder.range === 420 && PET_DEFS.frost.range === 320,
+      'V1.86 攻击范围按定位：狙击 720 最远 / 散弹 280 最近；宠物雷电 420 最远 / 冰冻 320 近距控场');
+
+    // 8) 局内静音按键
+    visualSetup(); setState('playing');
+    const v186MuteBtn = document.getElementById('btn-mute');
+    assert(v186MuteBtn && !v186MuteBtn.classList.contains('hidden'), 'V1.86 静音键：对局中显示（与暂停按钮同高）');
+    meta.settings.sound = true; syncMuteBtn();
+    v186MuteBtn.click();
+    assert(meta.settings.sound === false && v186MuteBtn.classList.contains('muted') && document.getElementById('opt-sound').checked === false,
+      'V1.86 静音键：点击静音，并同步设置页「音效」开关与图标');
+    v186MuteBtn.click();
+    assert(meta.settings.sound === true && !v186MuteBtn.classList.contains('muted') && document.getElementById('opt-sound').checked === true,
+      'V1.86 静音键：再次点击恢复音效');
+    meta.settings.sound = false;
+    syncMuteBtn();
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。

@@ -2219,6 +2219,18 @@ input[type='checkbox'] {
   stroke-linecap: round;
 }
 
+/* V1.86：局内静音按键（右上角，与暂停按钮同高） */
+.ingame-btn.mute-btn {
+  left: auto;
+  right: 12px;
+  transform: none;
+}
+.ingame-btn.mute-btn:active { transform: translateY(1px); }
+.ingame-btn.mute-btn .mute-x { display: none; }
+.ingame-btn.mute-btn.muted .mute-wave { display: none; }
+.ingame-btn.mute-btn.muted .mute-x { display: inline; }
+.ingame-btn.mute-btn.muted svg { stroke: #ff9b8f; }
+
 /* 自动攻击目标优先级（V1.31）：文字按钮；V1.54 移到左下角（原右上角会挡住 HUD 的血条） */
 .ingame-btn.aim-btn {
   left: 12px;
@@ -2533,6 +2545,28 @@ input[type='checkbox'] {
   scrollbar-width: none;
 }
 .merchant-items::-webkit-scrollbar { display: none; }
+/* V1.86：商店分组与图标布局 */
+.merchant-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.merchant-section + .merchant-section { margin-top: 4px; }
+.ms-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 2px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #9fb9a8;
+}
+.ms-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, #97bdad44, transparent);
+}
 .merchant-item {
   width: 100%;
   margin: 0;
@@ -2554,11 +2588,57 @@ input[type='checkbox'] {
 }
 .merchant-item:disabled { opacity: .45; }
 .merchant-item.sold { opacity: .55; }
+.merchant-item .mi-ico {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffe08a;
+  background: linear-gradient(145deg, #33615a, #1b3a3c);
+  border: 1px solid #97bdad40;
+}
 .merchant-item .mi-main { flex: 1; min-width: 0; }
 .merchant-item .mi-name { display: block; font-size: 13px; font-weight: 700; color: #e8ecd8; }
 .merchant-item .mi-desc { display: block; margin-top: 2px; font-size: 11px; line-height: 1.55; color: #aec5b7; }
-.merchant-item .mi-price { flex: none; font-size: 12px; font-weight: 700; color: #ffd54f; }
+.merchant-item .mi-price { flex: none; min-width: 54px; text-align: right; font-size: 12px; font-weight: 700; color: #ffd54f; }
 .merchant-item.sold .mi-price { color: #9fb4a3; }
+.merchant-item.poor .mi-price { color: #ff9b8f; }
+/* V1.86：祭坛血契标签与清单 */
+.pact-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid #ff9b8f66;
+  background: #ff6b6b22;
+  font-size: 10px;
+  font-weight: 600;
+  color: #ffb4a8;
+  vertical-align: 1px;
+}
+.pact-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.pact-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #97bdad33;
+  background: #1a2a2c;
+  font-size: 10px;
+  color: #cfe3d8;
+}
+.pact-chip.owned {
+  opacity: .45;
+  text-decoration: line-through;
+}
 .merchant-altar-note {
   padding: 10px 12px;
   border-radius: 12px;
