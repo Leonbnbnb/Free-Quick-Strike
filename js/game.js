@@ -44,7 +44,7 @@ const CFG = {
   // V1.35：护盾恢复整体削弱（延迟 3→5s、速率 10→7/s）。后期「坚定守护」+ 多张护盾卡叠起来
   //   极易把恢复压到「刚破就满」，等于常驻无敌；抬高基础延迟让这条线永远留有真空期。
   shieldRegenDelay: 5, // 破盾后恢复延迟（秒）
-  shieldRegenRate: 7,  // 护盾恢复速率（每秒）
+  shieldRegenRate: 9,  // 护盾恢复速率（每秒；V1.87：7 → 9，略微加强盾路线）
 };
 
 const S = {
@@ -1264,8 +1264,10 @@ function charPreviewLoop(t) {
 // —— 普通杂兵（grunt / fast / ranged / hunter）只有 42% 概率掉 1 枚（期望 0.42；V1.71：0.5 → 0.42），它们占了绝大多数击杀；
 // —— 其余来源直接把基数下调：精英 5→3、Boss 50→25→22、树怪 6→3、木桶 3→1、箱子 5→2、特殊小怪 2~3 → 1。
 // 大额来源保持「必掉」，避免击杀首领 / 精英时偶尔颗粒无收的观感。
-const MOB_COIN_CHANCE = 0.60;     // V1.75：0.42 → 0.60（局内金币产出整体上调）
-const EARLY_COIN_CHANCE = 0.75;   // V1.75：前 5 波 0.55 → 0.75
+const MOB_COIN_CHANCE = 0.72;     // V1.87：0.60 → 0.72（局内金币产出整体上调）
+const EARLY_COIN_CHANCE = 0.85;   // V1.87：前 5 波 0.75 → 0.85
+const ELITE_DOUBLE_COIN_CHANCE = 0.40;   // V1.87：精英 40% 概率双倍爆金币
+const BOSS_DOUBLE_COIN_CHANCE = 0.60;    // V1.87：Boss 60% 概率双倍爆金币
 const MOB_TYPES = new Set(['grunt', 'fast', 'ranged', 'hunter', 'ember_wisp', 'ember_spitter', 'frost_wolf', 'ice_archer']);
 function mobCoinChance() { return wave <= 5 ? EARLY_COIN_CHANCE : MOB_COIN_CHANCE; }
 function coinDrop(type) {
@@ -1273,6 +1275,9 @@ function coinDrop(type) {
   if (!base) return 0;
   // V1.84 场景掉落倾向：余烬荒原击杀 / 障碍物金币 ×1.2
   const val = base * (sceneDropBias().coinMul || 1);
+  // V1.87：精英 / Boss 必掉且追加「双倍爆金币」概率（精英 40% / Boss 60%）
+  if (type === 'elite') return val * (rngCombat() < ELITE_DOUBLE_COIN_CHANCE ? 2 : 1);
+  if (type === 'boss') return val * (rngCombat() < BOSS_DOUBLE_COIN_CHANCE ? 2 : 1);
   return (MOB_TYPES.has(type) && rngCombat() >= mobCoinChance()) ? 0 : val;
 }
 // V1.71 血契「赏金猎人」：局内金币相关辅助
@@ -1297,8 +1302,8 @@ function gainCoins(amount) {
   runCoinsEarned += add;
   return add;
 }
-// V1.75：每清完一波额外发放波次奖励金币（4 + 2×波次；标准 20 波合计 500）
-function waveClearCoin(w) { return 4 + Math.max(1, w | 0) * 2; }
+// V1.75：每清完一波额外发放波次奖励金币；V1.87：4 + 2×波次 → 6 + 3×波次（标准 20 波合计 500 → 750）
+function waveClearCoin(w) { return 6 + Math.max(1, w | 0) * 3; }
 function grantWaveClearCoins(w) {
   const add = Math.round(gainCoins(waveClearCoin(w) * (gearCoinMul || 1)));
   if (add > 0 && typeof spawnFloatText === 'function' && typeof squad !== 'undefined' && squad) {
@@ -1311,8 +1316,8 @@ const ENEMY_TYPES = {
   grunt:  { hp: 52,  speed: 70,  r: 21, dmg: 11, color: '#e05555', xp: 12, coin: 1 },   // V1.35：小怪基础血量整体 +12% 左右（46 → 52）
   fast:   { hp: 30,  speed: 130, r: 19, dmg: 7,  color: '#f0a030', xp: 9,  coin: 1 },   // 速度最快的贴身怪：体型单独再放大，避免在拉远的视角下显得过小
   ranged: { hp: 50,  speed: 55,  r: 20, dmg: 10, color: '#d98bd0', xp: 15, coin: 1, range: 300, shootInterval: 1.4, bulletSpeed: 220 },
-  elite:  { hp: 165, speed: 62,  r: 28, dmg: 16, color: '#b05fe0', xp: 55,  coin: 3 },   // V1.24：改为「低压成群」的小精英，强度交给词缀（见 AFFIX_DEFS）；V1.75 金币 2 → 3
-  boss:   { hp: 2600, speed: 35, r: 46, dmg: 30, color: '#c0392b', xp: 320, coin: 30 },   // V1.25：体型 40 → 46；V1.26.1：接触 38 → 30（玩家初始血池只有 100）；V1.75 金币 22 → 30
+  elite:  { hp: 165, speed: 62,  r: 28, dmg: 16, color: '#b05fe0', xp: 55,  coin: 5 },   // V1.24：改为「低压成群」的小精英，强度交给词缀（见 AFFIX_DEFS）；V1.75 金币 2 → 3；V1.87 3 → 5
+  boss:   { hp: 2600, speed: 35, r: 46, dmg: 30, color: '#c0392b', xp: 320, coin: 45 },   // V1.25：体型 40 → 46；V1.26.1：接触 38 → 30（玩家初始血池只有 100）；V1.75 金币 22 → 30；V1.87 30 → 45
 
   // ---- 特殊敌人 ----
   bomber:  { hp: 45, speed: 100, r: 20, dmg: 0,  color: '#8a4a2a', xp: 14, coin: 1, boomR: 72, boomDmg: 30 },
@@ -1494,10 +1499,15 @@ const SCENE_ELEM_RULES = {
   frost: { elem: 'ice', dmgMul: 1.2, timeMul: 1.2 },
 };
 const SCENE_CFG = {
-  scheduledWaves: [8],           // V1.75：只有第 8 波必换场（原 6/12/18 三波太密）
-  chanceFromWave: 14,            // 第 14 波起每次波次结束开始掷概率
-  minGapWaves: 5,                // V1.75：两次换场至少间隔 5 波（避免刚变完又换）
-  baseChance: 0.15, step: 0.10, maxChance: 0.60,
+  // V1.87：取消「第 8 波必换场景」与递增保底，改为 MC 式不可预测 ——
+  //   第 6 波起每个合格波次独立掷 5%（无冷却保底 / 不随失败累加），可能很久不换，也可能连续来；
+  //   两次换场仍至少间隔 minGapWaves(2) 波，避免刚变完立刻又变。
+  scheduledWaves: [],
+  chanceFromWave: 6,
+  chancePerWave: 0.05,
+  minGapWaves: 2,
+  // 旧字段保留给旧快照 / 旧读数（不再参与概率递增）
+  baseChance: 0.05, step: 0, maxChance: 0.05,
   fadeTime: 3.5,                 // 换场渐变时长（秒）
   salts: { forest: 0x7e4a1b3d, ember: 0x2f9a7c51, frost: 0x6b1d4e93 },
 };
@@ -2655,10 +2665,10 @@ const OBSTACLE_DEFS = {
 const CHEST_CFG = {
   chance: 0.20,          // 木桶 / 箱子被摧毁时掉宝箱的概率（赏金猎人 +0.15）
   pickupR: 34,           // 走近多少像素自动开启
-  coinSmall: [8, 16],    // 少量金币（V1.75：6~12 → 8~16）
-  coinLarge: [32, 60],   // 大量金币（V1.75：24~48 → 32~60）
+  coinSmall: [14, 24],   // 少量金币（V1.75：6~12 → 8~16；V1.87：8~16 → 14~24）
+  coinLarge: [55, 95],   // 大量金币（V1.75：24~48 → 32~60；V1.87：32~60 → 55~95）
   kindWeights: [['small', 45], ['large', 25], ['cards', 30]],
-  cardCounts: [[1, 55], [2, 30], [3, 15]],
+  cardCounts: [[1, 75], [2, 20], [3, 5]],   // V1.87：降低 2 / 3 张卡牌概率（55/30/15 → 75/20/5）
 };
 
 // ==================== V1.69 局内随机事件：行脚商人 / 鲜血祭坛 ====================
@@ -4235,13 +4245,18 @@ function buildUpgradePool() {
       const tLv = cardLv('shield-thorns');
       pool.push({
         id: 'shield-thorns', name: '盾反',
-        desc: `护盾激活时，受到伤害反弹 ${Math.round(SHIELD_THORNS[tLv] * 100)}% 给周围敌人；若伤害超出护盾量，护盾炸开对四周造成 ${Math.round(SHIELD_BURST[tLv] * 100)}% 伤害并击退（共 3 次，需先选「守护」）`,
+        desc: `护盾激活时，受到伤害反弹 ${Math.round(SHIELD_THORNS[tLv] * 100)}% 给周围敌人；若伤害超出护盾量，护盾炸开对四周造成 ${Math.round(SHIELD_BURST[tLv] * 100)}% 伤害并击退；护盾上限 +${Math.round(SHIELD_THORNS_SHIELD[tLv] * 100)}%（按当前上限，并补等量护盾）（共 3 次，需先选「守护」）`,
         weight: W_NORM,
         apply() {
           markPick('shield-thorns');
           const lv = cardLv('shield-thorns') - 1;
           stats.shieldThornsPct = SHIELD_THORNS[lv];
           stats.shieldBurstPct = SHIELD_BURST[lv];
+          // V1.87：盾反附带护盾值加成（按当前上限比例成长，逐级 8% / 12% / 16%；同步补等量护盾）
+          const pct = SHIELD_THORNS_SHIELD[lv];
+          const gain = squad.shieldMax * pct * shieldGainMul();
+          squad.shieldMax += gain;
+          squad.shield = Math.min(squad.shieldMax, squad.shield + gain);
         },
       });
     }
@@ -5069,21 +5084,17 @@ function applySceneShift(nextId, opts = {}) {
   if (typeof sfxLevelup === 'function') sfxLevelup();
   return true;
 }
-// 波次推进到新的一波时调用：第 8 波必换；第 14 波起概率递增（15% 起，未触发 +10%，封顶 60%）
-// V1.75：两次换场至少间隔 5 波（原 6 / 12 / 18 三波必换 + 15 波概率叠加，导致刚换完很快又换）
+// 波次推进到新的一波时调用（V1.87，MC 式不可预测）：
+//   取消第 8 波必换与「失败 +10%」保底 —— 第 6 波起每个合格波次独立掷 5%（本局种子派生 sceneWaveRand，
+//   不消耗世界 / 战斗流），可能很久不换、也可能很快又换；两次换场仍至少间隔 2 波；
+//   Boss 波 / 首领存活 / 隐藏 BOSS / 首领竞技场不换。
 function maybeSceneShiftOnWave() {
   if (hiddenBossActive || hiddenBossState || bossArena) return false;
   if (enemies.some(e => e.type === 'boss' && !e.dead)) return false;
   if (wave % 10 === 0) return false;                      // Boss 波不换场
+  if (wave < SCENE_CFG.chanceFromWave) return false;
   if (wave - (sceneLastShiftWave || -999) < SCENE_CFG.minGapWaves) return false;
-  const scheduled = SCENE_CFG.scheduledWaves.indexOf(wave) >= 0;
-  if (!scheduled) {
-    if (wave < SCENE_CFG.chanceFromWave) return false;
-    if (sceneWaveRand(wave + 13) >= sceneRollChance) {
-      sceneRollChance = Math.min(SCENE_CFG.maxChance, sceneRollChance + SCENE_CFG.step);
-      return false;
-    }
-  }
+  if (sceneWaveRand((wave | 0) * 31 + 17) >= SCENE_CFG.chancePerWave) return false;
   return applySceneShift(sceneNextId(), { force: true });
 }
 // ==================== V1.84 场景事件（余烬风暴 / 极地风暴 / 瘴气潮汐） ====================
@@ -5194,9 +5205,12 @@ function mimicBiteHit(e) {
   if (!owners.size) return false;
   owners.forEach((so, owner) => {
     withCtx(owner, () => {
-      if (!soldiers.length) return;
-      damageSoldier(so, enemyDmg(e), 'melee');
+      if (!soldiers.length || (squad.invulnT || 0) > 0) return;
+      // V1.87 修复：先叠「咬伤」再结算伤害 ——
+      //   带「受伤免疫」卡时 damageSoldier 会当场挂上 squad.invulnT，旧顺序紧接着调用 applyMimicSlow
+      //   会被其中的 invuln 检查直接挡掉，表现为「宝箱怪咬中却完全没减速」。
       applyMimicSlow(so);
+      damageSoldier(so, enemyDmg(e), 'melee');
     });
   });
   spawnParticles(e.x, e.y, '#e0a86b', 6);
@@ -5968,20 +5982,24 @@ const ENEMY_SQUAD_PAD = 2;   // V1.82：分离半径额外留 2px，碰撞更「
 // V1.82 小怪碰撞加固：与玩家重叠时不再被整块推开 —— 按体型 / 档位只吃一小部分推力，其余反推士兵。
 // 普通怪约吃 18% 推力，精英 / 天气元素 / 树怪更重，首领完全不让步（全部由士兵让开）。
 // V1.86：推力再乘「玩家体型」—— 小小巨人（0.5）更难顶开怪、大大巨人（1.5）更容易推开。
+// V1.87：顶怪手感重做 —— 「像手轻轻拨开」而不是硬挡住：
+//   · 普通怪让出 56% 重叠量（旧 V1.82 只有 10~22%），玩家只退小半步；加上侧向滑移，怪会自然绕到身侧；
+//   · 移动阻力大幅减轻（普通 0.07，封顶 45%），不再出现「顶着怪走不动」的僵硬感；
+//   · Boss 仍基本顶不动（推力 0 / 阻力 0.40），保持压迫感。
 function enemyPushBodyFactor(bm) {
-  return Math.max(0.4, Math.min(1.6, bm || 1));
+  return Math.max(0.5, Math.min(1.5, bm || 1));
 }
 function enemyPushShare(e, bm) {
   let base;
   if (e.type === 'boss') base = 0;
-  else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) base = WEATHER_MOB_CFG[e.type].elite ? 0.03 : 0.08;
-  else if (e.type === 'treant') base = 0.04;
-  else if (e.type === 'elite' || e.type === 'mimic') base = 0.06;
-  else base = Math.max(0.10, Math.min(0.22, 0.22 - e.r * 0.0018));
-  return Math.min(0.6, base * enemyPushBodyFactor(bm));
+  else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) base = WEATHER_MOB_CFG[e.type].elite ? 0.16 : 0.26;
+  else if (e.type === 'treant') base = 0.16;
+  else if (e.type === 'elite' || e.type === 'mimic') base = 0.30;
+  else base = 0.56;
+  return Math.min(0.88, base * enemyPushBodyFactor(bm));
 }
-// V1.86：顶着怪走时的移动阻力（0~0.72）—— 只在「朝敌人方向走」时生效；
-//   小小巨人体型小阻力更高、大大巨人更容易把怪顶开。用来替代「怪完全推不动 → 士兵被弹回」的生硬碰撞。
+// V1.87：顶着怪走时的移动阻力（0~0.45）—— 只在「朝敌人方向走」时生效；
+//   小小巨人体型小阻力更高、大大巨人更容易把怪顶开；大幅下调，只保留一点「拖拽感」。
 function squadContactResist(dx, dy) {
   if (!soldiers.length || !enemies.length) return 0;
   const br = bodyR();
@@ -5996,18 +6014,18 @@ function squadContactResist(dx, dy) {
       const dot = d > 0.001 ? (ex * dx + ey * dy) / d : 1;
       if (dot < 0.15) continue;                 // 背着敌人 / 侧移不吃阻力
       let w;
-      if (e.type === 'boss') w = 0.55;
-      else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) w = WEATHER_MOB_CFG[e.type].elite ? 0.2 : 0.12;
-      else if (e.type === 'treant') w = 0.3;
-      else if (e.type === 'elite' || e.type === 'mimic') w = 0.22;
-      else w = 0.14;
+      if (e.type === 'boss') w = 0.40;
+      else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) w = WEATHER_MOB_CFG[e.type].elite ? 0.12 : 0.08;
+      else if (e.type === 'treant') w = 0.16;
+      else if (e.type === 'elite' || e.type === 'mimic') w = 0.12;
+      else w = 0.07;
       const k = 0.4 + 0.6 * Math.min(1, (reach - d) / Math.max(8, reach * 0.5));
       resist += w * k * dot;
     }
   }
   const bm = bodyMul() || 1;
-  const bodyFact = Math.max(0.4, Math.min(1.6, 1.8 - 0.8 * bm));   // 0.5 → 1.4；1 → 1.0；1.5 → 0.6
-  return Math.min(0.72, resist * bodyFact);
+  const bodyFact = Math.max(0.5, Math.min(1.6, 2.0 - 1.0 * bm));   // 0.5 → 1.5；1 → 1.0；1.5 → 0.5
+  return Math.min(0.45, resist * bodyFact);
 }
 // V1.37 双人：**每名玩家的小兵**都要把敌人推开（否则敌人会叠在客机身上）。
 // 单人局与改动前完全等价（players 只有 P1，循环退化成 for e { for s }）。
@@ -6038,8 +6056,18 @@ function separateEnemiesFromSquad() {
         const push = minD - d;
         const ux = dx / d, uy = dy / d;
         if (share > 0) {
-          e.x += ux * push * share;
-          e.y += uy * push * share;
+          let px = ux * push * share, py = uy * push * share;
+          // V1.87：被顶住时向「玩家移动方向的侧向」滑开 —— 像手轻轻拨开怪，而不是硬顶着走或卡住
+          if (e.type !== 'boss' && sq && sq.moving) {
+            const mvx = Math.cos(sq.mvAng || 0), mvy = Math.sin(sq.mvAng || 0);
+            const cross = dx * mvy - dy * mvx;
+            const side = cross >= 0 ? 1 : -1;
+            const slide = push * share * 0.9;
+            px += -mvy * side * slide;
+            py += mvx * side * slide;
+          }
+          e.x += px;
+          e.y += py;
           moved = true;
         }
         if (share < 1) {
@@ -11042,6 +11070,7 @@ const GUARDIAN_SHIELD = [5, 15, 30];                 // 守护：护盾上限 +N
 const GUARDIAN_MOVE = [0.05, 0.10, 0.15];            // 守护：拥有护盾时移速 +N%（累计值）
 const SHIELD_THORNS = [0.10, 0.25, 0.40];            // 盾反：护盾激活时受击反弹伤害的比例
 const SHIELD_BURST = [0.40, 0.50, 0.70];             // 盾反：护盾被击穿时炸开的伤害比例
+const SHIELD_THORNS_SHIELD = [0.08, 0.12, 0.16];     // V1.87：盾反附带护盾值加成（按当前护盾上限的 8% / 12% / 16% 成长，并同步补满等量护盾）
 const SHIELD_BURST_R = 70;                           // 盾反：炸开半径
 const SHIELD_BURST_KNOCK = 240;                      // 盾反：炸开击退初速（与镰刀击退同级）
 const STEADY_CUT = [0.2, 0.5, 1.0];                  // 坚定守护：护盾恢复冷却 -N 秒
@@ -11882,7 +11911,12 @@ function killEnemy(e, byId, scytheKill) {
   // V1.57 灵魂收割：镰刀击杀（含死神收割 / 死神降临 / 镰刀协同雷击 / 割裂 DoT）才计入灵魂
   if (scytheKill || scytheKillDepth > 0) creditScytheSoul(byId === undefined ? idOfActive() : byId);
   creditPlayer(byId === undefined ? idOfActive() : byId, 0, true);
-  gainCoins(coinDrop(e.type) * (gearCoinMul || 1));   // 装备「财富」词条 / 幸运币在此放大；V1.71 走 gainCoins（累计 + 赏金猎人 +20%）
+  // 装备「财富」词条 / 幸运币在此放大；V1.71 走 gainCoins（累计 + 赏金猎人 +20%）
+  const coinAdded = gainCoins(coinDrop(e.type) * (gearCoinMul || 1));
+  // V1.87：精英 / Boss 爆金币时飘字提示（含双倍爆金币的幸运一击）
+  if (coinAdded > 0 && (e.type === 'elite' || e.type === 'boss')) {
+    spawnFloatText(e.x, e.y - e.r - 16, `+${Math.round(coinAdded)} 金币`, '#ffd54f');
+  }
   shake = Math.min(10, shake + (e.type === 'boss' ? 8 : 1.5));
   sfxKill();
   spawnParticles(e.x, e.y, ENEMY_TYPES[e.type].color, 8);
@@ -14634,7 +14668,7 @@ function updateSpawning(dt) {
       if (wave % 10 === 0) spawnEnemy('boss');                 // 第 10 / 20 / 30… 波：开局就上首领
       if (isEliteWave(wave)) spawnEliteGroup(eliteGroupSize());   // V1.38：第 5 / 10 / 15 / 20… 波：开局上一群精英（首领波同场）；V1.81 铁咒提前 2 波
       maybeSpawnSiteEvent();                                   // V1.69：第 4 / 8 / 12 / 16… 波（非首领波）刷行脚商人 / 鲜血祭坛
-      maybeSceneShiftOnWave();                                 // V1.74：第 6 / 12 / 18 波必换场；15 波起按概率渐变换场
+      maybeSceneShiftOnWave();                                 // V1.87：MC 式随机换场（第 6 波起每合格波次 5%，无必换）
       maybeStartWeatherOnWave();                               // V1.79：第 3 波起每波 22% 出现短时天气（Boss 波不触发）
       maybeStartSceneEventOnWave();                            // V1.84：第 12 波起按场景触发场景事件
     }

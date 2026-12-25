@@ -3702,8 +3702,8 @@ async function visualChecks() {
       updateShield(1 / 60);
       if (v159ShStart < 0 && squad.shield > 0) v159ShStart = i / 60;
     }
-    assert(v159ShStart >= 4.9 && v159ShStart <= 5.1 && squad.shield > 6 && squad.shield < 7.5,
-      'V1.59 护盾恢复：受击后须连续 5 秒未受击才开始回盾，之后按 7/秒恢复');
+    assert(v159ShStart >= 4.9 && v159ShStart <= 5.1 && squad.shield > 8 && squad.shield < 10,
+      'V1.59 护盾恢复：受击后须连续 5 秒未受击才开始回盾，之后按 9/秒恢复（V1.87：7 → 9）');
     spawnEnemy('shielder', squad.x + 100, squad.y, {});
     const v159ShE = enemies[enemies.length - 1];
     v159ShE.shieldMax = 40; v159ShE.shield = 0; v159ShE.hp = v159ShE.maxHp; v159ShE.shieldRegenT = 0;
@@ -4669,7 +4669,7 @@ async function visualChecks() {
       'V1.70 玻璃大炮：武器开火子弹伤害 ×1.8（枪械专属，全局乘区不变）');
     squad.shieldMax = 40; squad.shield = 0; squad.shieldRegenTimer = 0;
     updateShield(1);
-    assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.65) < 1e-6, 'V1.71 玻璃大炮副作用：护盾恢复速度 -35%（1 秒回 4.55 而不是 7）');
+    assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.65) < 1e-6, 'V1.71 玻璃大炮副作用：护盾恢复速度 -35%（1 秒回 5.85 而不是 9）');
     closeSiteEvent();
     lastBuffSig = ''; syncBuffBar();
     assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-glasscannon"] .buff-badge').textContent === '+80%'
@@ -4871,18 +4871,19 @@ async function visualChecks() {
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0;
     squadHp = squadMaxHp = 100;
-    // V1.75 局内金币产出整体上调：杂兵掉币概率 0.42 → 0.60（前 5 波 0.55 → 0.75）、Boss 22 → 30、宝箱 6~12/24~48 → 8~16/32~60
-    assert(Math.abs(MOB_COIN_CHANCE - 0.60) < 1e-9 && Math.abs(EARLY_COIN_CHANCE - 0.75) < 1e-9 && ENEMY_TYPES.boss.coin === 30
-      && CHEST_CFG.coinSmall[0] === 8 && CHEST_CFG.coinSmall[1] === 16 && CHEST_CFG.coinLarge[0] === 32 && CHEST_CFG.coinLarge[1] === 60,
-      'V1.75 金币产出上调：杂兵掉币概率 0.42 → 0.60（前 5 波 0.55 → 0.75）、Boss 22 → 30、宝箱金币 6~12/24~48 → 8~16/32~60');
+    // V1.87 金币产出再上调：杂兵掉币概率 0.60 → 0.72（前 5 波 0.75 → 0.85）、Boss 30 → 45、精英 3 → 5、宝箱 14~24/55~95
+    assert(Math.abs(MOB_COIN_CHANCE - 0.72) < 1e-9 && Math.abs(EARLY_COIN_CHANCE - 0.85) < 1e-9 && ENEMY_TYPES.boss.coin === 45 && ENEMY_TYPES.elite.coin === 5
+      && CHEST_CFG.coinSmall[0] === 14 && CHEST_CFG.coinSmall[1] === 24 && CHEST_CFG.coinLarge[0] === 55 && CHEST_CFG.coinLarge[1] === 95
+      && CHEST_CFG.cardCounts.map(p => p[0] + ':' + p[1]).join(',') === '1:75,2:20,3:5',
+      'V1.87 金币产出：杂兵掉币概率 0.60 → 0.72（前 5 波 0.75 → 0.85）、Boss 30 → 45、精英 3 → 5、宝箱金币 14~24/55~95、2/3 张卡概率 30%/15% → 20%/5%');
     const v171RngOrig = rngCombat;
     const v171Wave = wave;
     try {
-      wave = 6;   // V1.75：前 5 波 0.75，第 6 波起 0.60
-      rngCombat = () => 0.62;
-      assert(coinDrop('grunt') === 0, 'V1.75 金币产出：杂兵掉币概率 0.60（0.62 判定为不掉）');
-      rngCombat = () => 0.55;
-      assert(coinDrop('grunt') === 1, 'V1.75 金币产出：0.55 仍在 0.60 内（掉 1 金币）');
+      wave = 6;   // V1.87：前 5 波 0.85，第 6 波起 0.72
+      rngCombat = () => 0.75;
+      assert(coinDrop('grunt') === 0, 'V1.87 金币产出：杂兵掉币概率 0.72（0.75 判定为不掉）');
+      rngCombat = () => 0.70;
+      assert(coinDrop('grunt') === 1, 'V1.87 金币产出：0.70 仍在 0.72 内（掉 1 金币）');
     } finally { rngCombat = v171RngOrig; wave = v171Wave; }
     // 入账统一走 gainCoins：余额与「累计获得」同步；花掉不影响累计
     gainCoins(100);
@@ -5301,12 +5302,12 @@ async function visualChecks() {
       'V1.73 商人降价：基础价 卡 180→90 / 骰子 160→60 / 雇佣 300→150 / 治疗 100→40 / 护盾 150→70');
     const v173bWave0 = wave, v173bRngCoin = rngCombat;
     try {
-      wave = 3; rngCombat = () => 0.70;
-      assert(mobCoinChance() === 0.75 && coinDrop('grunt') === 1,
-        'V1.75 前期掉币：前 5 波杂兵掉币概率 0.55 → 0.75（0.70 判定为掉）');
-      wave = 6;
-      assert(mobCoinChance() === 0.60 && coinDrop('grunt') === 0,
-        'V1.75 掉币：第 6 波起为 0.60（0.70 判定为不掉）');
+      wave = 3; rngCombat = () => 0.80;
+      assert(mobCoinChance() === 0.85 && coinDrop('grunt') === 1,
+        'V1.87 前期掉币：前 5 波杂兵掉币概率 0.75 → 0.85（0.80 判定为掉）');
+      wave = 6; rngCombat = () => 0.80;
+      assert(mobCoinChance() === 0.72 && coinDrop('grunt') === 0,
+        'V1.87 掉币：第 6 波起为 0.72（0.80 判定为不掉）');
     } finally { rngCombat = v173bRngCoin; wave = v173bWave0; }
 
     // 5) 重叠伤害合并：0.18s 内同点同色数字相加为一条；不同色 / 暴击 / 过期不合并
@@ -5491,12 +5492,12 @@ async function visualChecks() {
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; chests = []; bossKills = 0;
     assert(SCENE_DEFS.forest && SCENE_DEFS.ember && SCENE_DEFS.frost
-      && SCENE_CFG.scheduledWaves.join(',') === '8'
-      && SCENE_CFG.chanceFromWave === 14 && SCENE_CFG.minGapWaves === 5 && SCENE_CFG.baseChance === 0.15
-      && SCENE_CFG.step === 0.10 && SCENE_CFG.maxChance === 0.60 && SCENE_CFG.fadeTime === 3.5
+      && SCENE_CFG.scheduledWaves.length === 0
+      && SCENE_CFG.chanceFromWave === 6 && SCENE_CFG.chancePerWave === 0.05 && SCENE_CFG.minGapWaves === 2
+      && SCENE_CFG.baseChance === 0.05 && SCENE_CFG.step === 0 && SCENE_CFG.maxChance === 0.05 && SCENE_CFG.fadeTime === 3.5
       && PLAYER_DEBUFF_CFG.burn.baseDps === 2 && PLAYER_DEBUFF_CFG.burn.maxDps === 8
       && PLAYER_DEBUFF_CFG.frost.maxStacks === 3 && PLAYER_DEBUFF_CFG.freeze.cd === 7,
-      'V1.75 场景定义：3 个场景（森林 / 余烬 / 冰原），8 波必换，14 波起 15% 概率、每次 +10%、封顶 60%、两次换场至少间隔 5 波');
+      'V1.87 场景定义：3 个场景（森林 / 余烬 / 冰原），取消第 8 波必换 → 第 6 波起每合格波次独立掷 5%、无概率累加、两次换场至少间隔 2 波');
     assert(sceneId === 'forest' && sceneFadeT === 0 && sceneShiftCount === 0
       && terrains.length > 0 && terrains.every(t => t.type === 'swamp' || t.type === 'miasma'),
       'V1.74 新局默认暮色森林：地形只有泥沼 / 毒雾');
@@ -5710,72 +5711,61 @@ async function visualChecks() {
       'V1.74 联机客机换场：按房主快照切换场景并重建冰原地形');
     netSnap = null;
 
-    // 8) 波次换场节奏（V1.75）：8 波必换；14 波起概率；两次换场至少间隔 5 波；
+    // 8) 波次换场节奏（V1.87，MC 式不可预测）：取消第 8 波必换与递增保底 ——
+    //    第 6 波起每合格波次独立掷 5%，可能很久不换也可能很快又换；两次换场至少间隔 2 波；
     //    Boss 波 / 首领存活 / 隐藏 BOSS 不换
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; hiddenBossActive = false; hiddenBossState = null; bossArena = null;
     sceneId = 'forest'; sceneFadeFrom = 'forest'; sceneFadeT = 0; sceneLastShiftWave = -999;
     sceneRollChance = SCENE_CFG.baseChance; sceneShiftCount = 0;
     initTerrains();
-    wave = 5; const v175Shift5 = maybeSceneShiftOnWave();
-    wave = 8; const v175Shift8 = maybeSceneShiftOnWave();
-    assert(v175Shift5 === false && v175Shift8 === true && sceneId !== 'forest' && sceneShiftCount === 1
-      && sceneLastShiftWave === 8,
-      'V1.75 换场节奏：第 5 波不换、第 8 波必换（森林 → 余烬 / 冰原）并记录换场波次');
-    wave = 12; sceneRollChance = SCENE_CFG.maxChance;
-    assert(maybeSceneShiftOnWave() === false && sceneRollChance === SCENE_CFG.maxChance,
-      'V1.75 换场冷却：距上次换场不足 5 波（12 波）时不换场，概率也不累计');
-    sceneLastShiftWave = -999; wave = 10; const v175Scene10 = sceneId;
-    assert(maybeSceneShiftOnWave() === false && sceneId === v175Scene10,
-      'V1.75 换场节奏：第 10 波（Boss 波）不换场');
-    wave = 8; sceneLastShiftWave = -999; const v175Scene8 = sceneId;
+    wave = 5;
+    assert(maybeSceneShiftOnWave() === false && sceneId === 'forest',
+      'V1.87 换场节奏：第 6 波前不换场（不再有第 8 波必换）');
+    let v187MissWave = 0, v187HitWave = 0;
+    for (let w = 6; w <= 80; w++) {
+      if (w % 10 === 0) continue;
+      const r = sceneWaveRand(w * 31 + 17);
+      if (!v187MissWave && r >= SCENE_CFG.chancePerWave) v187MissWave = w;
+      if (!v187HitWave && r < SCENE_CFG.chancePerWave) v187HitWave = w;
+      if (v187MissWave && v187HitWave) break;
+    }
+    assert(v187MissWave > 0 && v187HitWave > 0,
+      'V1.87 随机换场：本局种子在 6~80 波里既有掷空也有掷中的波次（命中波 ' + v187HitWave + ' / 落空波 ' + v187MissWave + '）');
+    wave = v187MissWave; sceneLastShiftWave = -999;
+    assert(maybeSceneShiftOnWave() === false && sceneId === 'forest',
+      'V1.87 随机换场：掷空波次不换场（第 8 波不再必换）');
+    wave = v187HitWave; sceneLastShiftWave = -999;
+    assert(maybeSceneShiftOnWave() === true && sceneId !== 'forest' && sceneLastShiftWave === v187HitWave && sceneShiftCount === 1,
+      'V1.87 随机换场：掷中波次立即换场并记录波次');
+    wave = v187HitWave + 1; sceneLastShiftWave = v187HitWave;
+    assert(maybeSceneShiftOnWave() === false,
+      'V1.87 换场冷却：两次换场至少间隔 2 波（换完后下一波不换）');
+    const v187Rescene = () => { sceneId = 'forest'; sceneFadeFrom = 'forest'; sceneLastShiftWave = -999; enemies = []; hiddenBossActive = false; hiddenBossState = null; bossArena = null; };
+    v187Rescene(); wave = 10;
+    assert(maybeSceneShiftOnWave() === false && sceneId === 'forest', 'V1.87 换场：Boss 波（10 的倍数）不换场');
+    v187Rescene(); wave = v187HitWave;
     enemies = [{ type: 'boss', x: 0, y: 0, hp: 100, maxHp: 100, r: 30, dead: false }];
-    assert(maybeSceneShiftOnWave() === false && sceneId === v175Scene8,
-      'V1.75 换场节奏：首领存活时即使到必换波也不换场');
-    enemies = [];
-    assert(maybeSceneShiftOnWave() === true && sceneId !== v175Scene8 && sceneShiftCount === 2,
-      'V1.75 换场节奏：首领死亡后第 8 波可正常换场');
-    hiddenBossActive = true; wave = 18; sceneLastShiftWave = -999; sceneRollChance = 0.15;
-    const v175HiddenShift = maybeSceneShiftOnWave();
+    assert(maybeSceneShiftOnWave() === false && sceneId === 'forest', 'V1.87 换场：首领存活时不换场');
+    v187Rescene(); hiddenBossActive = true; wave = v187HitWave;
+    assert(maybeSceneShiftOnWave() === false && sceneId === 'forest', 'V1.87 换场：隐藏 BOSS 事件期间不换场');
     hiddenBossActive = false;
-    assert(v175HiddenShift === false, 'V1.75 换场节奏：隐藏 BOSS 事件期间不换场');
-    sceneRollChance = SCENE_CFG.baseChance; sceneLastShiftWave = -999; wave = 13;
-    assert(maybeSceneShiftOnWave() === false && sceneRollChance === 0.15,
-      'V1.75 概率换场：14 波及以前不随机换场（且不累计概率）');
-    let v175ProbOk = true, v175ProbShift = false, v175ProbFail = 0, v175CoolCheck = 0;
-    sceneRollChance = SCENE_CFG.baseChance; sceneLastShiftWave = -999;
-    for (let w = 15; w <= 80; w++) {
+    // 长程统计：6~300 波独立掷 5%，有触发且间隔不固定
+    v187Rescene(); sceneShiftCount = 0; sceneRollChance = SCENE_CFG.baseChance;
+    const v187Shifts = [];
+    let v187CoolSkip = 0;
+    for (let w = 6; w <= 300; w++) {
       if (w % 10 === 0) continue;
       wave = w;
-      const cooling = w - (sceneLastShiftWave || -999) < SCENE_CFG.minGapWaves;
-      const before = sceneRollChance;
+      const before = sceneLastShiftWave;
+      const cooling = w - (before || -999) < SCENE_CFG.minGapWaves;
       const hit = maybeSceneShiftOnWave();
-      if (cooling) {
-        v175CoolCheck++;
-        if (hit || sceneRollChance !== before) v175ProbOk = false;
-        continue;
-      }
-      if (hit) {
-        if (sceneRollChance !== SCENE_CFG.baseChance) v175ProbOk = false;
-        v175ProbShift = true;
-      } else {
-        v175ProbFail++;
-        if (Math.abs(sceneRollChance - Math.min(SCENE_CFG.maxChance, before + SCENE_CFG.step)) > 1e-9) v175ProbOk = false;
-      }
+      if (hit) v187Shifts.push(w);
+      else if (cooling) v187CoolSkip++;
     }
-    assert(v175ProbOk && v175ProbShift && v175ProbFail > 0 && v175CoolCheck > 0,
-      'V1.75 概率换场：14 波起 15% 起步，未触发 +10%、封顶 60%，触发后重置 15%，冷却期内不累计');
-    let v175CapWave = 0;
-    for (let w = 15; w <= 99; w++) {
-      if (w % 10 === 0) continue;
-      if (sceneWaveRand(w + 13) >= SCENE_CFG.maxChance) { v175CapWave = w; break; }
-    }
-    if (v175CapWave) {
-      sceneLastShiftWave = -999; sceneRollChance = SCENE_CFG.maxChance; wave = v175CapWave;
-      const v175CapHit = maybeSceneShiftOnWave();
-      assert(v175CapHit === false && sceneRollChance === SCENE_CFG.maxChance,
-        'V1.75 概率换场：失败概率到达 60% 后不再上升');
-    }
+    const v187GapA = v187Shifts[1] - v187Shifts[0], v187GapB = v187Shifts[2] - v187Shifts[1];
+    assert(v187Shifts.length >= 3 && v187Shifts.length <= 35 && v187GapA !== v187GapB && v187CoolSkip > 0,
+      'V1.87 MC 式随机换场：第 6 波起每合格波次独立掷 5%（295 个波次触发 ' + v187Shifts.length + ' 次，间隔不固定 ' + v187GapA + ' / ' + v187GapB + ' 波）');
 
     // 9) 导出存档：结构 / 入口 / 导出结果
     applySceneShift('ember', { force: true });
@@ -5996,14 +5986,14 @@ async function visualChecks() {
 
     // 5) 局内金币：波次清完奖励 + 各类金币值上调
     visualSetup(); reset(20261220); state = 'playing';
-    assert(waveClearCoin(1) === 6 && waveClearCoin(5) === 14 && waveClearCoin(10) === 24
-      && ENEMY_TYPES.elite.coin === 3 && ENEMY_TYPES.treant.coin === 4
+    assert(waveClearCoin(1) === 9 && waveClearCoin(5) === 21 && waveClearCoin(10) === 36
+      && ENEMY_TYPES.elite.coin === 5 && ENEMY_TYPES.treant.coin === 4
       && ENEMY_TYPES.ember_wisp.coin === 2 && SITE_EVENT.supplyCoin === 12,
-      'V1.75 金币产出：波次奖励 4+2w（第 5 波 +14）、精英 3 / 树怪 4 / 场景小怪 2 / 补给 12');
+      'V1.87 金币产出：波次奖励 6+3w（第 5 波 +21 / 第 10 波 +36）、精英 5 / 树怪 4 / 场景小怪 2 / 补给 12');
     runCoins = 0; runCoinsEarned = 0;
     const v175WaveCoin = grantWaveClearCoins(5);
-    assert(v175WaveCoin === 14 && runCoins === 14 && runCoinsEarned === 14,
-      'V1.75 波次清完奖励：第 5 波 +14 金币并计入本局累计');
+    assert(v175WaveCoin === 21 && runCoins === 21 && runCoinsEarned === 21,
+      'V1.87 波次清完奖励：第 5 波 +21 金币并计入本局累计');
 
     // 6) 镰刀碰撞体积：贴合月牙刀身（前方环带命中，背后 / 内弧空腔不误判）
     visualSetup(); reset(20261220); state = 'playing';
@@ -6799,7 +6789,7 @@ async function visualChecks() {
     // 护盾恢复 -40%
     squad.shieldMax = 100; squad.shield = 0; squad.shieldRegenTimer = 0; squad.noShieldT = 0;
     updateShield(1);
-    assert(Math.abs(squad.shield - 7 * 0.6) < 1e-6, 'V1.79 酸雨：酸池内护盾恢复 -40%');
+    assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.6) < 1e-6, 'V1.79 酸雨：酸池内护盾恢复 -40%');
     // 幼体 + 进化
     enemies = []; weatherMobT = 0;
     updateWeather(0.01);
@@ -7414,21 +7404,21 @@ async function visualChecks() {
     window.rngCombat = () => 0;
     try { updateWeapons(1 / 60); } finally { window.rngCombat = rngTwin; }
     assert(v182W.twinPending === true && v182W.twinT > 0, 'V1.82 散弹连喷：远距目标也能触发 0.14s 后的补喷');
-    // 4) 碰撞体积加固：小怪只承担一小部分推力，大部分位移由士兵让开
-    v179Reset(5); enemies = [];
-    assert(enemyPushShare({ type: 'boss' }) === 0 && enemyPushShare({ type: 'grunt', r: 15 }) >= 0.1
-      && enemyPushShare({ type: 'grunt', r: 15 }) <= 0.22 && Math.abs(enemyPushShare({ type: 'elite' }) - 0.06) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'treant' }) - 0.04) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'thunder_elem', weatherMob: true }) - 0.08) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'thunder_elem_elite', weatherMob: true }) - 0.03) < 1e-9,
-      'V1.82 碰撞加固：推力分摊 boss 0 / 小怪 10~22% / 精英 6% / 树怪 4% / 天气元素 8% / 天气精英 3%');
+    // 4) 碰撞手感（V1.87 软碰撞重做）：小怪让出 56% 重叠量并侧滑，玩家只让小半步；Boss 不让步
+    v179Reset(5); enemies = []; squad.moving = false;
+    assert(enemyPushShare({ type: 'boss' }) === 0 && Math.abs(enemyPushShare({ type: 'grunt', r: 15 }, 1) - 0.56) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'elite' }, 1) - 0.30) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'treant' }, 1) - 0.16) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'thunder_elem', weatherMob: true }, 1) - 0.26) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'thunder_elem_elite', weatherMob: true }, 1) - 0.16) < 1e-9,
+      'V1.87 软碰撞：推力分摊 boss 0 / 普通怪 56% / 精英 30% / 树怪 16% / 天气元素 26% / 天气精英 16%（不再一顶就硬弹开）');
     spawnEnemy('grunt', 800, 800, { devPeaceful: true });
     const v182Foe = enemies[0]; v182Foe.x = 802; v182Foe.y = 800;
     const v182Sx0 = soldiers[0].x, v182Ex0 = v182Foe.x;
     separateEnemiesFromSquad();
     const v182EnemyMove = v182Foe.x - v182Ex0, v182SoldierMove = v182Sx0 - soldiers[0].x;
-    assert(v182EnemyMove > 0 && v182SoldierMove > v182EnemyMove * 3,
-      'V1.82 碰撞加固：重叠时小怪只退一小步，大部分位移由士兵让开（不再被玩家整块推开）');
+    assert(v182EnemyMove > 0 && v182SoldierMove > 0 && v182EnemyMove > v182SoldierMove,
+      'V1.87 软碰撞：重叠时怪让出更多位移（轻轻拨开），士兵同步小幅让开（不再被整块推开 / 卡死）');
     // 5) 镰刀可劈碎可破坏障碍物（木桶 / 箱子）；石柱 / 树木不可破坏
     v179Reset(5); enemies = []; obstacles = []; bullets = [];
     addSummon('scythe');
@@ -7922,9 +7912,10 @@ async function visualChecks() {
       && v186ShareBig > v186ShareNorm && v186ShareSmall < v186ShareNorm,
       'V1.86 体型碰撞：小小巨人更难顶开怪（阻力更高 / 推力 ×0.5），大大巨人更容易顶开（推力 ×1.5）');
     const v186Sq0 = squad.x, v186E0 = v186E.x;
+    squad.moving = true; squad.mvAng = 0;   // 玩家朝右（俯视：+x）顶着怪走 → 触发侧向滑移
     separateEnemiesFromSquad();
-    assert(squad.x < v186Sq0 && soldiers[0].x < 800 && v186E.x > v186E0 && (v186E.x - v186E0) < (v186Sq0 - squad.x),
-      'V1.86 碰撞回弹修复：被挡住时整队（含镜头锚点 squad）一起让开，怪物只被小幅推动');
+    assert(squad.x < v186Sq0 && Math.abs(soldiers[0].x - squad.x) < 1e-6 && v186E.x > v186E0 && Math.abs(v186E.y - 800) > 0.1,
+      'V1.87 软碰撞：怪被轻轻拨向移动方向的侧方，整队连同镜头锚点同步小幅让开（不再只推小兵回弹）');
     enemies = [];
 
     // 3) 闪避 MISS 标识
@@ -8024,6 +8015,66 @@ async function visualChecks() {
       'V1.86 静音键：再次点击恢复音效');
     meta.settings.sound = false;
     syncMuteBtn();
+
+    // ==================== V1.87：MC 式随机换场 / 宝箱怪减速修复 / 盾路线加强 / 金币产出 / 软碰撞 / 冰霜领主跟随震击 ====================
+    // 1) 冰霜领主三波震击同样跟随玩家（与熔核巨像共用 follow 逻辑）
+    v179Reset(13); enemies = []; enemyStrikes = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    triggerSceneBurst({ x: 1000, y: 800, kind: 'frost_lord', phase2: false });
+    const v187FrostB = enemyStrikes.filter(s => s.kind === 'burst');
+    assert(v187FrostB.length === 3 && v187FrostB.every(s => s.follow === true),
+      'V1.87 冰霜领主：寒潮爆裂三波震击圈同样跟随玩家移动（follow = true）');
+    enemyStrikes = [];
+
+    // 2) 宝箱怪减速修复：先叠咬伤再结算伤害 —— 带「受伤免疫」卡时不再被 invuln 挡掉
+    v179Reset(5); enemies = []; squadHp = squadMaxHp = 200; stats.dodge = 0; stats.damageTaken = 1; stats.invulnDuration = 0.5;
+    squad.invulnT = 0; squad.mimicStacks = 0; squad.mimicSlowT = 0; squad.shield = 0; squad.shieldMax = 0;
+    const v187Mim = spawnEnemy('mimic', 815, 800, { devPeaceful: true });
+    const v187MimE = enemies[enemies.length - 1]; v187MimE.r = 28;
+    mimicBiteHit(v187MimE);
+    assert(squad.mimicStacks === 1 && squad.mimicSlowT > 0 && squad.invulnT > 0 && playerSlowMul() < 1,
+      'V1.87 宝箱怪减速修复：先前叠咬伤再结算伤害，带「受伤免疫」卡（invulnT 被伤害触发）也不会把减速挡掉');
+    stats.invulnDuration = 0; squad.invulnT = 0; squad.mimicStacks = 0; squad.mimicSlowT = 0;
+
+    // 3) 盾路线加强：恢复 7 → 9/s；盾反附带护盾值加成（逐级 8% / 12% / 16% 成长）
+    assert(CFG.shieldRegenRate === 9, 'V1.87 盾路线加强：护盾恢复速率 7 → 9/秒');
+    visualSetup(); reset(20261220); state = 'playing';
+    squad.shieldMax = 100; squad.shield = 100; pickCount.guardian = 1;
+    let v187ShieldExpect = 100;
+    for (let lv = 0; lv < 3; lv++) {
+      const card = buildUpgradePool().find(u => u.id === 'shield-thorns');
+      assert(!!card, 'V1.87 盾反：可多次选择升级（第 ' + (lv + 1) + ' 次仍在卡池中）');
+      applyUpgradeCard(card);
+      v187ShieldExpect *= 1 + SHIELD_THORNS_SHIELD[lv];
+      assert(Math.abs(squad.shieldMax - v187ShieldExpect) < 1e-6 && squad.shield >= v187ShieldExpect - 1e-6
+        && Math.abs(stats.shieldThornsPct - SHIELD_THORNS[lv]) < 1e-9,
+        'V1.87 盾反护盾值加成：第 ' + (lv + 1) + ' 级按当前上限 +' + Math.round(SHIELD_THORNS_SHIELD[lv] * 100) + '%（上限 ' + v187ShieldExpect.toFixed(1) + ' 并补等量护盾）');
+    }
+
+    // 4) 金币产出：精英 / Boss 必掉且 40% / 60% 概率双倍；宝箱 2/3 张卡概率下调
+    visualSetup(); reset(20261220); state = 'playing'; sceneId = 'forest'; sceneFadeFrom = 'forest';
+    const v187RngCoin = rngCombat, v187WaveCoin = wave;
+    try {
+      rngCombat = () => 0.2;
+      assert(coinDrop('elite') === 10 && coinDrop('boss') === 90, 'V1.87 爆金币：精英 5 → 双倍 10；Boss 45 → 双倍 90（40% / 60% 概率）');
+      rngCombat = () => 0.9;
+      assert(coinDrop('elite') === 5 && coinDrop('boss') === 45, 'V1.87 爆金币：未触发双倍时精英 5 / Boss 45（必掉）');
+    } finally { rngCombat = v187RngCoin; wave = v187WaveCoin; }
+    assert(CHEST_CFG.coinSmall[0] === 14 && CHEST_CFG.coinSmall[1] === 24 && CHEST_CFG.coinLarge[0] === 55 && CHEST_CFG.coinLarge[1] === 95
+      && CHEST_CFG.cardCounts[0][1] === 75 && CHEST_CFG.cardCounts[1][1] === 20 && CHEST_CFG.cardCounts[2][1] === 5,
+      'V1.87 宝箱：金币 14~24 / 55~95，1/2/3 张卡牌概率 75% / 20% / 5%');
+
+    // 5) 软碰撞手感：普通怪让出 56% 重叠量 + 侧向滑移；阻力很轻（单只普通怪 < 10%）
+    v179Reset(10); enemies = []; obstacles = []; squad.moving = false;
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    spawnEnemy('grunt', 835, 800, { devPeaceful: true });
+    const v187Foe = enemies[enemies.length - 1];
+    const v187ShareNorm = enemyPushShare(v187Foe, 1);
+    const v187ResistNorm2 = squadContactResist(1, 0);
+    assert(Math.abs(v187ShareNorm - 0.56) < 1e-9 && enemyPushShare(v187Foe, 0.5) < 0.3 && enemyPushShare(v187Foe, 1.5) > 0.8
+      && v187ResistNorm2 > 0 && v187ResistNorm2 < 0.1,
+      'V1.87 顶怪手感：普通怪让出 ' + (v187ShareNorm * 100).toFixed(0) + '% 重叠量（轻轻拨开），单只移动阻力仅 ' + (v187ResistNorm2 * 100).toFixed(1) + '%');
+    enemies = [];
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
