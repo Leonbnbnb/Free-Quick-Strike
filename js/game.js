@@ -3073,6 +3073,7 @@ let stats = {
   guardianMove: 0,         // 「守护」：拥有护盾时的移速加成（条件倍率，见 moveSpeed()）
   shieldThornsPct: 0,      // 「盾反」：护盾激活时受击反弹的比例
   shieldBurstPct: 0,       // 「盾反」：护盾被击穿时炸开的伤害比例
+  shieldThornsShieldPct: 0, // 「盾反」V1.88：护盾值加成 —— 反弹 / 炸盾追加「当前护盾上限 × 该比例」的伤害
   shieldRegenCut: 0,       // 「坚定守护」：护盾恢复冷却 -N 秒
   bodyMul: 1,              // 巨人线：体型倍率（同时影响绘制大小与受伤碰撞体积）
   frostfire: false,        // 协同「冰霜火」
@@ -4245,18 +4246,15 @@ function buildUpgradePool() {
       const tLv = cardLv('shield-thorns');
       pool.push({
         id: 'shield-thorns', name: '盾反',
-        desc: `护盾激活时，受到伤害反弹 ${Math.round(SHIELD_THORNS[tLv] * 100)}% 给周围敌人；若伤害超出护盾量，护盾炸开对四周造成 ${Math.round(SHIELD_BURST[tLv] * 100)}% 伤害并击退；护盾上限 +${Math.round(SHIELD_THORNS_SHIELD[tLv] * 100)}%（按当前上限，并补等量护盾）（共 3 次，需先选「守护」）`,
+        desc: `护盾激活时，受到伤害反弹 ${Math.round(SHIELD_THORNS[tLv] * 100)}% + 护盾上限 ${Math.round(SHIELD_THORNS_SHIELD[tLv] * 100)}% 给周围敌人；若伤害超出护盾量，护盾炸开对四周造成 ${Math.round(SHIELD_BURST[tLv] * 100)}% + 护盾上限 ${Math.round(SHIELD_THORNS_SHIELD[tLv] * 100)}% 伤害并击退（共 3 次，需先选「守护」）`,
         weight: W_NORM,
         apply() {
           markPick('shield-thorns');
           const lv = cardLv('shield-thorns') - 1;
           stats.shieldThornsPct = SHIELD_THORNS[lv];
           stats.shieldBurstPct = SHIELD_BURST[lv];
-          // V1.87：盾反附带护盾值加成（按当前上限比例成长，逐级 8% / 12% / 16%；同步补等量护盾）
-          const pct = SHIELD_THORNS_SHIELD[lv];
-          const gain = squad.shieldMax * pct * shieldGainMul();
-          squad.shieldMax += gain;
-          squad.shield = Math.min(squad.shieldMax, squad.shield + gain);
+          // V1.88：盾反的护盾值加成 = 追加「当前护盾上限 × 比例」的伤害（逐级 8% / 12% / 16%，可成长；不再提升护盾上限）
+          stats.shieldThornsShieldPct = SHIELD_THORNS_SHIELD[lv];
         },
       });
     }
@@ -5979,27 +5977,28 @@ function separateEnemies() {
 // 分离正好把它停在「相切」，所以接触伤害的判定要多留 CONTACT_PAD 的余量（见 updateEnemies）。
 const CONTACT_PAD = 6;
 const ENEMY_SQUAD_PAD = 2;   // V1.82：分离半径额外留 2px，碰撞更「实」，不容易蹭进模型里
-// V1.82 小怪碰撞加固：与玩家重叠时不再被整块推开 —— 按体型 / 档位只吃一小部分推力，其余反推士兵。
+// V1.82 小怪碰撞加固：与玩家重叠时不再被整块推开 —— 按体型 / 档位只吃一部分推力，其余反推士兵。
 // 普通怪约吃 18% 推力，精英 / 天气元素 / 树怪更重，首领完全不让步（全部由士兵让开）。
 // V1.86：推力再乘「玩家体型」—— 小小巨人（0.5）更难顶开怪、大大巨人（1.5）更容易推开。
-// V1.87：顶怪手感重做 —— 「像手轻轻拨开」而不是硬挡住：
-//   · 普通怪让出 56% 重叠量（旧 V1.82 只有 10~22%），玩家只退小半步；加上侧向滑移，怪会自然绕到身侧；
-//   · 移动阻力大幅减轻（普通 0.07，封顶 45%），不再出现「顶着怪走不动」的僵硬感；
-//   · Boss 仍基本顶不动（推力 0 / 阻力 0.40），保持压迫感。
+// V1.88：顶怪手感回调到「有重量但不僵硬」—— V1.86 太难推、V1.87 又太轻（像轻轻拨开）：
+//   · 普通怪让出 36% 重叠量（V1.86 约 18% / V1.87 56%），精英·宝箱怪 22%、树怪 12%、天气元素 20% / 12%、Boss 0；
+//     不再做侧向滑移 —— 怪被顶着走时是「实打实往前顶」而不是绕开飘走；
+//   · 移动阻力回调到中间档（普通 0.12、封顶 62%；V1.86 0.14 / 72%，V1.87 0.07 / 45%），单只普通怪约 7.7%；
+//   · Boss 仍基本顶不动（推力 0 / 阻力 0.50），保持压迫感。
 function enemyPushBodyFactor(bm) {
   return Math.max(0.5, Math.min(1.5, bm || 1));
 }
 function enemyPushShare(e, bm) {
   let base;
   if (e.type === 'boss') base = 0;
-  else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) base = WEATHER_MOB_CFG[e.type].elite ? 0.16 : 0.26;
-  else if (e.type === 'treant') base = 0.16;
-  else if (e.type === 'elite' || e.type === 'mimic') base = 0.30;
-  else base = 0.56;
-  return Math.min(0.88, base * enemyPushBodyFactor(bm));
+  else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) base = WEATHER_MOB_CFG[e.type].elite ? 0.12 : 0.20;
+  else if (e.type === 'treant') base = 0.12;
+  else if (e.type === 'elite' || e.type === 'mimic') base = 0.22;
+  else base = 0.36;
+  return Math.min(0.80, base * enemyPushBodyFactor(bm));
 }
-// V1.87：顶着怪走时的移动阻力（0~0.45）—— 只在「朝敌人方向走」时生效；
-//   小小巨人体型小阻力更高、大大巨人更容易把怪顶开；大幅下调，只保留一点「拖拽感」。
+// V1.88：顶着怪走时的移动阻力（0~0.62）—— 只在「朝敌人方向走」时生效；
+//   小小巨人体型小阻力更高、大大巨人更容易把怪顶开。
 function squadContactResist(dx, dy) {
   if (!soldiers.length || !enemies.length) return 0;
   const br = bodyR();
@@ -6014,18 +6013,18 @@ function squadContactResist(dx, dy) {
       const dot = d > 0.001 ? (ex * dx + ey * dy) / d : 1;
       if (dot < 0.15) continue;                 // 背着敌人 / 侧移不吃阻力
       let w;
-      if (e.type === 'boss') w = 0.40;
-      else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) w = WEATHER_MOB_CFG[e.type].elite ? 0.12 : 0.08;
-      else if (e.type === 'treant') w = 0.16;
-      else if (e.type === 'elite' || e.type === 'mimic') w = 0.12;
-      else w = 0.07;
+      if (e.type === 'boss') w = 0.50;
+      else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) w = WEATHER_MOB_CFG[e.type].elite ? 0.15 : 0.10;
+      else if (e.type === 'treant') w = 0.28;
+      else if (e.type === 'elite' || e.type === 'mimic') w = 0.22;
+      else w = 0.12;
       const k = 0.4 + 0.6 * Math.min(1, (reach - d) / Math.max(8, reach * 0.5));
       resist += w * k * dot;
     }
   }
   const bm = bodyMul() || 1;
   const bodyFact = Math.max(0.5, Math.min(1.6, 2.0 - 1.0 * bm));   // 0.5 → 1.5；1 → 1.0；1.5 → 0.5
-  return Math.min(0.45, resist * bodyFact);
+  return Math.min(0.62, resist * bodyFact);
 }
 // V1.37 双人：**每名玩家的小兵**都要把敌人推开（否则敌人会叠在客机身上）。
 // 单人局与改动前完全等价（players 只有 P1，循环退化成 for e { for s }）。
@@ -6056,18 +6055,9 @@ function separateEnemiesFromSquad() {
         const push = minD - d;
         const ux = dx / d, uy = dy / d;
         if (share > 0) {
-          let px = ux * push * share, py = uy * push * share;
-          // V1.87：被顶住时向「玩家移动方向的侧向」滑开 —— 像手轻轻拨开怪，而不是硬顶着走或卡住
-          if (e.type !== 'boss' && sq && sq.moving) {
-            const mvx = Math.cos(sq.mvAng || 0), mvy = Math.sin(sq.mvAng || 0);
-            const cross = dx * mvy - dy * mvx;
-            const side = cross >= 0 ? 1 : -1;
-            const slide = push * share * 0.9;
-            px += -mvy * side * slide;
-            py += mvx * side * slide;
-          }
-          e.x += px;
-          e.y += py;
+          // V1.88：取消 V1.87 的侧向滑移 —— 怪被顶着走时沿正前方让出，有重量感、不「轻飘飘绕开」
+          e.x += ux * push * share;
+          e.y += uy * push * share;
           moved = true;
         }
         if (share < 1) {
@@ -7867,6 +7857,7 @@ function restoreRun(s) {
     stats.guardianMove = stats.guardianMove || 0;
     stats.shieldThornsPct = stats.shieldThornsPct || 0;
     stats.shieldBurstPct = stats.shieldBurstPct || 0;
+    stats.shieldThornsShieldPct = stats.shieldThornsShieldPct || 0;
     stats.shieldRegenCut = stats.shieldRegenCut || 0;
     stats.bodyMul = stats.bodyMul || 1;
     stats.frostfire = !!stats.frostfire;
@@ -8063,7 +8054,7 @@ function defaultStats() {
     swordFlat: 0, swordHitCdMul: 1,
     scytheFlat: 0, scytheHitCdMul: 1,
     // 守护线 / 巨人线 / 协同技（V1.35）
-    guardianShieldAdd: 0, guardianMove: 0, shieldThornsPct: 0, shieldBurstPct: 0, shieldRegenCut: 0,
+    guardianShieldAdd: 0, guardianMove: 0, shieldThornsPct: 0, shieldBurstPct: 0, shieldThornsShieldPct: 0, shieldRegenCut: 0,
     bodyMul: 1,
     frostfire: false, overload: false, swordLightning: false, swordFire: false, scytheLightning: false, scytheFire: false, atomicGuard: false,
     arcShot: false, burnShotgun: false, laserFrost: false, pierceFire: false, frostScythe: false, frostSword: false,
@@ -11068,9 +11059,9 @@ const SCYTHE_MASTERY_CD = [0.08, 0.15, 0.25];        // 镰刀专精：命中冷
 const SHIELD_CARD_MAX = 4;                           // V1.61：「护盾 +20」最多选 4 次（原无上限）
 const GUARDIAN_SHIELD = [5, 15, 30];                 // 守护：护盾上限 +N（累计值）
 const GUARDIAN_MOVE = [0.05, 0.10, 0.15];            // 守护：拥有护盾时移速 +N%（累计值）
-const SHIELD_THORNS = [0.10, 0.25, 0.40];            // 盾反：护盾激活时受击反弹伤害的比例
+const SHIELD_THORNS = [0.10, 0.25, 0.40];            // 盾反：护盾激活时受击反弹伤害的比例（受击原始伤害）
 const SHIELD_BURST = [0.40, 0.50, 0.70];             // 盾反：护盾被击穿时炸开的伤害比例
-const SHIELD_THORNS_SHIELD = [0.08, 0.12, 0.16];     // V1.87：盾反附带护盾值加成（按当前护盾上限的 8% / 12% / 16% 成长，并同步补满等量护盾）
+const SHIELD_THORNS_SHIELD = [0.08, 0.12, 0.16];     // V1.88：盾反护盾值加成 —— 反伤 / 炸盾追加「当前护盾上限 × 8% / 12% / 16%」的伤害（逐级成长；V1.87 误做成护盾上限成长已改回）
 const SHIELD_BURST_R = 70;                           // 盾反：炸开半径
 const SHIELD_BURST_KNOCK = 240;                      // 盾反：炸开击退初速（与镰刀击退同级）
 const STEADY_CUT = [0.2, 0.5, 1.0];                  // 坚定守护：护盾恢复冷却 -N 秒
@@ -14330,18 +14321,21 @@ function damageSoldier(s, dmg, cause, elem) {
     squad.shieldRegenTimer = shieldRegenDelay();      // V1.35：延迟受「坚定守护」削减
     dmg -= absorb;
     // 盾反（V1.35）：护盾激活期间，受到伤害反弹一部分给周围敌人
+    // V1.88：反弹伤害 = 受击原始伤害 × 反弹比例 + 当前护盾上限 × 护盾值加成比例
+    const shieldBonusFlat = squad.shieldMax * (stats.shieldThornsShieldPct || 0);
     if (stats.shieldThornsPct > 0 && thornsDepth === 0) {
       thornsDepth++;
+      const thornsDmg = raw * stats.shieldThornsPct + shieldBonusFlat;
       for (const e of enemies) {
         if (e.dead) continue;
         if (Math.hypot(e.x - s.x, e.y - s.y) > SHIELD_BURST_R + e.r) continue;
-        hitEnemy(e, raw * stats.shieldThornsPct, 0, 0);
+        hitEnemy(e, thornsDmg, 0, 0);
       }
       thornsDepth--;
     }
     // 伤害超出护盾量 → 护盾炸开：对四周小范围造成爆炸伤害与击退
     if (raw > shieldBefore) {
-      if (stats.shieldBurstPct > 0) shieldBurstAt(s, raw * stats.shieldBurstPct);
+      if (stats.shieldBurstPct > 0) shieldBurstAt(s, raw * stats.shieldBurstPct + shieldBonusFlat);
       if (stats.atomicGuard) atomicShieldBurst(s, raw);   // 原子守护：大范围伤害 + 一次性点燃 / 减速
     }
     if (dmg <= 0) return;
@@ -14602,13 +14596,13 @@ function collectXp(v) {
 }
 
 // 波次推进（V1.18 改）：**固定时长**驱动，不再等「本波刷完 + 场上清空」。
-//   · 每波 `WAVE_TIME` 秒，到点即 wave++ 并重算出怪节奏，**不看场上还剩多少**；
+//   · 每波 `WAVE_TIME` 秒（V1.88 起 18 秒），到点即 wave++ 并重算出怪节奏，**不看场上还剩多少**；
 //   · 出怪走纯速率：波次越深间隔越短（`spawnInterval()`），刷到同屏上限 `MAX_ALIVE` 就先停手。
 //     旧版「清空才进下一波」会把节奏完全交给玩家的清怪速度（清得快越推越快、清不干净就永远卡住），
 //     现在节奏由时间决定，玩家强度体现在「能不能压住不断累积的怪」；
 //   · **首领存活 / 场地封锁期间波次计时暂停**：否则上一只首领还没死就会刷出下一只，
 //     两个竞技场还会互相覆盖。
-const WAVE_TIME = 20;      // 每波时长（秒）
+const WAVE_TIME = 18;      // 每波时长（秒；V1.88 方案 A：20 → 18，整体节奏与出 Boss 提前 10%，出怪间隔同步 ×0.9 补偿）
 const MAX_ALIVE = 180;     // 同屏敌人上限：到顶就先停刷，等玩家清掉一批再继续（防止后期堆积到卡顿）
 const MAX_ALIVE_BOSS = 80; // V1.51：Boss 战期间「非首领」同屏上限（压住「不打 Boss 就无限堆怪」）
 const BOSS_SPAWN_RELIEF = 1.35;   // V1.51：Boss 存活期间出怪间隔倍率（1.35 ≈ 出怪量 -26%）
@@ -14647,7 +14641,9 @@ function spawnInterval() {
   const bossRelief = (bossArena || enemies.some(e => e.type === 'boss')) ? BOSS_SPAWN_RELIEF : 1;
   // V1.79 血月：出怪量 -20%（间隔 ×1.25）
   const weatherMul = weatherId === 'blood' ? WEATHER_CFG.blood.spawnMul : 1;
-  return Math.max(0.10, (4.0 / pace) * earlySpawnMul() * bossRelief * weatherMul);
+  // V1.88 方案 A：每波 20 → 18 秒，出怪间隔同步 ×(18/20) 补偿 —— 每波出怪量 / 经验 / 金币保持不变，只压缩波次节奏
+  const wavePace = WAVE_TIME / 20;
+  return Math.max(0.10, (4.0 / pace) * earlySpawnMul() * wavePace * bossRelief * weatherMul);
 }
 
 function updateSpawning(dt) {

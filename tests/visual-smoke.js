@@ -1784,11 +1784,11 @@ async function visualChecks() {
     assert(XP_BASE === 38 && Math.ceil(XP_BASE / ENEMY_TYPES.grunt.xp) === 4,
       'V1.38 前期升级经验抬高：第 1 级 26 → 38（需要 4 只普通怪）');
     wave = 1; bossKills = 0;
-    assert(Math.abs(spawnInterval() - 4.0 * 0.8) < 1e-9, 'V1.41 前 3 波改密：第 1 波间隔 5.2s → 3.2s（4.0 × 0.80）');
+    assert(Math.abs(spawnInterval() - 4.0 * 0.8 * (WAVE_TIME / 20)) < 1e-9, 'V1.41 前 3 波改密：第 1 波间隔 4.0 × 0.80 × 0.9（V1.88 波次补偿）');
     wave = 2;
-    assert(Math.abs(spawnInterval() - (4.0 / 1.35) * 0.9) < 1e-9, 'V1.41 第 2 波间隔 3.85s → 2.67s（×0.90）');
+    assert(Math.abs(spawnInterval() - (4.0 / 1.35) * 0.9 * (WAVE_TIME / 20)) < 1e-9, 'V1.41 第 2 波间隔（4.0 / 1.35）× 0.90 × 0.9');
     wave = 3;
-    assert(Math.abs(spawnInterval() - (4.0 / 1.7) * 1.1) < 1e-9, 'V1.41 第 3 波间隔 3.06s → 2.59s（×1.10）');
+    assert(Math.abs(spawnInterval() - (4.0 / 1.7) * 1.1 * (WAVE_TIME / 20)) < 1e-9, 'V1.41 第 3 波间隔（4.0 / 1.7）× 1.10 × 0.9');
     // V1.42 前 3 波远程怪占比 18% → 30%（站桩会持续吃弹，必须走位）；前 3 波小怪移速 ×1.1
     seedRun(4242);
     let earlyRanged = 0, earlyGrunt = 0;
@@ -1812,7 +1812,7 @@ async function visualChecks() {
     assert(earlySpeedMul() === 1 && Math.abs(lateGruntE.speed - ENEMY_TYPES.grunt.speed * enemySpeedScale() * ENEMY_SPEED_MUL) < 1e-9,
       'V1.42 / V1.61 第 4 波起移速回到常规曲线（仍乘全局 0.85）');
     wave = 4;
-    assert(Math.abs(spawnInterval() - 4.0 / 2.05) < 1e-9, 'V1.38 非减负阶段出怪间隔按 4.0 / pace 收紧');
+    assert(Math.abs(spawnInterval() - (4.0 / 2.05) * (WAVE_TIME / 20)) < 1e-9, 'V1.38 非减负阶段出怪间隔按 4.0 / pace 收紧（V1.88 再 ×(WAVE_TIME/20) 补偿）');
     wave = 1; bossKills = 0;
     assert(Math.abs(scaledEnemyHp('grunt') - 52 * 1.45 * 1.3) < 1e-9
       && Math.abs(scaledEnemyHp('elite') - 165 * 1.45) < 1e-9,
@@ -7404,21 +7404,21 @@ async function visualChecks() {
     window.rngCombat = () => 0;
     try { updateWeapons(1 / 60); } finally { window.rngCombat = rngTwin; }
     assert(v182W.twinPending === true && v182W.twinT > 0, 'V1.82 散弹连喷：远距目标也能触发 0.14s 后的补喷');
-    // 4) 碰撞手感（V1.87 软碰撞重做）：小怪让出 56% 重叠量并侧滑，玩家只让小半步；Boss 不让步
+    // 4) 碰撞手感（V1.88 回调到「有重量但不僵硬」）：普通怪让出 36%，Boss 不让步
     v179Reset(5); enemies = []; squad.moving = false;
-    assert(enemyPushShare({ type: 'boss' }) === 0 && Math.abs(enemyPushShare({ type: 'grunt', r: 15 }, 1) - 0.56) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'elite' }, 1) - 0.30) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'treant' }, 1) - 0.16) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'thunder_elem', weatherMob: true }, 1) - 0.26) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'thunder_elem_elite', weatherMob: true }, 1) - 0.16) < 1e-9,
-      'V1.87 软碰撞：推力分摊 boss 0 / 普通怪 56% / 精英 30% / 树怪 16% / 天气元素 26% / 天气精英 16%（不再一顶就硬弹开）');
+    assert(enemyPushShare({ type: 'boss' }) === 0 && Math.abs(enemyPushShare({ type: 'grunt', r: 15 }, 1) - 0.36) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'elite' }, 1) - 0.22) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'treant' }, 1) - 0.12) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'thunder_elem', weatherMob: true }, 1) - 0.20) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'thunder_elem_elite', weatherMob: true }, 1) - 0.12) < 1e-9,
+      'V1.88 顶怪碰撞：推力分摊 boss 0 / 普通怪 36% / 精英·宝箱怪 22% / 树怪 12% / 天气元素 20% / 天气精英 12%（有重量但能顶动）');
     spawnEnemy('grunt', 800, 800, { devPeaceful: true });
     const v182Foe = enemies[0]; v182Foe.x = 802; v182Foe.y = 800;
     const v182Sx0 = soldiers[0].x, v182Ex0 = v182Foe.x;
     separateEnemiesFromSquad();
     const v182EnemyMove = v182Foe.x - v182Ex0, v182SoldierMove = v182Sx0 - soldiers[0].x;
-    assert(v182EnemyMove > 0 && v182SoldierMove > 0 && v182EnemyMove > v182SoldierMove,
-      'V1.87 软碰撞：重叠时怪让出更多位移（轻轻拨开），士兵同步小幅让开（不再被整块推开 / 卡死）');
+    assert(v182EnemyMove > 0 && v182SoldierMove > 0 && v182SoldierMove > v182EnemyMove,
+      'V1.88 顶怪碰撞：重叠时怪被稳稳顶开 36%、队伍让开 64%（怪有重量，不是轻飘飘滑走）');
     // 5) 镰刀可劈碎可破坏障碍物（木桶 / 箱子）；石柱 / 树木不可破坏
     v179Reset(5); enemies = []; obstacles = []; bullets = [];
     addSummon('scythe');
@@ -7912,10 +7912,9 @@ async function visualChecks() {
       && v186ShareBig > v186ShareNorm && v186ShareSmall < v186ShareNorm,
       'V1.86 体型碰撞：小小巨人更难顶开怪（阻力更高 / 推力 ×0.5），大大巨人更容易顶开（推力 ×1.5）');
     const v186Sq0 = squad.x, v186E0 = v186E.x;
-    squad.moving = true; squad.mvAng = 0;   // 玩家朝右（俯视：+x）顶着怪走 → 触发侧向滑移
     separateEnemiesFromSquad();
-    assert(squad.x < v186Sq0 && Math.abs(soldiers[0].x - squad.x) < 1e-6 && v186E.x > v186E0 && Math.abs(v186E.y - 800) > 0.1,
-      'V1.87 软碰撞：怪被轻轻拨向移动方向的侧方，整队连同镜头锚点同步小幅让开（不再只推小兵回弹）');
+    assert(squad.x < v186Sq0 && Math.abs(soldiers[0].x - squad.x) < 1e-6 && v186E.x > v186E0 && Math.abs(v186E.y - 800) < 1e-6,
+      'V1.88 顶怪：怪沿正前方被顶开（无侧滑、不轻飘），整队连同镜头锚点同步让开');
     enemies = [];
 
     // 3) 闪避 MISS 标识
@@ -8036,20 +8035,39 @@ async function visualChecks() {
       'V1.87 宝箱怪减速修复：先前叠咬伤再结算伤害，带「受伤免疫」卡（invulnT 被伤害触发）也不会把减速挡掉');
     stats.invulnDuration = 0; squad.invulnT = 0; squad.mimicStacks = 0; squad.mimicSlowT = 0;
 
-    // 3) 盾路线加强：恢复 7 → 9/s；盾反附带护盾值加成（逐级 8% / 12% / 16% 成长）
+    // 3) 盾路线：恢复 7 → 9/s；盾反附带护盾值加成（V1.88 修正：反伤 = 原始伤害 × 反弹比例 + 当前护盾上限 × 8% / 12% / 16%，不再增长护盾上限）
     assert(CFG.shieldRegenRate === 9, 'V1.87 盾路线加强：护盾恢复速率 7 → 9/秒');
     visualSetup(); reset(20261220); state = 'playing';
+    enemies = []; obstacles = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    squadHp = squadMaxHp = 500;
     squad.shieldMax = 100; squad.shield = 100; pickCount.guardian = 1;
-    let v187ShieldExpect = 100;
+    spawnEnemy('grunt', 820, 800, { devPeaceful: true });
+    const v188FoeShield = enemies[enemies.length - 1];
+    v188FoeShield.hp = v188FoeShield.maxHp = 1e6;
     for (let lv = 0; lv < 3; lv++) {
+      squad.shield = 100; squadHp = squadMaxHp;
       const card = buildUpgradePool().find(u => u.id === 'shield-thorns');
-      assert(!!card, 'V1.87 盾反：可多次选择升级（第 ' + (lv + 1) + ' 次仍在卡池中）');
+      assert(!!card, 'V1.88 盾反：可多次选择升级（第 ' + (lv + 1) + ' 次仍在卡池中）');
       applyUpgradeCard(card);
-      v187ShieldExpect *= 1 + SHIELD_THORNS_SHIELD[lv];
-      assert(Math.abs(squad.shieldMax - v187ShieldExpect) < 1e-6 && squad.shield >= v187ShieldExpect - 1e-6
-        && Math.abs(stats.shieldThornsPct - SHIELD_THORNS[lv]) < 1e-9,
-        'V1.87 盾反护盾值加成：第 ' + (lv + 1) + ' 级按当前上限 +' + Math.round(SHIELD_THORNS_SHIELD[lv] * 100) + '%（上限 ' + v187ShieldExpect.toFixed(1) + ' 并补等量护盾）');
+      assert(squad.shieldMax === 100 && Math.abs(squad.shield - 100) < 1e-6
+        && Math.abs(stats.shieldThornsPct - SHIELD_THORNS[lv]) < 1e-9
+        && Math.abs(stats.shieldBurstPct - SHIELD_BURST[lv]) < 1e-9
+        && Math.abs(stats.shieldThornsShieldPct - SHIELD_THORNS_SHIELD[lv]) < 1e-9,
+        'V1.88 盾反：第 ' + (lv + 1) + ' 级反弹 ' + Math.round(SHIELD_THORNS[lv] * 100) + '% + 护盾上限 ' + Math.round(SHIELD_THORNS_SHIELD[lv] * 100) + '%（不再提升护盾上限）');
+      // 反伤实测：受击 50（护盾吸收）→ 反伤 = 50 × 反弹比例 + 护盾上限 100 × 护盾值加成
+      const v188HpBefore = v188FoeShield.hp;
+      damageSoldier(soldiers[0], 50, 'melee');
+      const v188ThornsExpect = 50 * SHIELD_THORNS[lv] + 100 * SHIELD_THORNS_SHIELD[lv];
+      assert(Math.abs((v188HpBefore - v188FoeShield.hp) - v188ThornsExpect) < 1e-6,
+        'V1.88 盾反护盾值加成：受击 50 / 护盾上限 100 → 反伤 ' + v188ThornsExpect + '（' + Math.round(SHIELD_THORNS[lv] * 100) + '% + ' + Math.round(SHIELD_THORNS_SHIELD[lv] * 100) + '%）');
     }
+    // 炸盾同样吃护盾值加成：受击 120 > 护盾 100 → 反弹 120×40% + 100×16% = 64、炸盾 120×70% + 100×16% = 100（合计 164）
+    squad.shield = 100; squadHp = squadMaxHp;
+    const v188BurstHp0 = v188FoeShield.hp;
+    damageSoldier(soldiers[0], 120, 'melee');
+    assert(Math.abs((v188BurstHp0 - v188FoeShield.hp) - (120 * SHIELD_THORNS[2] + 100 * SHIELD_THORNS_SHIELD[2] + 120 * SHIELD_BURST[2] + 100 * SHIELD_THORNS_SHIELD[2])) < 1e-6,
+      'V1.88 盾反炸盾：受击 120 / 护盾上限 100 → 反弹 64 + 炸盾 100（同样按护盾上限加成）');
 
     // 4) 金币产出：精英 / Boss 必掉且 40% / 60% 概率双倍；宝箱 2/3 张卡概率下调
     visualSetup(); reset(20261220); state = 'playing'; sceneId = 'forest'; sceneFadeFrom = 'forest';
@@ -8064,16 +8082,35 @@ async function visualChecks() {
       && CHEST_CFG.cardCounts[0][1] === 75 && CHEST_CFG.cardCounts[1][1] === 20 && CHEST_CFG.cardCounts[2][1] === 5,
       'V1.87 宝箱：金币 14~24 / 55~95，1/2/3 张卡牌概率 75% / 20% / 5%');
 
-    // 5) 软碰撞手感：普通怪让出 56% 重叠量 + 侧向滑移；阻力很轻（单只普通怪 < 10%）
+    // 5) 顶怪手感（V1.88：有重量但不僵硬）：普通怪让出 36%、阻力中等（单只普通怪约 7.7%）
     v179Reset(10); enemies = []; obstacles = []; squad.moving = false;
     squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
     spawnEnemy('grunt', 835, 800, { devPeaceful: true });
     const v187Foe = enemies[enemies.length - 1];
     const v187ShareNorm = enemyPushShare(v187Foe, 1);
     const v187ResistNorm2 = squadContactResist(1, 0);
-    assert(Math.abs(v187ShareNorm - 0.56) < 1e-9 && enemyPushShare(v187Foe, 0.5) < 0.3 && enemyPushShare(v187Foe, 1.5) > 0.8
-      && v187ResistNorm2 > 0 && v187ResistNorm2 < 0.1,
-      'V1.87 顶怪手感：普通怪让出 ' + (v187ShareNorm * 100).toFixed(0) + '% 重叠量（轻轻拨开），单只移动阻力仅 ' + (v187ResistNorm2 * 100).toFixed(1) + '%');
+    assert(Math.abs(v187ShareNorm - 0.36) < 1e-9 && Math.abs(enemyPushShare(v187Foe, 0.5) - 0.18) < 1e-9 && Math.abs(enemyPushShare(v187Foe, 1.5) - 0.54) < 1e-9
+      && v187ResistNorm2 > 0.06 && v187ResistNorm2 < 0.10,
+      'V1.88 顶怪手感：普通怪让出 ' + (v187ShareNorm * 100).toFixed(0) + '% 重叠量（有重量但不僵硬），单只移动阻力 ' + (v187ResistNorm2 * 100).toFixed(1) + '%');
+    enemies = [];
+
+    // ==================== V1.88：盾反护盾值加成修正 / 顶怪碰撞回调 / 波次时长 20 → 18s ====================
+    // 1) 波次节奏（方案 A）：WAVE_TIME 20 → 18s，出怪间隔 ×0.9 补偿，每波出怪量不变
+    assert(WAVE_TIME === 18, 'V1.88 波次节奏：WAVE_TIME 20 → 18 秒（首个 Boss 提前 20 秒，标准 20 波整体快 10%）');
+    visualSetup(); reset(20261220); state = 'playing'; enemies = []; obstacles = []; bossKills = 0;
+    wave = 4; waveT = 0; runMode = 'standard';
+    const v188Goal = waveGoalInfo();
+    assert(Math.abs(v188Goal.elite - 18) < 1e-6 && Math.abs(v188Goal.boss - 108) < 1e-6,
+      'V1.88 波次倒计时：第 4 波开局 → 第 5 波精英 18s、第 10 波首领 108s（按 18s/波）');
+    const v188PerWave = WAVE_TIME / spawnInterval();
+    assert(Math.abs(v188PerWave - 20 / (4.0 / 2.05)) < 1e-9,
+      'V1.88 出怪量补偿：每波出怪只数与 20s 口径一致（' + v188PerWave.toFixed(2) + ' 只）');
+    // 2) 顶怪阻力上限：多只围顶封顶 62%，有拖拽感但不至于完全走不动
+    v179Reset(10); enemies = []; obstacles = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    for (let i = 0; i < 10; i++) spawnEnemy('grunt', 808 + i * 0.5, 800, { devPeaceful: true });
+    assert(Math.abs(squadContactResist(1, 0) - 0.62) < 1e-9,
+      'V1.88 顶怪阻力：多只普通怪围顶封顶 62%（有拖拽感但不会完全卡死）');
     enemies = [];
 
     // 收尾：把调试面板关掉再回首页。
