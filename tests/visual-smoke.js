@@ -2385,14 +2385,14 @@ async function visualChecks() {
     for (let i = 0; i < 200; i++) updatePlayerCombat(P1, 1 / 60);   // ~3.33s：旧版已回 1%，新值 4s 才回
     assert(Math.abs(squadHp - hpReg0) < 1e-9, 'V1.55 树林庇护削弱：常驻回血改为每 4 秒一次（3.33 秒内不回血）');
     for (let i = 0; i < 60; i++) updatePlayerCombat(P1, 1 / 60);    // 跨过 4s
-    assert(Math.abs((squadHp - hpReg0) - squadMaxHp * 0.005) < 0.01 && HIDDEN_BOSS.blessPct === 0.005
+    assert(Math.abs((squadHp - hpReg0) - squadMaxHp * 0.003) < 0.01 && HIDDEN_BOSS.blessPct === 0.003
       && HIDDEN_BOSS.blessRegenSec === 4 && HIDDEN_BOSS.blessTreeRegenSec === 2 && HIDDEN_BOSS.blessHpMul === 1.5,
-      'V1.55 树林庇护削弱：常驻 1% / 3s → 0.5% / 4s，树下 1% / 1s → 0.5% / 2s，血量上限 ×2 → ×1.5');
+      'V1.89 树林庇护：每 4s 回复 0.3% 最大生命（每跳 0.5% → 0.3%），树下 0.3% / 2s，血量上限 ×1.5');
     obstacles = [{ x: squad.x + 30, y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 }];
-    for (let i = 0; i < 60 * 7 && forestAllies.length < 1; i++) updateObstacles(1 / 60);   // V1.54：靠近苏醒 3.5 → 5.0s
+    for (let i = 0; i < 60 * 4 && forestAllies.length < 1; i++) updateObstacles(1 / 60);   // V1.89：树灵唤醒 5.0 → 2.5s
     assert(forestAllies.length === 1 && forestAllies[0].maxHp === HIDDEN_BOSS.allyHp
       && obstacles.filter(o => o.type === 'tree').length === 0,
-      'V1.51 树林庇护：站在树旁（沿用唤醒树怪的读条方式）唤醒友方树灵（上限 5，不再是定时自动苏醒）');
+      'V1.51 / V1.89 树林庇护：站在树旁唤醒友方树灵（V1.89 读条 2.5s，上限 5，不再是定时自动苏醒）');
     // 友方树灵会打敌人；小怪也会主动攻击它
     forestAllies[0].x = squad.x + 300; forestAllies[0].y = squad.y;
     spawnEnemy('grunt', forestAllies[0].x + 40, forestAllies[0].y, {});
@@ -2402,7 +2402,7 @@ async function visualChecks() {
     updateEnemies(1 / 60);
     assert(forestAllies[0].hp < allyHp0, 'V1.51 小怪会主动攻击友方树灵');
     // V1.54：树灵大幅加血 + 范围攻击（震击自身周围 allyAtkR 内所有敌人）
-    assert(HIDDEN_BOSS.allyHp === 1000 && forestAllies[0].maxHp === 1000, 'V1.54 树灵血量大幅提高（240 → 1000）');
+    assert(HIDDEN_BOSS.allyHp === 2200 && forestAllies[0].maxHp === 2200, 'V1.89 树灵血量大幅提高（240 → 1000 → 2200）');
     const v154Ally = forestAllies[0];
     v154Ally.x = squad.x + 300; v154Ally.y = squad.y; v154Ally.atkCd = 0; v154Ally.hp = v154Ally.maxHp;
     enemies = [];
@@ -3744,21 +3744,21 @@ async function visualChecks() {
     const v160H11 = enemyHpScale(), v160D11 = enemyDmgScale();
     wave = 20;
     assert(Math.abs(v160H10 - 1.9) < 1e-9 && Math.abs(v160D10 - 1.36) < 1e-9
-      && Math.abs(v160H11 - 2.1) < 1e-9 && Math.abs(v160D11 - 1.43) < 1e-9
-      && Math.abs(enemyHpScale() - 3.9) < 1e-9 && Math.abs(enemyDmgScale() - 2.06) < 1e-9,
-      'V1.60 中后期成长：第 10 波 1.9/1.36（不变）→ 第 11 波 2.1/1.43 → 第 20 波 3.9/2.06');
+      && Math.abs(v160H11 - 2.22) < 1e-9 && Math.abs(v160D11 - 1.47) < 1e-9
+      && Math.abs(enemyHpScale() - 5.1) < 1e-9 && Math.abs(enemyDmgScale() - 2.46) < 1e-9,
+      'V1.89 中后期成长：第 10 波 1.9/1.36（不变）→ 第 11 波 2.22/1.47 → 第 20 波 5.1/2.46（中后期斜率 0.32/0.11）');
     wave = 30;
-    assert(Math.abs(enemyHpScale() - 5.9) < 1e-9 && Math.abs(enemyDmgScale() - 2.76) < 1e-9,
-      'V1.60 第 30 波：血量 ×5.9 / 伤害 ×2.76（旧 3.9 / 2.16）');
+    assert(Math.abs(enemyHpScale() - 8.3) < 1e-9 && Math.abs(enemyDmgScale() - 3.56) < 1e-9,
+      'V1.89 第 30 波：血量 ×8.3 / 伤害 ×3.56（V1.60 为 5.9 / 2.76）');
     wave = 50;
-    assert(Math.abs(enemyHpScale() - 9.9) < 1e-9 && Math.abs(enemyDmgScale() - 4.16) < 1e-9
+    assert(Math.abs(enemyHpScale() - 14.7) < 1e-9 && Math.abs(enemyDmgScale() - 5.76) < 1e-9
       && Math.abs(xpScale() - 1.98) < 1e-9,
-      'V1.60 第 50 波：血量 ×9.9 / 伤害 ×4.16（旧 5.9 / 2.96），经验仍按每波 +2%');
+      'V1.89 第 50 波：血量 ×14.7 / 伤害 ×5.76（V1.60 为 9.9 / 4.16），经验仍按每波 +2%');
     wave = 20; enemies = [];
     spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
     const v160G = enemies[enemies.length - 1];
-    assert(Math.abs(v160G.maxHp - 52 * 3.9 * ENEMY_HP_MUL) < 1e-6 && Math.abs(v160G.dmg - 11 * 2.06) < 1e-9,
-      'V1.60 第 20 波 grunt 实测：血量 = 52 × 3.9 × ' + ENEMY_HP_MUL + '、接触伤害 22.66');
+    assert(Math.abs(v160G.maxHp - 52 * 5.1 * ENEMY_HP_MUL) < 1e-6 && Math.abs(v160G.dmg - 11 * 2.46) < 1e-9,
+      'V1.89 第 20 波 grunt 实测：血量 = 52 × 5.1 × ' + ENEMY_HP_MUL + '（384.54）、接触伤害 27.06');
 
     // ==================== V1.61：敌速 / 血量再调 + 绕障与碰撞 + 护盾收敛 + 散弹额外弹丸表现 + 镰刀层级 + 雷镰范围 ====================
     // 1) 全局移速 ×0.85、全时段血量 ×1.45
@@ -3768,9 +3768,9 @@ async function visualChecks() {
     spawnEnemy('grunt', squad.x + 100, squad.y, { affixes: [] });
     const v161G = enemies[enemies.length - 1];
     assert(ENEMY_HP_MUL === 1.45 && ENEMY_SPEED_MUL === 0.85
-      && Math.abs(v161G.maxHp - 52 * 3.9 * 1.45) < 1e-6
+      && Math.abs(v161G.maxHp - 52 * 5.1 * 1.45) < 1e-6
       && Math.abs(v161G.speed - ENEMY_TYPES.grunt.speed * enemySpeedScale() * 0.85) < 1e-9,
-      'V1.61 第 20 波 grunt：血量 294.06（×1.45 全时段）、移速 ×0.85（' + v161G.speed.toFixed(2) + '）');
+      'V1.89 第 20 波 grunt：血量 384.54（×1.45 全时段 × V1.89 中后期曲线）、移速 ×0.85（' + v161G.speed.toFixed(2) + '）');
     // 2) 绕障：正前方隔着石柱也能绕过去，不会顶死在障碍物上
     visualSetup(); reset(20261220); state = 'playing';
     wave = 4; bossKills = 0; enemies = [];
@@ -5103,27 +5103,27 @@ async function visualChecks() {
       'V1.39 第 1 波血量 / 伤害 / 经验倍率均为 1');
     wave = 11; bossKills = 0;
     const h0 = scaledEnemyHp('grunt'), d0 = enemyDmgScale(), x0 = xpScale();
-    assert(Math.abs(enemyHpScale() - 2.1) < 1e-9 && Math.abs(enemyDmgScale() - 1.43) < 1e-9 && Math.abs(xpScale() - 1.2) < 1e-9,
-      'V1.39 / V1.60 线性成长：第 11 波血量 ×2.1 / 伤害 ×1.43 / 经验 ×1.2（前 10 波 +10% / +4%，第 11 波起 +20% / +7%，经验仍 +2%）');
+    assert(Math.abs(enemyHpScale() - 2.22) < 1e-9 && Math.abs(enemyDmgScale() - 1.47) < 1e-9 && Math.abs(xpScale() - 1.2) < 1e-9,
+      'V1.89 线性成长：第 11 波血量 ×2.22 / 伤害 ×1.47 / 经验 ×1.2（前 10 波 +10% / +4%，第 11 波起 +32% / +11%，经验仍 +2%）');
     bossKills = 2;
     assert(scaledEnemyHp('grunt') === h0 && enemyDmgScale() === d0 && xpScale() === x0,
       'V1.39 击杀首领不再让血量 / 伤害 / 经验发生阶跃（不再读取 bossKills）');
     wave = 20; bossKills = 0;
-    assert(Math.abs(enemyHpScale() - 3.9) < 1e-9 && Math.abs(enemyDmgScale() - 2.06) < 1e-9 && Math.abs(xpScale() - 1.38) < 1e-9,
-      'V1.39 / V1.60 第 20 波：血量 ×3.9 / 伤害 ×2.06 / 经验 ×1.38');
+    assert(Math.abs(enemyHpScale() - 5.1) < 1e-9 && Math.abs(enemyDmgScale() - 2.46) < 1e-9 && Math.abs(xpScale() - 1.38) < 1e-9,
+      'V1.89 第 20 波：血量 ×5.1 / 伤害 ×2.46 / 经验 ×1.38');
     wave = 50; bossKills = 0;
-    assert(Math.abs(enemyHpScale() - 9.9) < 1e-9 && Math.abs(enemyDmgScale() - 4.16) < 1e-9 && Math.abs(xpScale() - 1.98) < 1e-9,
-      'V1.39 / V1.60 第 50 波：血量 ×9.9 / 伤害 ×4.16 / 经验 ×1.98');
+    assert(Math.abs(enemyHpScale() - 14.7) < 1e-9 && Math.abs(enemyDmgScale() - 5.76) < 1e-9 && Math.abs(xpScale() - 1.98) < 1e-9,
+      'V1.89 第 50 波：血量 ×14.7 / 伤害 ×5.76 / 经验 ×1.98');
     assert(Math.abs(enemySpeedScale() - 1.49) < 1e-9, 'V1.39 移速也改为线性：第 50 波 ×1.49（封顶 ×1.6）');
     // 实测接触伤害 / 首领血量与线性公式一致
     wave = 11; bossKills = 0; enemies = [];
     spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
     const g11 = enemies[enemies.length - 1];
-    assert(Math.abs(g11.dmg - 11 * 1.43 * 1.0) < 1e-9,
-      'V1.39 / V1.60 第 11 波普通怪接触伤害 = 基础 11 × 1.43 = 15.73（前期减负已过）');
+    assert(Math.abs(g11.dmg - 11 * 1.47 * 1.0) < 1e-9,
+      'V1.89 第 11 波普通怪接触伤害 = 基础 11 × 1.47 = 16.17（前期减负已过）');
     spawnEnemy('boss', squad.x + 80, squad.y, { noDrop: true });
     const b11 = enemies[enemies.length - 1];
-    assert(Math.abs(b11.dmg - 30 * 1.43) < 1e-9, 'V1.39 / V1.60 首领接触伤害也走同一条伤害成长曲线');
+    assert(Math.abs(b11.dmg - 30 * 1.47) < 1e-9, 'V1.89 首领接触伤害也走同一条伤害成长曲线');
 
     // ==================== V1.40：退出 / 切后台自动保存对局 ====================
     visualSetup(); reset(); state = 'playing'; meta.runs = { standard: null, endless: null }; lastRunAutosaveAt = -1e9;
@@ -5282,17 +5282,17 @@ async function visualChecks() {
       && v173bMeta.equipped.weapon === 'rifle',
       'V1.73 手改存档带入祭坛专属武器也会被剔除（解锁表 / 装备槽退回步枪）');
 
-    // 3) 装备「守誓盾铠」削弱：有护盾时受伤 ×0.6 → ×0.75（-40% → -25%）
+    // 3) 装备「守誓盾铠」削弱：有护盾时受伤 ×0.75 → ×0.85（-25% → -15%，V1.89 再削盾的免伤）
     visualSetup(); meta.unlocked.armor = ['none', 'aegis']; meta.equipped.armor = 'aegis';
     startGame(); state = 'playing';
     enemies = []; enemyBullets = []; bullets = [];
-    assert(ARMOR_DEFS.aegis.shieldDamageTaken === 0.75 && ARMOR_DEFS.aegis.desc.includes('-25%')
-      && Math.abs(stats.shieldDamageTaken - 0.75) < 1e-9,
-      'V1.73 守誓盾铠削弱：有护盾时受伤 ×0.6 → ×0.75（-40% → -25%）');
+    assert(ARMOR_DEFS.aegis.shieldDamageTaken === 0.85 && ARMOR_DEFS.aegis.desc.includes('-15%')
+      && Math.abs(stats.shieldDamageTaken - 0.85) < 1e-9,
+      'V1.89 守誓盾铠削弱：有护盾时受伤 ×0.75 → ×0.85（-25% → -15%）');
     squad.shieldMax = 60; squad.shield = 60; squadHp = squadMaxHp = 100; squad.invulnT = 0;
     damageSoldier(soldiers[0], 20);
-    assert(Math.abs(squadHp - 100) < 1e-6 && Math.abs(squad.shield - 45) < 1e-6,
-      'V1.73 守誓盾铠实战：有盾受伤 20 → 15 由护盾吸收（护盾 60 → 45），生命不掉');
+    assert(Math.abs(squadHp - 100) < 1e-6 && Math.abs(squad.shield - 43) < 1e-6,
+      'V1.89 守誓盾铠实战：有盾受伤 20 → 17 由护盾吸收（护盾 60 → 43），生命不掉');
 
     // 4) 商人基础价下调 & 前 5 波掉币率上调
     visualSetup(); reset(20261220); state = 'playing'; wave = 4; bossKills = 0;
@@ -7404,21 +7404,21 @@ async function visualChecks() {
     window.rngCombat = () => 0;
     try { updateWeapons(1 / 60); } finally { window.rngCombat = rngTwin; }
     assert(v182W.twinPending === true && v182W.twinT > 0, 'V1.82 散弹连喷：远距目标也能触发 0.14s 后的补喷');
-    // 4) 碰撞手感（V1.88 回调到「有重量但不僵硬」）：普通怪让出 36%，Boss 不让步
+    // 4) 碰撞手感（V1.89 再放软一档）：普通怪让出 48%，Boss 不让步
     v179Reset(5); enemies = []; squad.moving = false;
-    assert(enemyPushShare({ type: 'boss' }) === 0 && Math.abs(enemyPushShare({ type: 'grunt', r: 15 }, 1) - 0.36) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'elite' }, 1) - 0.22) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'treant' }, 1) - 0.12) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'thunder_elem', weatherMob: true }, 1) - 0.20) < 1e-9
-      && Math.abs(enemyPushShare({ type: 'thunder_elem_elite', weatherMob: true }, 1) - 0.12) < 1e-9,
-      'V1.88 顶怪碰撞：推力分摊 boss 0 / 普通怪 36% / 精英·宝箱怪 22% / 树怪 12% / 天气元素 20% / 天气精英 12%（有重量但能顶动）');
+    assert(enemyPushShare({ type: 'boss' }) === 0 && Math.abs(enemyPushShare({ type: 'grunt', r: 15 }, 1) - 0.48) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'elite' }, 1) - 0.30) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'treant' }, 1) - 0.16) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'thunder_elem', weatherMob: true }, 1) - 0.25) < 1e-9
+      && Math.abs(enemyPushShare({ type: 'thunder_elem_elite', weatherMob: true }, 1) - 0.15) < 1e-9,
+      'V1.89 顶怪碰撞：推力分摊 boss 0 / 普通怪 48% / 精英·宝箱怪 30% / 树怪 16% / 天气元素 25% / 天气精英 15%（软但不飘）');
     spawnEnemy('grunt', 800, 800, { devPeaceful: true });
     const v182Foe = enemies[0]; v182Foe.x = 802; v182Foe.y = 800;
     const v182Sx0 = soldiers[0].x, v182Ex0 = v182Foe.x;
     separateEnemiesFromSquad();
     const v182EnemyMove = v182Foe.x - v182Ex0, v182SoldierMove = v182Sx0 - soldiers[0].x;
     assert(v182EnemyMove > 0 && v182SoldierMove > 0 && v182SoldierMove > v182EnemyMove,
-      'V1.88 顶怪碰撞：重叠时怪被稳稳顶开 36%、队伍让开 64%（怪有重量，不是轻飘飘滑走）');
+      'V1.89 顶怪碰撞：重叠时怪被顶开 48%、队伍让开 52%（推行更顺，仍不是之前那种轻飘飘）');
     // 5) 镰刀可劈碎可破坏障碍物（木桶 / 箱子）；石柱 / 树木不可破坏
     v179Reset(5); enemies = []; obstacles = []; bullets = [];
     addSummon('scythe');
@@ -8082,16 +8082,16 @@ async function visualChecks() {
       && CHEST_CFG.cardCounts[0][1] === 75 && CHEST_CFG.cardCounts[1][1] === 20 && CHEST_CFG.cardCounts[2][1] === 5,
       'V1.87 宝箱：金币 14~24 / 55~95，1/2/3 张卡牌概率 75% / 20% / 5%');
 
-    // 5) 顶怪手感（V1.88：有重量但不僵硬）：普通怪让出 36%、阻力中等（单只普通怪约 7.7%）
+    // 5) 顶怪手感（V1.89：再放软一档）：普通怪让出 48%、单只普通怪阻力约 5.5%
     v179Reset(10); enemies = []; obstacles = []; squad.moving = false;
     squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
     spawnEnemy('grunt', 835, 800, { devPeaceful: true });
     const v187Foe = enemies[enemies.length - 1];
     const v187ShareNorm = enemyPushShare(v187Foe, 1);
     const v187ResistNorm2 = squadContactResist(1, 0);
-    assert(Math.abs(v187ShareNorm - 0.36) < 1e-9 && Math.abs(enemyPushShare(v187Foe, 0.5) - 0.18) < 1e-9 && Math.abs(enemyPushShare(v187Foe, 1.5) - 0.54) < 1e-9
-      && v187ResistNorm2 > 0.06 && v187ResistNorm2 < 0.10,
-      'V1.88 顶怪手感：普通怪让出 ' + (v187ShareNorm * 100).toFixed(0) + '% 重叠量（有重量但不僵硬），单只移动阻力 ' + (v187ResistNorm2 * 100).toFixed(1) + '%');
+    assert(Math.abs(v187ShareNorm - 0.48) < 1e-9 && Math.abs(enemyPushShare(v187Foe, 0.5) - 0.24) < 1e-9 && Math.abs(enemyPushShare(v187Foe, 1.5) - 0.72) < 1e-9
+      && v187ResistNorm2 > 0.04 && v187ResistNorm2 < 0.08,
+      'V1.89 顶怪手感：普通怪让出 ' + (v187ShareNorm * 100).toFixed(0) + '% 重叠量（软但不飘），单只移动阻力 ' + (v187ResistNorm2 * 100).toFixed(1) + '%');
     enemies = [];
 
     // ==================== V1.88：盾反护盾值加成修正 / 顶怪碰撞回调 / 波次时长 20 → 18s ====================
@@ -8105,13 +8105,174 @@ async function visualChecks() {
     const v188PerWave = WAVE_TIME / spawnInterval();
     assert(Math.abs(v188PerWave - 20 / (4.0 / 2.05)) < 1e-9,
       'V1.88 出怪量补偿：每波出怪只数与 20s 口径一致（' + v188PerWave.toFixed(2) + ' 只）');
-    // 2) 顶怪阻力上限：多只围顶封顶 62%，有拖拽感但不至于完全走不动
+    // 2) 顶怪阻力上限：多只围顶封顶 50%（V1.89 再放软），有拖拽感但不至于完全走不动
     v179Reset(10); enemies = []; obstacles = [];
     squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
     for (let i = 0; i < 10; i++) spawnEnemy('grunt', 808 + i * 0.5, 800, { devPeaceful: true });
-    assert(Math.abs(squadContactResist(1, 0) - 0.62) < 1e-9,
-      'V1.88 顶怪阻力：多只普通怪围顶封顶 62%（有拖拽感但不会完全卡死）');
+    assert(Math.abs(squadContactResist(1, 0) - 0.50) < 1e-9,
+      'V1.89 顶怪阻力：多只普通怪围顶封顶 50%（有拖拽感但不会完全卡死）');
     enemies = [];
+
+    // ==================== V1.89：碰撞再放软 / 霜华镰提示 / 中后期成长 / 嗜血上限 / 路线前置审计 / 盾免伤削弱 / 树灵增强 ====================
+    const v189PoolHas = id => buildUpgradePool().some(u => u.id === id);
+    const v189Fresh = () => { visualSetup(); reset(20261220); state = 'playing'; enemies = []; obstacles = []; };
+
+    // 1) 嗜血：易伤 20% → 10%/层，最多 5 层（上限 +50% 易伤 / +5% 吸血）
+    v189Fresh();
+    for (let i = 0; i < BLOODTHIRST_MAX; i++) {
+      const c = buildUpgradePool().find(u => u.id === 'bloodthirst');
+      assert(!!c, 'V1.89 嗜血：第 ' + (i + 1) + ' 次仍在卡池中（上限 ' + BLOODTHIRST_MAX + ' 次）');
+      applyUpgradeCard(c);
+    }
+    assert(!v189PoolHas('bloodthirst')
+      && Math.abs(stats.vuln - BLOODTHIRST_MAX * BLOODTHIRST_VULN) < 1e-9
+      && Math.abs(stats.lifesteal - BLOODTHIRST_MAX * BLOODTHIRST_LEECH) < 1e-9
+      && BLOODTHIRST_VULN === 0.10 && BLOODTHIRST_MAX === 5,
+      'V1.89 嗜血削弱：易伤 20% → 10%/层，最多 5 层（易伤上限 +50% / 吸血 +5%），满层后不再进池');
+
+    // 2) 盾的免伤削弱：守誓盾铠 -25% → -15%、铁靴 -10% → -5%、原子守护有盾 -50% → -35%
+    v189Fresh();
+    assert(ARMOR_DEFS.aegis.shieldDamageTaken === 0.85 && BOOTS_DEFS.bootiron.shieldDamageTaken === 0.95
+      && BOSS_BUFFS.find(b => b.id === 'syn-atomic-guard').desc.includes('-35%'),
+      'V1.89 盾免伤削弱：守誓盾铠 ×0.75 → ×0.85、铁靴 ×0.90 → ×0.95、原子守护有盾 ×0.5 → ×0.65');
+    squad.shieldMax = 100; squad.shield = 100; squadHp = squadMaxHp = 100;
+    stats.damageTaken = 1; stats.shieldDamageTaken = 1; stats.dodge = 0; stats.atomicGuard = true;
+    damageSoldier(soldiers[0], 100, 'melee');
+    assert(Math.abs(squad.shield - 35) < 1e-6 && Math.abs(squadHp - 100) < 1e-6,
+      'V1.89 原子守护实战：有盾受伤 100 → 65 由护盾吸收（护盾 100 → 35）');
+    squad.shield = 0; squadHp = 100;
+    damageSoldier(soldiers[0], 10, 'melee');
+    assert(Math.abs(squadHp - 80) < 1e-6, 'V1.89 原子守护实战：无盾受伤 10 → 20（+100% 不变）');
+    stats.atomicGuard = false;
+
+    // 3) 树灵增强 + 场景配色
+    v189Fresh();
+    assert(HIDDEN_BOSS.allyHp === 2200 && HIDDEN_BOSS.allyWakeTime === 2.5 && HIDDEN_BOSS.blessPct === 0.003,
+      'V1.89 树灵增强：血量 1000 → 2200、唤醒 5.0 → 2.5s、树林庇护回复 0.5% → 0.3%/跳');
+    forestBlessed = true; forestAllies = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    obstacles = [{ x: 830, y: 800, r: 32, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 }];
+    for (let i = 0; i < 144; i++) updateObstacles(1 / 60);   // 2.4s
+    assert(obstacles.length === 1 && forestAllies.length === 0, 'V1.89 树灵唤醒：2.4 秒时尚未唤醒（读条 2.5s）');
+    for (let i = 0; i < 12; i++) updateObstacles(1 / 60);
+    assert(forestAllies.length === 1 && forestAllies[0].maxHp === 2200 && obstacles.length === 0,
+      'V1.89 树灵唤醒：2.5 秒读条完成，唤醒 2200 血树灵');
+    // 场景配色捕获验证：森林友方树灵用默认翠绿树冠（#5f9e55），余烬改用暖色树冠（#56301f）
+    {
+      const v189OldFill = CanvasRenderingContext2D.prototype.fill;
+      const v189Styles = [];
+      const v189Scene = sc => {
+        sceneId = sc; sceneFadeFrom = sc;
+        v189Styles.length = 0;
+        CanvasRenderingContext2D.prototype.fill = function (...args) { v189Styles.push(String(this.fillStyle)); return v189OldFill.apply(this, args); };
+        try { drawTreant({ x: 0, y: 0, r: 36 }, true); }
+        finally { CanvasRenderingContext2D.prototype.fill = v189OldFill; }
+        return v189Styles.slice();
+      };
+      let v189PalErr = '', v189ForestStyles = [], v189EmberStyles = [];
+      try { v189ForestStyles = v189Scene('forest'); v189EmberStyles = v189Scene('ember'); }
+      catch (err) { v189PalErr = String((err && err.message) || err); }
+      finally { CanvasRenderingContext2D.prototype.fill = v189OldFill; sceneId = 'forest'; sceneFadeFrom = 'forest'; }
+      assert(v189PalErr === '' && v189ForestStyles.includes('#5f9e55') && !v189ForestStyles.includes('#56301f')
+        && v189EmberStyles.includes('#56301f'),
+        'V1.89 树灵场景配色：友方树灵随场景换色（森林翠绿冠 #5f9e55 / 余烬暖色冠 #56301f）');
+    }
+
+    // 4) 所有升级路线前置 → 后置自检
+    v189Fresh();
+    assert(v189PoolHas('unlock-lightning') && v189PoolHas('unlock-scythe') && v189PoolHas('unlock-sword')
+      && v189PoolHas('enchant-fire') && v189PoolHas('enchant-frost') && v189PoolHas('bloodthirst'),
+      'V1.89 路线自检：开局基础卡（三召唤解锁 / 双附魔 / 嗜血）可选');
+    const v189BaseGated = ['guardian', 'shield-thorns', 'guardian-steady', 'giant-lite', 'giant-big',
+      'burn-boost', 'blast', 'frostbite', 'winter', 'fire-mastery', 'lightning-mastery', 'lightning-dmg', 'lightning-chain',
+      'scythe-more', 'scythe-dmg', 'scythe-leech', 'scythe-block', 'scythe-knockback', 'scythe-bleed', 'scythe-reap', 'scythe-execute',
+      'sword-more', 'sword-dmg', 'sword-mark', 'sword-qi', 'sword-tomb'];
+    assert(v189BaseGated.every(id => !v189PoolHas(id)),
+      'V1.89 路线自检：前置未满足时 ' + v189BaseGated.length + ' 张后置卡全部不进池');
+    // 守护线
+    squad.shieldMax = 20; squad.shield = 20;
+    assert(v189PoolHas('guardian') && !v189PoolHas('shield-thorns') && !v189PoolHas('guardian-steady'),
+      'V1.89 路线自检：有护盾 → 守护进池，盾反 / 坚定守护未解锁');
+    pickCount.guardian = 1;
+    assert(v189PoolHas('shield-thorns') && !v189PoolHas('guardian-steady'),
+      'V1.89 路线自检：守护 → 盾反进池，坚定守护未解锁');
+    pickCount['shield-thorns'] = 1;
+    assert(v189PoolHas('guardian-steady'), 'V1.89 路线自检：盾反 → 坚定守护进池');
+    // 巨人线
+    v189Fresh(); pickCount.hp = 1;
+    assert(v189PoolHas('giant-lite') && v189PoolHas('giant-big'), 'V1.89 路线自检：生命上限 +20% → 小小 / 大大巨人进池');
+    appliedIds.add('giant-lite');
+    assert(!v189PoolHas('giant-lite') && !v189PoolHas('giant-big'), 'V1.89 路线自检：巨人二选一（选了小小巨人后大大巨人不再出现）');
+    // 火焰 / 霜冻线
+    v189Fresh(); pickCount['enchant-fire'] = 1; pickCount['enchant-frost'] = 1;
+    assert(v189PoolHas('burn-boost') && v189PoolHas('fire-mastery') && !v189PoolHas('blast')
+      && v189PoolHas('frostbite') && !v189PoolHas('winter'),
+      'V1.89 路线自检：双附魔 → 严重灼伤 / 火焰专精 / 冻伤进池，爆裂 / 凛冬未解锁');
+    pickCount['burn-boost'] = 1; pickCount['frostbite'] = 1;
+    assert(v189PoolHas('blast') && v189PoolHas('winter'), 'V1.89 路线自检：严重灼伤 → 爆裂；冻伤 → 凛冬');
+    // 雷电线
+    v189Fresh(); addSummon('lightning');
+    assert(v189PoolHas('lightning-mastery') && v189PoolHas('lightning-chain') && !v189PoolHas('lightning-dmg'),
+      'V1.89 路线自检：解锁雷电 → 专精 / 额外闪电进池，伤害 +30% 未解锁');
+    pickCount['lightning-mastery'] = 3;
+    assert(v189PoolHas('lightning-dmg'), 'V1.89 路线自检：闪电专精 3 段满 → 雷电伤害 +30% 进池');
+    // 镰刀线
+    v189Fresh(); addSummon('scythe');
+    assert(v189PoolHas('scythe-bleed') && v189PoolHas('scythe-knockback') && !v189PoolHas('scythe-reap')
+      && !v189PoolHas('scythe-execute') && !v189PoolHas('scythe-dmg'),
+      'V1.89 路线自检：解锁镰刀 → 割裂 / 击退等进池，噬魂 / 死神降临 / 镰刀伤害 +30% 未解锁');
+    pickCount['scythe-bleed'] = 1;
+    assert(v189PoolHas('scythe-reap') && !v189PoolHas('scythe-execute'), 'V1.89 路线自检：割裂 → 噬魂进池，死神降临未解锁');
+    pickCount['scythe-reap'] = 1; pickCount['scythe-mastery'] = 3;
+    assert(v189PoolHas('scythe-execute') && v189PoolHas('scythe-dmg'),
+      'V1.89 路线自检：噬魂 → 死神降临；镰刀专精 3 段 → 镰刀伤害 +30%');
+    appliedIds.add('scythe-knockback');
+    assert(!v189PoolHas('scythe-knockback'),
+      'V1.89 路线自检：镰刀击退改为一次性（拿过不再出现，避免重复选无效果）');
+    // 飞剑线
+    v189Fresh(); addSummon('sword');
+    assert(v189PoolHas('sword-mark') && !v189PoolHas('sword-qi') && !v189PoolHas('sword-tomb') && !v189PoolHas('sword-dmg'),
+      'V1.89 路线自检：解锁飞剑 → 剑印进池，剑气 / 剑冢 / 飞剑伤害 +30% 未解锁');
+    pickCount['sword-mark'] = 1;
+    assert(v189PoolHas('sword-qi') && !v189PoolHas('sword-tomb'), 'V1.89 路线自检：剑印 → 剑气进池，剑冢未解锁');
+    pickCount['sword-qi'] = 1;
+    assert(v189PoolHas('sword-tomb'), 'V1.89 路线自检：剑气 → 剑冢进池');
+    pickCount['sword-mastery'] = 3;
+    assert(v189PoolHas('sword-dmg'), 'V1.89 路线自检：飞剑专精 3 段 → 飞剑伤害 +30%');
+    // 进化前置：路线 3 次 + 专属前置
+    v189Fresh(); addSummon('scythe'); routePicks.scythe = 3;
+    assert(!v189PoolHas('evo-scythe'), 'V1.89 路线自检：死神镰刀未满足前置（饮血 / 阻挡子弹）不进池');
+    { const sc = getSummon('scythe'); sc.lifesteal = 0.10; sc.blockChance = 0.20; }
+    assert(v189PoolHas('evo-scythe'), 'V1.89 路线自检：死神镰刀满足路线 3 次 + 饮血 + 阻挡子弹后进池');
+    v189Fresh(); addSummon('sword'); routePicks.sword = 3;
+    assert(!v189PoolHas('evo-sword'), 'V1.89 路线自检：万剑归宗未拿剑冢不进池');
+    pickCount['sword-tomb'] = 1;
+    assert(v189PoolHas('evo-sword'), 'V1.89 路线自检：万剑归宗拿剑冢后进池');
+    v189Fresh(); addSummon('lightning'); routePicks.lightning = 3; getSummon('lightning').chainLv = 3;
+    assert(v189PoolHas('evo-lightning'), 'V1.89 路线自检：苍穹雷暴满足路线 3 次 + 额外闪电 3 层后进池');
+    // 首领协同卡前置
+    v189Fresh();
+    assert(BOSS_BUFFS.filter(b => b.synergy).every(b => !b.req()),
+      'V1.89 路线自检：开局所有首领协同卡前置均不满足');
+    addSummon('scythe'); pickCount['enchant-frost'] = 1;
+    assert(BOSS_BUFFS.find(b => b.id === 'syn-frost-scythe').req() && !BOSS_BUFFS.find(b => b.id === 'syn-thunder-scythe').req(),
+      'V1.89 路线自检：霜华镰需镰刀 + 霜冻附魔（紫电雷镰前置不满足）');
+
+    // 5) 霜华镰：扩散减速仅作用于 120px 内目标，并给出同半径冰环提示（不是镰刀碰撞箱问题）
+    v189Fresh(); addSummon('scythe'); stats.frostScythe = true; scytheFrostFx = [];
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    spawnEnemy('grunt', 850, 800, { devPeaceful: true }); const v189Src = enemies[enemies.length - 1]; v189Src.frostT = 2; v189Src.hp = v189Src.maxHp = 1e6;
+    spawnEnemy('grunt', 920, 800, { devPeaceful: true }); const v189Near = enemies[enemies.length - 1]; v189Near.hp = v189Near.maxHp = 1e6;
+    spawnEnemy('grunt', 1050, 800, { devPeaceful: true }); const v189Far = enemies[enemies.length - 1]; v189Far.hp = v189Far.maxHp = 1e6;
+    const v189Spread = frostScytheSpread(v189Src);
+    assert(v189Spread === 1 && v189Near.frostT > 0 && v189Far.frostT === 0 && scytheFrostFx.length === 1
+      && scytheFrostFx[0].r === FROST_SCYTHE_CFG.spreadR && scytheFrostFx[0].targets.length === 1,
+      'V1.89 霜华镰：扩散减速只作用于 ' + FROST_SCYTHE_CFG.spreadR + 'px 内目标，并生成同半径冰环提示（不是镰刀碰撞箱问题）');
+    let v189FxFmtErr = '';
+    try { render(); } catch (err) { v189FxFmtErr = String((err && err.message) || err); }
+    assert(v189FxFmtErr === '', 'V1.89 霜华镰扩散冰环渲染不抛错');
+    updateBlasts(0.5);
+    assert(scytheFrostFx.length === 0, 'V1.89 霜华镰扩散冰环 0.4 秒后消散');
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。

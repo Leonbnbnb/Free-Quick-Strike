@@ -1604,8 +1604,10 @@ const HIDDEN_BOSS = {
   revertTime: 3.5,              // V1.54：树林祝福复活后，绿色树怪逐渐减速并在此时间内变回树木
   xpMul: 3,                     // V1.54：隐藏 BOSS 期间树怪 / 灌木（织网者）经验 ×3（仅限事件期间）
   // V1.55：树林庇护削弱 —— 血量上限倍率 ×2 → ×1.5；常驻回血 1% / 3s → 0.5% / 4s；树下 1% / 1s → 0.5% / 2s
-  blessHpMul: 1.5, blessTreeR: 130, blessPct: 0.005, blessRegenSec: 4, blessTreeRegenSec: 2,
-  allyMax: 5, allyHp: 1000, allyDmg: 30, allySpeed: 75, allyAtkCd: 1.0, allyAtkR: 110,   // V1.54：友方树灵大幅加血 + 范围攻击（站在树旁唤醒，沿用树怪苏醒读条）
+  // V1.89：树灵加强 —— 血量 1000 → 2200、唤醒读条 5.0 → 2.5s；树林庇护回复 0.5% → 0.3%（每跳）
+  blessHpMul: 1.5, blessTreeR: 130, blessPct: 0.003, blessRegenSec: 4, blessTreeRegenSec: 2,
+  allyWakeTime: 2.5,          // V1.89：友方树灵唤醒时间（沿用靠近读条，但比树怪 5.0s 更快）
+  allyMax: 5, allyHp: 2200, allyDmg: 30, allySpeed: 75, allyAtkCd: 1.0, allyAtkR: 110,   // V1.54：友方树灵大幅加血 + 范围攻击（站在树旁唤醒，沿用树怪苏醒读条）
   // 失智的毁灭树人（汇聚被阻止后出现）：血量 / 伤害低、移速快、只会近战，死亡后才给 BOSS 奖励
   mindlessHpMul: 0.32, mindlessSpeedMul: 2.7, mindlessDmgMul: 0.6,
   // 藤蔓活化（BOSS 战期间）：触发范围更大、前摇更短
@@ -2173,7 +2175,7 @@ const ARMOR_DEFS = {
   leather: { name: '皮甲',     cost: 300,  damageTaken: 0.85, affixCount: 3, desc: '受伤 -15%' },
   iron:    { name: '铁甲',     cost: 750,  damageTaken: 0.78, shieldMax: 10, affixCount: 3, desc: '受伤 -22%，护盾上限 +10' },
   scale:   { name: '龙鳞甲',   cost: 1400, damageTaken: 0.72, maxHpMul: 1.10, affixCount: 3, desc: '受伤 -28%，队伍血池上限 +10%' },
-  aegis:   { name: '守誓盾铠', cost: 1800, shieldMax: 30, shieldDamageTaken: 0.75, affixCount: 3, desc: '护盾上限 +30；有护盾时受伤 -25%' },
+  aegis:   { name: '守誓盾铠', cost: 1800, shieldMax: 30, shieldDamageTaken: 0.85, affixCount: 3, desc: '护盾上限 +30；有护盾时受伤 -15%（V1.89：-25% → -15%）' },
 };
 // 饰品：主属性 = 输出 / 功能 / 续航 / 资源（原「物品」池已并入，V1.31）
 // `damageDealt` 是**四类伤害通吃**的独立乘区。
@@ -2211,7 +2213,7 @@ const HELMET_DEFS = {
 const BOOTS_DEFS = {
   none:       { name: '无',       cost: 0,    affixCount: 0, desc: '无额外效果' },
   bootscout:  { name: '侦察靴',   cost: 400,  moveSpeedMul: 1.10, pickupMul: 1.15, affixCount: 3, desc: '移速 +10%，拾取范围 +15%' },
-  bootiron:   { name: '铁靴',     cost: 750,  damageTaken: 0.90, shieldDamageTaken: 0.90, affixCount: 3, desc: '受伤 -10%，有护盾时受伤 -10%' },
+  bootiron:   { name: '铁靴',     cost: 750,  damageTaken: 0.90, shieldDamageTaken: 0.95, affixCount: 3, desc: '受伤 -10%，有护盾时受伤 -5%（V1.89：-10% → -5%）' },
   bootwind:   { name: '疾风战靴', cost: 1200, moveSpeedMul: 1.22, affixCount: 3, desc: '移速 +22%' },
   bootvamp:   { name: '血行战靴', cost: 1300, lifesteal: 0.02, moveSpeedMul: 1.10, affixCount: 3, desc: '吸血 +2%，移速 +10%' },
   bootthorn:  { name: '荆棘战靴', cost: 1100, thorns: 0.9, damageTaken: 0.95, affixCount: 3, desc: '受伤时对周围敌人造成该次伤害 90% 的伤害，受伤 -5%' },
@@ -2523,7 +2525,7 @@ const BOSS_BUFFS = [
   },
   {
     id: 'syn-atomic-guard', name: '原子守护', synergy: true, once: true,
-    desc: '拥有护盾时受伤 -50%，没有护盾时受伤 +100%；护盾破裂时触发大范围伤害，并附带一次性点燃与减速（需「护盾 +20」）',
+    desc: '拥有护盾时受伤 -35%（V1.89：-50% → -35%），没有护盾时受伤 +100%；护盾破裂时触发大范围伤害，并附带一次性点燃与减速（需「护盾 +20」）',
     req: () => !shieldBlocked() && squad.shieldMax > 0,
     apply() { stats.atomicGuard = true; },
   },
@@ -2985,6 +2987,7 @@ let petFx = [];      // 宠物技能特效与持续判定（喷火 / 火龙卷 /
 let synZones = [];   // V1.79b 协同地面持续区（贯穿火线 / 处决火圈）
 let lastBurnShotgunBurstT = -999;   // 燃霰：点燃击杀爆炸内置冷却
 let blasts = [];     // 火球爆炸特效
+let scytheFrostFx = [];   // V1.89 霜华镰扩散减速的范围提示（冰环 + 目标连线，纯表现）
 let impactFx = [];   // V1.63 美术：命中火花 / 击杀扩散环（纯表现）
 let swordSlashes = [];  // 飞剑贯穿斩痕
 let swordQiFx = [];     // V1.73：剑气溅射的月牙扩散表现（纯表现，不参与判定）
@@ -4315,7 +4318,19 @@ function buildUpgradePool() {
     pool.push({ id: 'dodge', name: '闪避 +20%', desc: '概率规避伤害（最多 60%）', weight: W_NORM, apply() { stats.dodge = Math.min(0.6, stats.dodge + 0.2); } });
   }
   // 嗜血：易伤与吸血都进各自的「同类加算区」（易伤只在最终伤害上乘一次）
-  pool.push({ id: 'bloodthirst', name: '嗜血', desc: '敌人受到的伤害 +20%（易伤，同类相加）；造成伤害的 1% 回复队伍生命', weight: W_MED, apply() { stats.vuln = (stats.vuln || 0) + 0.2; stats.lifesteal = (stats.lifesteal || 0) + 0.01; } });
+  // V1.89：易伤 20% → 10%/层，并设上限 5 层（最多 +50% 易伤 / +5% 吸血）
+  if (poolGate(canPick('bloodthirst', BLOODTHIRST_MAX))) {
+    pool.push({
+      id: 'bloodthirst', name: '嗜血',
+      desc: `敌人受到的伤害 +${Math.round(BLOODTHIRST_VULN * 100)}%（易伤，同类相加，最多 ${BLOODTHIRST_MAX} 次）；造成伤害的 ${Math.round(BLOODTHIRST_LEECH * 100)}% 回复队伍生命`,
+      weight: W_MED,
+      apply() {
+        markPick('bloodthirst');
+        stats.vuln = (stats.vuln || 0) + BLOODTHIRST_VULN;
+        stats.lifesteal = (stats.lifesteal || 0) + BLOODTHIRST_LEECH;
+      },
+    });
+  }
 
   // 主动技能（时缓需解锁）
   if (poolGate(!skills.slow.owned)) {
@@ -4540,7 +4555,10 @@ function buildUpgradePool() {
         },
       });
     }
-    pool.push({ id: 'scythe-knockback', name: '镰刀：击退', desc: '命中击退敌人', weight: W_NORM, route: 'scythe', apply() { getSummon('scythe').knockback = true; } });
+    // V1.89 前置审计：击退是开关型效果，只该出现一次（原先无上限、重复选无效果）
+    if (poolGate(!appliedIds.has('scythe-knockback'))) {
+      pool.push({ id: 'scythe-knockback', name: '镰刀：击退', desc: '命中击退敌人（仅一次）', weight: W_NORM, route: 'scythe', apply() { getSummon('scythe').knockback = true; } });
+    }
     // 镰刀专精（V1.33）：固定伤害 + 命中冷却，与飞剑专精同一套结构
     const smLv = cardLv('scythe-mastery');
     if (poolGate(smLv < 3)) {
@@ -5980,24 +5998,24 @@ const ENEMY_SQUAD_PAD = 2;   // V1.82：分离半径额外留 2px，碰撞更「
 // V1.82 小怪碰撞加固：与玩家重叠时不再被整块推开 —— 按体型 / 档位只吃一部分推力，其余反推士兵。
 // 普通怪约吃 18% 推力，精英 / 天气元素 / 树怪更重，首领完全不让步（全部由士兵让开）。
 // V1.86：推力再乘「玩家体型」—— 小小巨人（0.5）更难顶开怪、大大巨人（1.5）更容易推开。
-// V1.88：顶怪手感回调到「有重量但不僵硬」—— V1.86 太难推、V1.87 又太轻（像轻轻拨开）：
-//   · 普通怪让出 36% 重叠量（V1.86 约 18% / V1.87 56%），精英·宝箱怪 22%、树怪 12%、天气元素 20% / 12%、Boss 0；
-//     不再做侧向滑移 —— 怪被顶着走时是「实打实往前顶」而不是绕开飘走；
-//   · 移动阻力回调到中间档（普通 0.12、封顶 62%；V1.86 0.14 / 72%，V1.87 0.07 / 45%），单只普通怪约 7.7%；
-//   · Boss 仍基本顶不动（推力 0 / 阻力 0.50），保持压迫感。
+// V1.89：顶怪再放软一档（V1.88 略硬）—— 仍然有重量、但推行更顺：
+//   · 普通怪让出 48% 重叠量（V1.86 约 18% / V1.88 36% / V1.87 56%），精英·宝箱怪 30%、树怪 16%、天气元素 25% / 15%、Boss 0；
+//     不做侧向滑移（保持正面顶开，不飘）；
+//   · 移动阻力再降（普通 0.085、封顶 50%；V1.88 0.12 / 62%，V1.87 0.07 / 45%），单只普通怪约 5.5%；
+//   · Boss 仍基本顶不动（推力 0 / 阻力 0.45），保持压迫感。
 function enemyPushBodyFactor(bm) {
   return Math.max(0.5, Math.min(1.5, bm || 1));
 }
 function enemyPushShare(e, bm) {
   let base;
   if (e.type === 'boss') base = 0;
-  else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) base = WEATHER_MOB_CFG[e.type].elite ? 0.12 : 0.20;
-  else if (e.type === 'treant') base = 0.12;
-  else if (e.type === 'elite' || e.type === 'mimic') base = 0.22;
-  else base = 0.36;
-  return Math.min(0.80, base * enemyPushBodyFactor(bm));
+  else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) base = WEATHER_MOB_CFG[e.type].elite ? 0.15 : 0.25;
+  else if (e.type === 'treant') base = 0.16;
+  else if (e.type === 'elite' || e.type === 'mimic') base = 0.30;
+  else base = 0.48;
+  return Math.min(0.85, base * enemyPushBodyFactor(bm));
 }
-// V1.88：顶着怪走时的移动阻力（0~0.62）—— 只在「朝敌人方向走」时生效；
+// V1.89：顶着怪走时的移动阻力（0~0.50）—— 只在「朝敌人方向走」时生效；
 //   小小巨人体型小阻力更高、大大巨人更容易把怪顶开。
 function squadContactResist(dx, dy) {
   if (!soldiers.length || !enemies.length) return 0;
@@ -6013,18 +6031,18 @@ function squadContactResist(dx, dy) {
       const dot = d > 0.001 ? (ex * dx + ey * dy) / d : 1;
       if (dot < 0.15) continue;                 // 背着敌人 / 侧移不吃阻力
       let w;
-      if (e.type === 'boss') w = 0.50;
-      else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) w = WEATHER_MOB_CFG[e.type].elite ? 0.15 : 0.10;
-      else if (e.type === 'treant') w = 0.28;
-      else if (e.type === 'elite' || e.type === 'mimic') w = 0.22;
-      else w = 0.12;
+      if (e.type === 'boss') w = 0.45;
+      else if (e.weatherMob && WEATHER_MOB_CFG[e.type]) w = WEATHER_MOB_CFG[e.type].elite ? 0.12 : 0.075;
+      else if (e.type === 'treant') w = 0.21;
+      else if (e.type === 'elite' || e.type === 'mimic') w = 0.16;
+      else w = 0.085;
       const k = 0.4 + 0.6 * Math.min(1, (reach - d) / Math.max(8, reach * 0.5));
       resist += w * k * dot;
     }
   }
   const bm = bodyMul() || 1;
   const bodyFact = Math.max(0.5, Math.min(1.6, 2.0 - 1.0 * bm));   // 0.5 → 1.5；1 → 1.0；1.5 → 0.5
-  return Math.min(0.62, resist * bodyFact);
+  return Math.min(0.50, resist * bodyFact);
 }
 // V1.37 双人：**每名玩家的小兵**都要把敌人推开（否则敌人会叠在客机身上）。
 // 单人局与改动前完全等价（players 只有 P1，循环退化成 for e { for s }）。
@@ -6055,7 +6073,7 @@ function separateEnemiesFromSquad() {
         const push = minD - d;
         const ux = dx / d, uy = dy / d;
         if (share > 0) {
-          // V1.88：取消 V1.87 的侧向滑移 —— 怪被顶着走时沿正前方让出，有重量感、不「轻飘飘绕开」
+          // V1.89：保持无侧滑（怪沿正前方被顶开）；让出比例回到 48%，推行更顺但不轻飘
           e.x += ux * push * share;
           e.y += uy * push * share;
           moved = true;
@@ -7094,7 +7112,7 @@ const FOREST_BUFFS = {
   },
   'forest-shelter': {
     name: '树林庇护',
-    desc: '血量上限 ×1.5；每 4 秒回复 0.5% 最大生命；站在树木 / 树灵 / 藤蔓旁每 2 秒再回复 0.5%；可在树旁唤醒友方树灵（上限 5，高血量、范围攻击）。',
+    desc: '血量上限 ×1.5；每 4 秒回复 0.3% 最大生命；站在树木 / 树灵 / 藤蔓旁每 2 秒再回复 0.3%；可在树旁唤醒友方树灵（上限 5，2200 血、2.5 秒唤醒、范围攻击；树灵随当前场景换色）。',
   },
   // V1.69 鲜血祭坛「血契」：高收益 + 副作用；同样进 Buff 图标条，暂停也能点开看详情
   'pact-lastStand': { name: '背水一战', desc: '受到致命伤害时触发（本局仅一次）：生命立刻锁定为 1，0.8 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响，击退距离较短），期间全局伤害 +60%；0.8 秒后生命停留在 1。副作用：移速 -30%；触发瞬间清空护盾并 4 秒内不回复护盾；触发后 2 秒内无法回复生命。' },
@@ -7970,6 +7988,7 @@ function restoreRun(s) {
     petFx = [];
     synZones = [];
     blasts = [];
+    scytheFrostFx = [];
     impactFx = [];
     swordSlashes = [];
     swordQiFx = [];
@@ -8415,6 +8434,7 @@ function reset(seed) {
     petFx = [];
     synZones = [];
     blasts = [];
+    scytheFrostFx = [];
     impactFx = [];
     swordSlashes = [];
     swordQiFx = [];
@@ -9233,13 +9253,17 @@ function wasEnemySlowed(e) {
 function frostScytheSpread(src) {
   const cand = enemies.filter(o => !o.dead && o !== src && Math.hypot(o.x - src.x, o.y - src.y) <= FROST_SCYTHE_CFG.spreadR + o.r)
     .sort((a, b) => Math.hypot(a.x - src.x, a.y - src.y) - Math.hypot(b.x - src.x, b.y - src.y));
-  let n = 0;
+  const hit = [];
   for (const o of cand) {
-    if (n >= FROST_SCYTHE_CFG.spreadMax) break;
-    if (tryApplyFrost(o, FROST_SCYTHE_CFG.spreadMul, FROST_SCYTHE_CFG.spreadTime)) n++;
+    if (hit.length >= FROST_SCYTHE_CFG.spreadMax) break;
+    if (tryApplyFrost(o, FROST_SCYTHE_CFG.spreadMul, FROST_SCYTHE_CFG.spreadTime)) hit.push({ x: o.x, y: o.y });
   }
-  if (n > 0) spawnParticles(src.x, src.y, '#bfe8ff', 8);
-  return n;
+  if (hit.length > 0) {
+    spawnParticles(src.x, src.y, '#bfe8ff', 8);
+    // V1.89：画出扩散范围（r120 冰环）与受影响目标连线 —— 这是「霜华镰」的扩散减速，不是镰刀碰撞箱异常
+    scytheFrostFx.push({ x: src.x, y: src.y, r: FROST_SCYTHE_CFG.spreadR, targets: hit, life: 0.4, maxLife: 0.4 });
+  }
+  return hit.length;
 }
 function frostScytheNova(src, baseDmg) {
   spawnBlast(src.x, src.y, FROST_SCYTHE_CFG.ringR);
@@ -9462,6 +9486,8 @@ function updateIceSpikes(dt) {
 function updateBlasts(dt) {
   for (const b of blasts) b.life -= dt;
   blasts = blasts.filter(b => b.life > 0);
+  for (const f of scytheFrostFx) f.life -= dt;
+  scytheFrostFx = scytheFrostFx.filter(f => f.life > 0);
 }
 
 // V1.63 美术：命中火花 / 击杀扩散环（纯表现，上限 48 条，防止高攻速时堆积）
@@ -11054,6 +11080,11 @@ const SWORD_MASTERY_DMG = [3, 7, 12];                // 飞剑专精：固定伤
 const SWORD_MASTERY_CD = [0.10, 0.18, 0.28];         // 飞剑专精：命中冷却 -10% / -18% / -28%（V1.53 加强：8/15/25 → 10/18/28）
 const SCYTHE_MASTERY_DMG = [2, 5, 9];                // 镰刀专精：固定伤害
 const SCYTHE_MASTERY_CD = [0.08, 0.15, 0.25];        // 镰刀专精：命中冷却 -8% / -15% / -25%
+
+// ===== 嗜血（V1.89：削弱易伤特质并设上限）=====
+const BLOODTHIRST_MAX = 5;                           // 最多选 5 次
+const BLOODTHIRST_VULN = 0.10;                       // 每层易伤 +10%（旧 20%）
+const BLOODTHIRST_LEECH = 0.01;                      // 每层吸血 +1%
 
 // ===== 守护线（V1.35）：护盾 → 守护 → 盾反 → 坚定守护，四级严格前置 =====
 const SHIELD_CARD_MAX = 4;                           // V1.61：「护盾 +20」最多选 4 次（原无上限）
@@ -14310,8 +14341,8 @@ function damageSoldier(s, dmg, cause, elem) {
   if ((squad.weakT || 0) > 0) dmg *= 1 + BLOODBOND_PACT.weakVuln;
   // V1.67 冲锋者易伤：狂暴三段冲刺命中叠层，每层 +10% 受伤（持续 3s）
   if ((squad.chargeVulnStacks || 0) > 0) dmg *= 1 + CHARGE_VULN.pct * squad.chargeVulnStacks;
-  // 原子守护（V1.35）：有护盾时受到的伤害 ×0.5，没有护盾时 ×2
-  if (stats.atomicGuard) dmg *= squad.shield > 0 ? 0.5 : 2;
+  // 原子守护（V1.35；V1.89：有盾减伤 -50% → -35%）：有护盾时 ×0.65，没有护盾时 ×2
+  if (stats.atomicGuard) dmg *= squad.shield > 0 ? 0.65 : 2;
   if (squad.shield > 0) {
     if (stats.shieldDamageTaken < 1) dmg *= stats.shieldDamageTaken;   // V1.31「有护盾时受伤 ×0.6」这类主属性
     const raw = dmg;                                  // 「受到伤害」：护盾吸收前的这一份 —— 盾反 / 炸开的计算基准
@@ -14529,9 +14560,10 @@ const ENEMY_GROWTH = {
   xp: 0.02,      // 每波经验获取倍率 +2%
   speed: 0.01,   // 每波移速倍率 +1%（封顶 1.6）
   // V1.60：第 11 波起（首个 Boss 之后）进入中后期，血量 / 伤害成长斜率上调
+  // V1.89：中后期再大幅上调（中后期「切菜」）—— 中后期每波血量 0.20 → 0.32、伤害 0.07 → 0.11（前 10 波不变）
   midWave: 10,   // 前 10 波按基础斜率；wave > 10 的每波改按中后期斜率
-  midHp: 0.20,   // 中后期每波血量 +20%（原 +10%）
-  midDmg: 0.07,  // 中后期每波伤害 +7%（原 +4%）
+  midHp: 0.32,   // 中后期每波血量 +32%（V1.60 为 +20%）
+  midDmg: 0.11,  // 中后期每波伤害 +11%（V1.60 为 +7%）
 };
 function enemyWave() { return Math.max(0, wave - 1); }
 function lateWave() { return Math.max(0, wave - ENEMY_GROWTH.midWave); }
@@ -15946,7 +15978,9 @@ function updateObstacles(dt) {
     const allyFull = forestBlessed && forestAllies.length >= HIDDEN_BOSS.allyMax;
     if (d < c.nearR && !allyFull) o.aggro = (o.aggro || 0) + dt;
     else o.aggro = Math.max(0, (o.aggro || 0) - dt * c.decay);
-    if (o.aggro >= c.aggroTime) awakenTree(o);
+    // V1.89：友方树灵唤醒更快（2.5s）；树怪仍 5.0s
+    const wakeNeed = (forestBlessed && !treeSpiritBless) ? HIDDEN_BOSS.allyWakeTime : c.aggroTime;
+    if (o.aggro >= wakeNeed) awakenTree(o);
   }
   obstacles = obstacles.filter(o => !o.dead);
 }
@@ -18129,7 +18163,9 @@ function drawTree(o, def) {
   // V1.51 隐藏 BOSS 触发后：场上树木进入苏醒倒计时（复用 ag 画枯黄树冠 / 红光 / 红色进度环）
   const wakeP = (hiddenBossState && hiddenBossState.phase === 'wake' && o.wakeT !== undefined)
     ? 1 - Math.max(0, Math.min(1, o.wakeT / HIDDEN_BOSS.triggerWake)) : 0;
-  const ag = g < 1 ? 0 : Math.min(1, Math.max((o.aggro || 0) / FLORA_CFG.tree.aggroTime, wakeP));
+  // V1.89：树林庇护下（唤醒树灵）读条更快，进度环按 2.5s 计
+  const aggroNeed = (forestBlessed && !treeSpiritBless) ? HIDDEN_BOSS.allyWakeTime : FLORA_CFG.tree.aggroTime;
+  const ag = g < 1 ? 0 : Math.min(1, Math.max((o.aggro || 0) / aggroNeed, wakeP));
   const sway = Math.sin(gameTime * 1.4 + o.x * 0.02) * (1.2 + ag * 2.4);
   const pal = sceneFloraPalette();   // V1.75：余烬枯木 / 冰原雪树
 
@@ -19391,7 +19427,7 @@ function drawTreant(e, friendly) {
   // V1.54：灰化从属树怪按 greyT 0→1 平滑褪色（只换色，不用 canvas filter，避免多树时整帧掉帧）
   const gk = !friendly && e.greyT ? Math.max(0, Math.min(1, e.greyT)) : 0;
   const gc = (col, gray) => gk > 0 ? mixHex(col, gray, gk) : col;
-  const pal = !friendly ? sceneFloraPalette() : null;   // V1.75：树怪随场景变成枯木 / 雪树
+  const pal = sceneFloraPalette();   // V1.75：树怪随场景变成枯木 / 雪树；V1.89：友方树灵同样随场景配色（不再固定森林绿）
   const rootCol = pal ? pal.trunk : '#4a3320';
   const trunkCol = pal ? pal.trunk : '#5d3f24';
   const trunkHi = pal ? pal.trunkHi : '#8a6338';
@@ -21880,6 +21916,36 @@ function drawBlasts() {
   });
 }
 
+// V1.89 霜华镰扩散减速范围提示：以被命中怪为圆心画 120px 冰环 + 指向受影响目标的连线（纯表现，只读 fx）
+function drawScytheFrostFx() {
+  if (!scytheFrostFx.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (const f of scytheFrostFx) {
+    const k = Math.max(0, f.life / f.maxLife);
+    const grow = 1 - k;
+    const rr = f.r * (0.55 + grow * 0.45);
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.fillStyle = 'rgba(150,220,255,0.10)';
+    ctx.beginPath(); ctx.arc(f.x, f.y, rr, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(170,230,255,0.75)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.lineDashOffset = -gameTime * 24;
+    ctx.beginPath(); ctx.arc(f.x, f.y, rr, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(190,238,255,0.55)';
+    ctx.lineWidth = 1.2;
+    for (const t of f.targets) {
+      ctx.beginPath(); ctx.moveTo(f.x, f.y); ctx.lineTo(t.x, t.y); ctx.stroke();
+      ctx.beginPath(); ctx.arc(t.x, t.y, 9 + grow * 5, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 // V1.63 美术：命中火花 / 击杀扩散环（加色混合；只读 impactFx，不消耗随机流）
 function drawImpactFx() {
   if (!impactFx.length) return;
@@ -22404,6 +22470,7 @@ function render() {
   drawRuinAir();                  // 毁灭树人：投出的树在空中飞行（V1.51）
   drawLightningBolts();
   drawBlasts();
+  drawScytheFrostFx();            // V1.89：霜华镰扩散减速的 120px 冰环提示
   drawPetFx('air');               // 宠物技能的空中层：喷火 / 闪电 / 落雷 / 陨石（盖在单位上方）
   drawBossDropFall();             // 首王下落中的身影（V1.31）
   drawSwordSlashes();
@@ -22528,7 +22595,7 @@ function updatePlayerCombat(p, dt) {
       if (squad.burnT <= 0) { squad.burnDps = 0; squad.burnTick = 0; }
     }
     if (stats.regen > 0) healSquad(stats.regen * dt);   // 回血宝珠：每秒回血
-    // 树林庇护：V1.55 削弱后常驻每 4s 回 0.5% 最大生命；站在树木 / 友方树灵 / 藤蔓旁每 2s 再回 0.5%
+    // 树林庇护：V1.89 常驻每 4s 回 0.3% 最大生命；站在树木 / 友方树灵 / 藤蔓旁每 2s 再回 0.3%
     if (stats.forestBless) {
       p.forestRegenT = (p.forestRegenT || 0) + dt;
       if (p.forestRegenT >= HIDDEN_BOSS.blessRegenSec) {
