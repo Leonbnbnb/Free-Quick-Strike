@@ -1312,45 +1312,46 @@ function grantWaveClearCoins(w) {
   return add;
 }
 
+// V1.91：非首领怪物基础血量整体 +10%（首领走 BOSS_KINDS / 既有倍率不变；成长曲线 / 伤害 / 移速均不动）
 const ENEMY_TYPES = {
-  grunt:  { hp: 52,  speed: 70,  r: 21, dmg: 11, color: '#e05555', xp: 12, coin: 1 },   // V1.35：小怪基础血量整体 +12% 左右（46 → 52）
-  fast:   { hp: 30,  speed: 130, r: 19, dmg: 7,  color: '#f0a030', xp: 9,  coin: 1 },   // 速度最快的贴身怪：体型单独再放大，避免在拉远的视角下显得过小
-  ranged: { hp: 50,  speed: 55,  r: 20, dmg: 10, color: '#d98bd0', xp: 15, coin: 1, range: 300, shootInterval: 1.4, bulletSpeed: 220 },
-  elite:  { hp: 165, speed: 62,  r: 28, dmg: 16, color: '#b05fe0', xp: 55,  coin: 5 },   // V1.24：改为「低压成群」的小精英，强度交给词缀（见 AFFIX_DEFS）；V1.75 金币 2 → 3；V1.87 3 → 5
+  grunt:  { hp: 57,  speed: 70,  r: 21, dmg: 11, color: '#e05555', xp: 12, coin: 1 },   // V1.35：小怪基础血量整体 +12% 左右（46 → 52）；V1.91：52 → 57
+  fast:   { hp: 33,  speed: 130, r: 19, dmg: 7,  color: '#f0a030', xp: 9,  coin: 1 },   // 速度最快的贴身怪：体型单独再放大，避免在拉远的视角下显得过小；V1.91：30 → 33
+  ranged: { hp: 55,  speed: 55,  r: 20, dmg: 10, color: '#d98bd0', xp: 15, coin: 1, range: 300, shootInterval: 1.4, bulletSpeed: 220 },   // V1.91：50 → 55
+  elite:  { hp: 182, speed: 62,  r: 28, dmg: 16, color: '#b05fe0', xp: 55,  coin: 5 },   // V1.24：改为「低压成群」的小精英，强度交给词缀（见 AFFIX_DEFS）；V1.75 金币 2 → 3；V1.87 3 → 5；V1.91 血量 165 → 182
   boss:   { hp: 2600, speed: 35, r: 46, dmg: 30, color: '#c0392b', xp: 320, coin: 45 },   // V1.25：体型 40 → 46；V1.26.1：接触 38 → 30（玩家初始血池只有 100）；V1.75 金币 22 → 30；V1.87 30 → 45
 
   // ---- 特殊敌人 ----
-  bomber:  { hp: 45, speed: 100, r: 20, dmg: 0,  color: '#8a4a2a', xp: 14, coin: 1, boomR: 72, boomDmg: 30 },
-  hunter:  { hp: 58, speed: 48,  r: 21, dmg: 9,  color: '#d06a8a', xp: 17, coin: 1, range: 340, shootInterval: 2.4, bulletSpeed: 130, homing: true },
-  healer:  { hp: 72, speed: 52,  r: 23, dmg: 6,  color: '#4dd07a', xp: 22, coin: 1, healR: 200, healAmount: 20, healInterval: 2.4 },
-  shielder:{ hp: 78, speed: 62,  r: 24, dmg: 12, color: '#5fb0d0', xp: 20, coin: 1, giftR: 170, giftAmount: 20, giftInterval: 4 },
-  summoner:{ hp: 98, speed: 44,  r: 25, dmg: 9,  color: '#a06cd0', xp: 24, coin: 1, summonInterval: 5 },
+  bomber:  { hp: 50, speed: 100, r: 20, dmg: 0,  color: '#8a4a2a', xp: 14, coin: 1, boomR: 72, boomDmg: 30 },   // V1.91：45 → 50
+  hunter:  { hp: 64, speed: 48,  r: 21, dmg: 9,  color: '#d06a8a', xp: 17, coin: 1, range: 340, shootInterval: 2.4, bulletSpeed: 130, homing: true },   // V1.91：58 → 64
+  healer:  { hp: 79, speed: 52,  r: 23, dmg: 6,  color: '#4dd07a', xp: 22, coin: 1, healR: 200, healAmount: 20, healInterval: 2.4 },   // V1.91：72 → 79
+  shielder:{ hp: 86, speed: 62,  r: 24, dmg: 12, color: '#5fb0d0', xp: 20, coin: 1, giftR: 170, giftAmount: 20, giftInterval: 4 },   // V1.91：78 → 86
+  summoner:{ hp: 108, speed: 44,  r: 25, dmg: 9,  color: '#a06cd0', xp: 24, coin: 1, summonInterval: 5 },   // V1.91：98 → 108
 
-  // V1.74 场景专属小怪：火系（点燃）/ 雪系（霜寒减速 + 低概率冻结）
-  ember_wisp:   { hp: 34, speed: 118, r: 18, dmg: 8, color: '#ff8a3d', xp: 13, coin: 2, onHitBurn: 3, scene: 'ember', elemImmune: 'fire' },
-  ember_spitter:{ hp: 58, speed: 52,  r: 21, dmg: 9, color: '#ffb04d', xp: 17, coin: 2, range: 280, shootInterval: 2.6, bulletSpeed: 190, bulletBurn: 3, bulletFire: true, scene: 'ember', elemImmune: 'fire' },
-  frost_wolf:   { hp: 46, speed: 104, r: 20, dmg: 9, color: '#9fd8ff', xp: 13, coin: 2, onHitFrost: 1, onHitFreeze: 0.03, scene: 'frost', elemImmune: 'ice' },
-  ice_archer:   { hp: 54, speed: 54,  r: 20, dmg: 8, color: '#8fd6ff', xp: 17, coin: 2, range: 300, shootInterval: 2.4, bulletSpeed: 240, bulletFrost: 1, bulletFreeze: 0.04, bulletIce: true, scene: 'frost', elemImmune: 'ice' },
+  // V1.74 场景专属小怪：火系（点燃）/ 雪系（霜寒减速 + 低概率冻结）；V1.91 基础血量整体 +10%
+  ember_wisp:   { hp: 37, speed: 118, r: 18, dmg: 8, color: '#ff8a3d', xp: 13, coin: 2, onHitBurn: 3, scene: 'ember', elemImmune: 'fire' },
+  ember_spitter:{ hp: 64, speed: 52,  r: 21, dmg: 9, color: '#ffb04d', xp: 17, coin: 2, range: 280, shootInterval: 2.6, bulletSpeed: 190, bulletBurn: 3, bulletFire: true, scene: 'ember', elemImmune: 'fire' },
+  frost_wolf:   { hp: 51, speed: 104, r: 20, dmg: 9, color: '#9fd8ff', xp: 13, coin: 2, onHitFrost: 1, onHitFreeze: 0.03, scene: 'frost', elemImmune: 'ice' },
+  ice_archer:   { hp: 59, speed: 54,  r: 20, dmg: 8, color: '#8fd6ff', xp: 17, coin: 2, range: 300, shootInterval: 2.4, bulletSpeed: 240, bulletFrost: 1, bulletFreeze: 0.04, bulletIce: true, scene: 'frost', elemImmune: 'ice' },
 
   // 树木被长时间靠近后苏醒的树怪（血量较厚，仅由场景树木转化而来）
-  treant:  { hp: 265, speed: 34,  r: 36, dmg: 24, color: '#5f8b4c', xp: 90, coin: 4 },   // V1.75 金币 3 → 4
+  treant:  { hp: 292, speed: 34,  r: 36, dmg: 24, color: '#5f8b4c', xp: 90, coin: 4 },   // V1.75 金币 3 → 4；V1.91 血量 265 → 292
 
   // V1.78 宝箱怪：伪装宝箱触发后瞬间变大，近战快速撕咬并叠减速（定位精英档，奖励另给）
-  mimic:   { hp: 320, speed: 120, r: 28, dmg: 10, color: '#b07a3c', xp: 60, coin: 0 },   // V1.85：高血量 / 高攻速 / 低单口伤害（260 → 320 血、15 → 10 伤害）
+  mimic:   { hp: 352, speed: 120, r: 28, dmg: 10, color: '#b07a3c', xp: 60, coin: 0 },   // V1.85：高血量 / 高攻速 / 低单口伤害（260 → 320 血、15 → 10 伤害）；V1.91 血量 320 → 352
 
-  // V1.79 天气元素（普通 + 精英进化）：免疫本系元素；普通比普通怪强、但不算精英档，精英比精英怪强
-  thunder_elem:       { name: '雷元素', hp: 80,  speed: 80,  r: 19, dmg: 14, color: '#5ab6ff', xp: 15, coin: 2, elemImmune: 'lightning' },
-  thunder_elem_elite: { name: '雷元素·精英', hp: 240, speed: 100, r: 27, dmg: 20, color: '#4f7dff', xp: 60, coin: 3, elemImmune: 'lightning' },
-  fog_wisp:           { name: '雾灵', hp: 72,  speed: 92,  r: 20, dmg: 11, color: '#9fb4c8', xp: 15, coin: 2 },
-  fog_elder:          { name: '雾影长老', hp: 230, speed: 86, r: 27, dmg: 18, color: '#a9b8d6', xp: 60, coin: 3 },
-  acid_grub:          { name: '酸蚀幼体', hp: 88, speed: 76, r: 20, dmg: 12, color: '#8cc63f', xp: 15, coin: 2 },
-  acid_behemoth:      { name: '酸蚀巨怪', hp: 270, speed: 62, r: 29, dmg: 21, color: '#6fae2a', xp: 60, coin: 3 },
-  blood_thrall:       { name: '血仆', hp: 68,  speed: 122, r: 19, dmg: 13, color: '#c8354a', xp: 15, coin: 2 },
-  blood_guard:        { name: '血卫', hp: 230, speed: 116, r: 27, dmg: 20, color: '#a51f3c', xp: 60, coin: 3 },
-  ember_sprite:       { name: '余烬火灵', hp: 64, speed: 108, r: 19, dmg: 12, color: '#ff8a32', xp: 15, coin: 2, onHitBurn: 2, elemImmune: 'fire' },
-  ember_lord:         { name: '余烬领主', hp: 235, speed: 84, r: 28, dmg: 21, color: '#d94a1f', xp: 60, coin: 3, onHitBurn: 3, elemImmune: 'fire' },
-  frost_wraith:       { name: '霜灵', hp: 74,  speed: 90,  r: 20, dmg: 11, color: '#8fd4ff', xp: 15, coin: 2, onHitFrost: 1, elemImmune: 'ice' },
-  frost_elder:        { name: '霜灵长老', hp: 245, speed: 86, r: 28, dmg: 19, color: '#7fbcff', xp: 60, coin: 3, onHitFrost: 2, elemImmune: 'ice' },
+  // V1.79 天气元素（普通 + 精英进化）：免疫本系元素；普通比普通怪强、但不算精英档，精英比精英怪强；V1.91 基础血量整体 +10%
+  thunder_elem:       { name: '雷元素', hp: 88,  speed: 80,  r: 19, dmg: 14, color: '#5ab6ff', xp: 15, coin: 2, elemImmune: 'lightning' },
+  thunder_elem_elite: { name: '雷元素·精英', hp: 264, speed: 100, r: 27, dmg: 20, color: '#4f7dff', xp: 60, coin: 3, elemImmune: 'lightning' },
+  fog_wisp:           { name: '雾灵', hp: 79,  speed: 92,  r: 20, dmg: 11, color: '#9fb4c8', xp: 15, coin: 2 },
+  fog_elder:          { name: '雾影长老', hp: 253, speed: 86, r: 27, dmg: 18, color: '#a9b8d6', xp: 60, coin: 3 },
+  acid_grub:          { name: '酸蚀幼体', hp: 97, speed: 76, r: 20, dmg: 12, color: '#8cc63f', xp: 15, coin: 2 },
+  acid_behemoth:      { name: '酸蚀巨怪', hp: 297, speed: 62, r: 29, dmg: 21, color: '#6fae2a', xp: 60, coin: 3 },
+  blood_thrall:       { name: '血仆', hp: 75,  speed: 122, r: 19, dmg: 13, color: '#c8354a', xp: 15, coin: 2 },
+  blood_guard:        { name: '血卫', hp: 253, speed: 116, r: 27, dmg: 20, color: '#a51f3c', xp: 60, coin: 3 },
+  ember_sprite:       { name: '余烬火灵', hp: 70, speed: 108, r: 19, dmg: 12, color: '#ff8a32', xp: 15, coin: 2, onHitBurn: 2, elemImmune: 'fire' },
+  ember_lord:         { name: '余烬领主', hp: 259, speed: 84, r: 28, dmg: 21, color: '#d94a1f', xp: 60, coin: 3, onHitBurn: 3, elemImmune: 'fire' },
+  frost_wraith:       { name: '霜灵', hp: 81,  speed: 90,  r: 20, dmg: 11, color: '#8fd4ff', xp: 15, coin: 2, onHitFrost: 1, elemImmune: 'ice' },
+  frost_elder:        { name: '霜灵长老', hp: 270, speed: 86, r: 28, dmg: 19, color: '#7fbcff', xp: 60, coin: 3, onHitFrost: 2, elemImmune: 'ice' },
 };
 
 // 「重装单位」：基础血量本来就高，如果吃满整条成长曲线，后期血量会反超首领。
@@ -1821,14 +1822,19 @@ const BARRAGE_SHOT = {
   normalN: 4, exN: 6, splitAim: true,
 };
 // V1.76 弹幕者机制：缺口狙击 / 弹幕符印 / 二阶段咏唱打断
+// V1.91 弹幕者增强：新增第五招「奥术回旋」（弧线裂弹）并整体上调弹幕密度 / 弹速 / 冷却节奏
 const BARRAGE_MECH = {
-  // 缺口狙击：弹幕墙后 0.45 秒朝缺口方向补一轮扇射
-  gapDelay: 0.45, gapFan: 5, gapFanP2: 7, gapSpread: 0.17, gapSpeed: 230, gapDmg: 9,
+  // 缺口狙击：弹幕墙后 0.45 秒朝缺口方向补一轮扇射（V1.91：5/7 → 6/8 发，弹速 230 → 240，伤害 9 → 10）
+  gapDelay: 0.45, gapFan: 6, gapFanP2: 8, gapSpread: 0.17, gapSpeed: 240, gapDmg: 10,
   // 弹幕符印：被奥术裂弹命中叠层（最多 3 层 / 6 秒），缩小裂弹散布；满层在当前位置延迟引爆（可躲）
+  // V1.91：符阵半径 72 → 80、引爆伤害 12 → 16
   sigilMax: 3, sigilDur: 6, sigilSpreadShrink: 0.12,
-  sigilBurstDelay: 0.8, sigilBurstR: 72, sigilBurstDmg: 12,
+  sigilBurstDelay: 0.8, sigilBurstR: 80, sigilBurstDmg: 16,
   // 二阶段咏唱：读条 2.5 秒，期间打掉 10% 最大生命可打断（短虚弱），否则放双缺口全屏弹幕墙
-  castWind: 2.5, castHpPct: 0.10, castCd: 12, castWeak: 2.0, castWallN: 22, castWallSpeed: 210, castWallDmg: 11,
+  // V1.91：周期 12 → 10 秒、弹幕墙 22 → 24 格、弹速 210 → 220、伤害 11 → 12
+  castWind: 2.5, castHpPct: 0.10, castCd: 10, castWeak: 2.0, castWallN: 24, castWallSpeed: 220, castWallDmg: 12,
+  // V1.91 奥术回旋：两圈反向弧线裂弹（一圈顺时针、一圈逆时针，交错成网；每圈 8 / 10 发）
+  curveN: 8, curveNP2: 10, curveSpeed: 190, curveDmg: 8, curveSpin: 1.15, curveCd: 3.0, curveCdP2: 2.4,
 };
 // V1.67 召唤者：契约随从为召唤者提供免伤（每只 8%，最多 5 只；专属词条 → 12%）
 const SUMMONER_BOND = { dr: 0.08, drEx: 0.12, max: 5 };
@@ -1885,7 +1891,7 @@ const WEAPON_DEFS = {
   // V1.49：机枪白板射速下调（间隔 0.4 → 0.45，DPS 18.75 → 16.67）
   // V1.86：按武器定位重设攻击范围 —— 步枪中距离均衡、散弹近距离、机枪中近距离、狙击枪远距离
   rifle:  { name: '步枪', cost: 0, desc: '单发直射 · 中距离均衡', affixCount: 3, dmg: 16, reload: 1.0, speed: 610, range: 420, color: '#ffe066', baseCount: 1 },
-  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸 · 近距离', affixCount: 3, dmg: 5.5, reload: 1.5, speed: 560, range: 280, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）；V1.55：单颗伤害 7 → 6.5；V1.85：单颗伤害 6.5 → 5.5（削弱散弹）
+  shotgun:{ name: '散弹', cost: 600, desc: '扇形多发弹丸 · 近距离', affixCount: 3, dmg: 5.5, reload: 1.65, speed: 560, range: 280, color: '#9be060', baseCount: 6, spread: 0.28, offset: 5, falloff: { near: 110, far: 170, nearMul: 1.4, farMul: 0.35 } },   // 6 枚弹丸 · 弹道自枪口起就是发散扇形（V1.23 去掉 converge 收束，不再交叉）；V1.55：单颗伤害 7 → 6.5；V1.85：单颗伤害 6.5 → 5.5（削弱散弹）；V1.91：射击间隔 1.5 → 1.65s（略微削弱）
   laser:  { name: '机枪', cost: 900, desc: '高速连射 · 中近距离压制', affixCount: 3, dmg: 7.5, reload: 0.45, speed: 800, range: 360, color: '#ff4d8d', baseCount: 1 },
   sniper: { name: '狙击枪', cost: 1200, desc: '高额单发伤害 · 自带穿透 · 超远射程', affixCount: 3, dmg: 34, reload: 2.2, speed: 1090, range: 720, color: '#c8b3ff', baseCount: 1, pierce: 1, tracer: true },
   // V1.73：鲜血祭坛专属武器（仅能在祭坛用 20% 生命换取，不在商店 / 装备页出现）
@@ -1967,8 +1973,8 @@ const SUMMON_DEFS = {
     init: { orbitAngle: 0, sizeMul: 1, blockChance: SCYTHE_BLOCK_BASE, knockback: false, lifesteal: 0 },
   },
   sword: {
-    cls: 'summon', name: '飞剑', dmg: 10, hitCd: 0.52, speed: 450, range: 330, color: '#dff3ff', baseCount: 1,
-    orbitRadius: 48, orbitSpeed: 2.3,   // 无敌人时绕角色环绕的半径与角速度（V1.85：前期手感加强，hitCd 0.6→0.52 / speed 380→450 / range 300→330 / orbitSpeed 2.0→2.3）
+    cls: 'summon', name: '飞剑', dmg: 12, hitCd: 0.52, speed: 450, range: 330, color: '#dff3ff', baseCount: 1,
+    orbitRadius: 48, orbitSpeed: 2.3,   // 无敌人时绕角色环绕的半径与角速度（V1.85：前期手感加强，hitCd 0.6→0.52 / speed 380→450 / range 300→330 / orbitSpeed 2.0→2.3；V1.91：基础伤害 10 → 12）
     exitTime: 0.2,                      // 贯穿敌人后惯性滑行的时长（滑出去一段再冲下一个目标）
     awayDist: 60,                       // 滑行后若还没拉开这个距离，就再补一点再折返
     softAvoid: 0.35,                    // 软避让：这段时间内被穿过的敌人，优先让给别的飞剑
@@ -2639,7 +2645,7 @@ const EVOLUTIONS = [
     apply() { const s = getSummon('scythe'); s.extraCount += 2; summonMore('scythe', 1.4); s.lifesteal = 0.30; s.evolved = true; },
   },
   {
-    id: 'evo-sword', name: '进化 · 万剑归宗', desc: `飞剑：数量 +2、连斩 +2、伤害 +40%；无敌人时改为像镰刀一样环绕（外环 ${EVO_SWORD_ORBIT_RADIUS}px、转速与镰刀相同，剑尖沿轨道切向）；万剑：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 ${TOMB_SWORD.life}s（伤害 ×${TOMB_SWORD.dmgMul}，不触发剑印 / 剑气 / 协同等技能效果，击杀也不会产生剑冢，最多同时 ${TOMB_SWORD.max} 柄）`,
+    id: 'evo-sword', name: '进化 · 万剑归宗', desc: `飞剑：数量 +2、连斩 +2、伤害 +40%；无敌人时改为外环剑阵环绕（外环 ${EVO_SWORD_ORBIT_RADIUS}px、转速与镰刀相同，剑尖沿轨道切向）；万剑：剑冢消失（到期 / 被击碎）后化为飞剑继续攻击 ${TOMB_SWORD.life}s（伤害 ×${TOMB_SWORD.dmgMul}，不触发剑印 / 剑气 / 协同等技能效果，击杀也不会产生剑冢，最多同时 ${TOMB_SWORD.max} 柄）`,
     route: 'sword', need: 3, needNote: '需先拿「剑冢」（剑印→剑气→剑冢）',
     // V1.72 修复：原先只要求「连斩 ≥1」——与核心机制「万剑（剑冢化剑）」脱节，
     //   且玩家走完剑印→剑气→剑冢整条链却常因没拿连斩而永远刷不到进化。
@@ -4601,9 +4607,9 @@ function buildUpgradePool() {
     }
   }
 
-  // 飞剑：常驻实体，在视野内的敌人之间穿梭斩击，无敌人时剑尖朝下绕角色环绕
+  // 飞剑：常驻实体，在视野内的敌人之间穿梭斩击，无敌人时像镰刀一样绕角色环绕（剑阵）
   if (poolGate(!hasSummon('sword'))) {
-    pool.push({ id: 'unlock-sword', name: '召唤：飞剑', desc: '召唤一柄飞剑在敌人之间穿梭贯穿；视野内没有敌人时剑尖朝下绕你环绕', weight: 1.2, route: 'sword', apply() { addSummon('sword'); } });
+    pool.push({ id: 'unlock-sword', name: '召唤：飞剑', desc: '召唤一柄飞剑在敌人之间穿梭贯穿；视野内没有敌人时如镰刀般绕你环绕（剑阵）', weight: 1.2, route: 'sword', apply() { addSummon('sword'); } });
   }
   if (poolGate(hasSummon('sword'))) {
     const sw = getSummon('sword') || {};
@@ -9601,7 +9607,7 @@ function lightningBoltDamage(pct) {
   return ELEMENT_DEFS.lightning.dmg * s.dmgMul * powerBaseDamage(s) * (1 + (stats.lightningMastery || 0)) * pct;
 }
 
-// 飞剑：召唤一柄持续存在的飞剑，径直贯穿敌人造成伤害；视野内无敌人时剑尖朝下绕角色环绕
+// 飞剑：召唤一柄持续存在的飞剑，径直贯穿敌人造成伤害；视野内无敌人时像镰刀一样沿轨道绕角色环绕（剑阵）
 function updateSword(s, dt) {
   const def = SUMMON_DEFS.sword;
   const cnt = def.baseCount + s.extraCount;
@@ -9779,30 +9785,43 @@ function updateSword(s, dt) {
       b.hitSet.length = 0;
     }
 
-    // 目标点：直冲敌人身上（穿身而过）/ 无敌人时回到角色身边的环绕轨道
-    const oa = s.orbitAng + (Math.PI * 2 / Math.max(1, total)) * slot;
-    let tx, ty;
-    if (b.tgt) {
-      tx = b.tgt.x; ty = b.tgt.y;
-    } else {
-      tx = squad.x + Math.cos(oa) * orbR;
-      ty = squad.y + Math.sin(oa) * orbR;
+    // V1.91「剑阵环绕」：无目标时参考镰刀 —— 直接贴在环绕轨道上随 orbitAng 匀速旋转（不再追一个绕圈的动点），
+    //   多柄按 2π/柄数 均匀分布，剑尖沿轨道切向。离轨道还远（刚打完 / 刚被看门狗重置）时先全速飞回，贴近后直接贴合。
+    if (!b.tgt) {
+      const oa = s.orbitAng + (Math.PI * 2 / Math.max(1, total)) * slot;
+      const tx = squad.x + Math.cos(oa) * orbR;
+      const ty = squad.y + Math.sin(oa) * orbR;
+      const x0 = b.x, y0 = b.y;
+      const dx = tx - x0, dy = ty - y0;
+      const d = Math.hypot(dx, dy) || 1;
+      const moveAng = Math.atan2(dy, dx);
+      if (d > 18) {
+        const sp = Math.min(speed, 260 + d * 10);   // 回收：全速飞向轨道
+        b.spd = sp;
+        b.x += Math.cos(moveAng) * sp * dt;
+        b.y += Math.sin(moveAng) * sp * dt;
+      } else {
+        b.x = tx; b.y = ty;                          // 已贴近轨道：贴合轨道点，随 orbitAng 匀速绕角色转
+        b.spd = orbSpd * orbR;
+      }
+      const faceWant = d > orbR * 1.2 ? moveAng : oa + Math.PI / 2 + Math.sin(gameTime * 2.2 + b.bob) * 0.08;
+      const faceDiff = Math.atan2(Math.sin(faceWant - b.ang), Math.cos(faceWant - b.ang));
+      b.ang += faceDiff * Math.min(1, dt * 10);
+      b.turn = Math.abs(faceDiff);
+      pierce(b, x0, y0);
+      return;
     }
 
+    // 有目标：直冲敌人身上（穿身而过）
     const x0 = b.x, y0 = b.y;                     // 位移前坐标，用于线段穿身判定
-    const dx = tx - b.x, dy = ty - b.y;
+    const dx = b.tgt.x - b.x, dy = b.tgt.y - b.y;
     const d = Math.hypot(dx, dy) || 1;
     const moveAng = Math.atan2(dy, dx);
-    // 剑尖朝向：出击时顺行进方向（转向带惯性，出手有弧线感）；
-    // 回收到身侧后：普通飞剑剑尖朝下轻摆；万剑归宗改为沿轨道切向（与镰刀刀刃同款环绕）
-    const faceWant = (b.tgt || d > orbR * 1.2)
-      ? moveAng
-      : (s.evolved ? oa + Math.PI / 2 : (Math.PI / 2 + Math.sin(gameTime * 2.2 + b.bob) * 0.12));
+    const faceWant = moveAng;
     const faceDiff = Math.atan2(Math.sin(faceWant - b.ang), Math.cos(faceWant - b.ang));
-    b.ang += faceDiff * Math.min(1, dt * (b.tgt ? 13 : 9));
+    b.ang += faceDiff * Math.min(1, dt * 13);
     b.turn = Math.abs(faceDiff);
-    // 出击全程保持满速直接贯穿；回收时随距离减速，稳稳贴到环绕轨道上
-    const sp = b.tgt ? speed : Math.min(speed * 0.9, 60 + d * 7);
+    const sp = speed;                             // 出击全程保持满速直接贯穿
     b.spd = sp;
     b.x += Math.cos(moveAng) * sp * dt;
     b.y += Math.sin(moveAng) * sp * dt;
@@ -12883,13 +12902,15 @@ function applyChargeVuln(s) {
   });
 }
 // 弹幕者特殊子弹「奥术裂弹」：飞行 0.75s 或撞上掩体后绽开成一排小弹
-function makeBarrageBullet(e, a, speed, dmg) {
+// V1.91：可选 spin（rad/s）—— 弧线裂弹（「奥术回旋」），飞行中持续转向
+function makeBarrageBullet(e, a, speed, dmg, spin) {
   enemyBullets.push({
     x: e.x, y: e.y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
     dmg: dmg * (e.buffDmg || 1), r: 5.5, color: '#b47cff',
     barrage: true, shard: false, splitT: BARRAGE_SHOT.splitTime,
     splitN: hasBossAffix(e, 'ex_barrage') ? BARRAGE_SHOT.exN : BARRAGE_SHOT.normalN,
     vamp: hasBossAffix(e, 'vamp') ? 1 : 0,
+    spin: spin || 0,
   });
 }
 function splitBarrageBullet(b) {
@@ -12979,9 +13000,9 @@ function fireBossFan(e, target, count, spread, speed, dmg, baseAng) {
 // V1.76 支持 cfg：{ count, speed, dmg, gapCount, noGapShot }（咏唱双缺口弹幕墙复用同一函数）
 function fireBarrageWall(e, cfg) {
   const c = cfg || {};
-  const n = c.count || 18;
-  const speed = c.speed || 190;
-  const dmg = c.dmg || 11;
+  const n = c.count || 20;             // V1.91：18 → 20 格（缺口仍 2 格，更密）
+  const speed = c.speed || 200;        // V1.91：190 → 200
+  const dmg = c.dmg || 12;             // V1.91：11 → 12
   const gapCount = c.gapCount || 1;
   const gapCells = 1 + (c.gapCells || 1);           // 每个缺口占几格（默认 2 格）
   const start = Math.floor(rngCombat() * n);
@@ -13717,8 +13738,8 @@ function damageBarrageCast(e, dmg) {
   shake = Math.min(10, shake + 3);
 }
 
-// 弹幕者技能模组：环形弹幕 → 瞄准扇射 → 螺旋扫射 → 弹幕墙（V1.25：弹幕墙提前到一阶段）
-// 二阶段追加第 5 招「交叉双螺旋」+ V1.76「咏唱打断」；弹幕墙附带缺口狙击
+// 弹幕者技能模组：环形弹幕 → 瞄准扇射 → 螺旋扫射 → 弹幕墙 → 奥术回旋（V1.91 新增第 5 招）
+// 二阶段追加第 6 招「交叉双螺旋」+ V1.76「咏唱打断」；弹幕墙附带缺口狙击
 function updateBarrageBoss(e, target, dt) {
   // V1.76 缺口狙击：延迟到点朝缺口方向补一轮扇射
   if (e.gapShotT > 0) {
@@ -13748,10 +13769,10 @@ function updateBarrageBoss(e, target, dt) {
     e.spiralT -= dt;
     e.spiralFireT = (e.spiralFireT || 0) - dt;
     if (e.spiralFireT <= 0) {
-      e.spiralFireT = 0.11;
+      e.spiralFireT = 0.10;                                   // V1.91：0.11 → 0.10
       e.spiral = (e.spiral || 0) + 0.5;
-      fireBossRing(e, 4, 205, 7, e.spiral);
-      if (e.spiralDual) fireBossRing(e, 4, 205, 7, -e.spiral);
+      fireBossRing(e, 5, 215, 8, e.spiral);                   // V1.91：4 发 205 伤害 7 → 5 发 215 伤害 8
+      if (e.spiralDual) fireBossRing(e, 5, 215, 8, -e.spiral);
     }
   }
 
@@ -13771,28 +13792,40 @@ function updateBarrageBoss(e, target, dt) {
 }
 
 // 弹幕者真正放招（由上面的 0.5s 预警倒计时到点后调用）
+// V1.91 增强：一阶段 5 招 / 二阶段 6 招（新增「奥术回旋」），环形 / 扇射 / 螺旋 / 弹幕墙密度与弹速整体上调、冷却缩短
 function fireBarrageSkill(e, target) {
-  e.skillIdx = ((e.skillIdx || 0) + 1) % (e.phase2 ? 5 : 4);
+  e.skillIdx = ((e.skillIdx || 0) + 1) % (e.phase2 ? 6 : 5);
   e.spiralDual = false;
   if (e.skillIdx === 0) {
-    fireBossRing(e, e.phase2 ? 16 : 12, 215, 9, 0);          // 环形弹幕（V1.75：10/14 → 12/16，弹速 175 → 215）
+    fireBossRing(e, e.phase2 ? 18 : 14, 220, 10, 0);         // 环形弹幕（V1.75：10/14 → 12/16；V1.91：12/16 → 14/18，弹速 215 → 220，伤害 9 → 10）
     spawnParticles(e.x, e.y, '#c08bff', 12);
-    e.burstCd = (e.phase2 ? 1.5 : 2.2) * bossCdMul(e);
+    e.burstCd = (e.phase2 ? 1.4 : 2.0) * bossCdMul(e);
   } else if (e.skillIdx === 1) {
-    fireBossFan(e, target, e.phase2 ? 9 : 7, 0.17, 245, 10); // 瞄准扇射（V1.75：5/7 → 7/9，弹速 200 → 245）
-    e.burstCd = (e.phase2 ? 1.4 : 2.1) * bossCdMul(e);
+    fireBossFan(e, target, e.phase2 ? 11 : 9, 0.16, 255, 11); // 瞄准扇射（V1.75：5/7 → 7/9；V1.91：7/9 → 9/11，弹速 245 → 255，伤害 10 → 11）
+    e.burstCd = (e.phase2 ? 1.3 : 1.9) * bossCdMul(e);
   } else if (e.skillIdx === 2) {
-    e.spiralT = e.phase2 ? 1.7 : 1.3;                        // 螺旋扫射（持续输出）
+    e.spiralT = e.phase2 ? 1.9 : 1.5;                        // 螺旋扫射（V1.91：持续 1.3/1.7 → 1.5/1.9）
     e.spiralFireT = 0;
-    e.burstCd = (e.phase2 ? 3.2 : 4.0) * bossCdMul(e);
+    e.burstCd = (e.phase2 ? 2.9 : 3.6) * bossCdMul(e);
   } else if (e.skillIdx === 3) {
-    fireBarrageWall(e);                                      // 弹幕墙（V1.25：一阶段即开放）
-    e.burstCd = (e.phase2 ? 2.7 : 3.4) * bossCdMul(e);
+    fireBarrageWall(e);                                      // 弹幕墙（V1.25：一阶段即开放；V1.91：18 → 20 格）
+    e.burstCd = (e.phase2 ? 2.5 : 3.1) * bossCdMul(e);
+  } else if (e.skillIdx === 4) {
+    // V1.91 奥术回旋：两圈反向弧线裂弹（交错成网，迫使走位穿过旋转的弧线缝隙）
+    const n = e.phase2 ? BARRAGE_MECH.curveNP2 : BARRAGE_MECH.curveN;
+    const base = rngCombat() * Math.PI * 2;
+    for (let i = 0; i < n; i++) {
+      const a = base + (Math.PI * 2 / n) * i;
+      makeBarrageBullet(e, a, BARRAGE_MECH.curveSpeed, BARRAGE_MECH.curveDmg, BARRAGE_MECH.curveSpin);
+      makeBarrageBullet(e, a + Math.PI / n, BARRAGE_MECH.curveSpeed, BARRAGE_MECH.curveDmg, -BARRAGE_MECH.curveSpin);
+    }
+    spawnParticles(e.x, e.y, '#c08bff', 16);
+    e.burstCd = (e.phase2 ? BARRAGE_MECH.curveCdP2 : BARRAGE_MECH.curveCd) * bossCdMul(e);
   } else {
-    e.spiralT = 1.9;                                         // 二阶段专属：交叉双螺旋
+    e.spiralT = 2.1;                                         // 二阶段专属：交叉双螺旋（V1.91：1.9 → 2.1）
     e.spiralFireT = 0;
     e.spiralDual = true;
-    e.burstCd = 3.2 * bossCdMul(e);
+    e.burstCd = 2.8 * bossCdMul(e);
   }
 }
 
@@ -14207,6 +14240,14 @@ function updateEnemyBullets(dt) {
         b.vx = Math.cos(a) * b.speed;
         b.vy = Math.sin(a) * b.speed;
       }
+    }
+
+    // V1.91 弹幕者「奥术回旋」：弧线裂弹 —— 每帧按 spin 旋转速度方向（正负决定顺时针 / 逆时针）
+    if (b.spin) {
+      const sp0 = Math.hypot(b.vx, b.vy) || 1;
+      const a0 = Math.atan2(b.vy, b.vx) + b.spin * dt;
+      b.vx = Math.cos(a0) * sp0;
+      b.vy = Math.sin(a0) * sp0;
     }
 
     applyWindToBullet(b, dt);   // V1.79 灵风：侧向加速度

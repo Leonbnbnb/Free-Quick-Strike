@@ -1814,17 +1814,17 @@ async function visualChecks() {
     wave = 4;
     assert(Math.abs(spawnInterval() - (4.0 / 2.05) * (WAVE_TIME / 20)) < 1e-9, 'V1.38 非减负阶段出怪间隔按 4.0 / pace 收紧（V1.88 再 ×(WAVE_TIME/20) 补偿）');
     wave = 1; bossKills = 0;
-    assert(Math.abs(scaledEnemyHp('grunt') - 52 * 1.45 * 1.3) < 1e-9
-      && Math.abs(scaledEnemyHp('elite') - 165 * 1.45) < 1e-9,
-      'V1.38 / V1.61 全时段怪物血量 ×1.45（V1.38 ×1.25 → V1.61 ×1.45；精英 165 → 239.25；第 1 波近战怪再 ×1.3）');
+    assert(Math.abs(scaledEnemyHp('grunt') - 57 * 1.45 * 1.3) < 1e-9
+      && Math.abs(scaledEnemyHp('elite') - 182 * 1.45) < 1e-9,
+      'V1.38 / V1.61 全时段怪物血量 ×1.45（V1.38 ×1.25 → V1.61 ×1.45）；V1.91 基础血量 +10%：精英 182 → 263.9；第 1 波近战怪再 ×1.3');
     // V1.43：前 3 波近战怪血量 ×1.3（让怪能走到身边逼出移动），远程不加；第 4 波起取消
-    assert(Math.abs(scaledEnemyHp('fast') - 30 * 1.45 * 1.3) < 1e-9
-      && Math.abs(scaledEnemyHp('ranged') - 50 * 1.45) < 1e-9
+    assert(Math.abs(scaledEnemyHp('fast') - 33 * 1.45 * 1.3) < 1e-9
+      && Math.abs(scaledEnemyHp('ranged') - 55 * 1.45) < 1e-9
       && earlyHpMul('grunt') === 1.3 && earlyHpMul('fast') === 1.3 && earlyHpMul('ranged') === 1,
       'V1.43 前 3 波近战怪血量 ×1.3：grunt ' + scaledEnemyHp('grunt').toFixed(1)
-      + ' / fast ' + scaledEnemyHp('fast').toFixed(1) + '，远程不加（ranged ' + scaledEnemyHp('ranged').toFixed(1) + '）');
+      + ' / fast ' + scaledEnemyHp('fast').toFixed(1) + '，远程不加（ranged ' + scaledEnemyHp('ranged').toFixed(1) + '）；V1.91 基础血量 +10%（57 / 33 / 55）');
     wave = 4;
-    assert(earlyHpMul('grunt') === 1 && earlyHpMul('fast') === 1 && Math.abs(scaledEnemyHp('grunt') - 52 * 1.45 * 1.3) < 1e-9,
+    assert(earlyHpMul('grunt') === 1 && earlyHpMul('fast') === 1 && Math.abs(scaledEnemyHp('grunt') - 57 * 1.45 * 1.3) < 1e-9,
       'V1.43 第 4 波起近战怪血量加成取消（回到常规成长曲线）');
     wave = 1;
     enemies = [];
@@ -2744,10 +2744,10 @@ async function visualChecks() {
     const swMore = buildUpgradePool().find(u => u.id === 'sword-more');
     const swMoreMul0 = getSummon('sword').dmgMore || 1;
     swMore.apply();
-    assert(SUMMON_DEFS.sword.dmg === 10 && SWORD_MASTERY_DMG.join() === '3,7,12' && SWORD_MASTERY_CD.join() === '0.1,0.18,0.28'
+    assert(SUMMON_DEFS.sword.dmg === 12 && SWORD_MASTERY_DMG.join() === '3,7,12' && SWORD_MASTERY_CD.join() === '0.1,0.18,0.28'
       && Math.abs((getSummon('sword').dmgMore || 1) / swMoreMul0 - 0.93) < 1e-9
       && swMore.desc.indexOf('0.93') >= 0,
-      'V1.53 飞剑加强：基础伤害 10、专精 +3/+7/+12 与 -10%/-18%/-28%、多剑惩罚 ×0.93');
+      'V1.53 / V1.91 飞剑加强：基础伤害 12（V1.53 9 → 10，V1.91 10 → 12）、专精 +3/+7/+12 与 -10%/-18%/-28%、多剑惩罚 ×0.93');
     // V1.54：协同「我摊牌了不装了」免伤回调为 +40%，并追加拾取范围 +200%
     visualSetup(); reset(); state = 'playing';
     addSummon('lightning');
@@ -3116,8 +3116,8 @@ async function visualChecks() {
     assert(cageQis.length === 1, 'V1.56 无协同：囚笼持续向笼内敌人发射剑气');
     const v156Qhp0 = v156QE.hp;
     updateCageQis(0.5);
-    assert(Math.abs((v156Qhp0 - v156QE.hp) - 2.5) < 0.01,
-      'V1.56 无协同：剑气命中敌人（飞剑单次伤害 25% = 2.5）');
+    assert(Math.abs((v156Qhp0 - v156QE.hp) - 3.0) < 0.01,
+      'V1.56 无协同：剑气命中敌人（飞剑单次伤害 25% × 12 = 3.0；V1.91 基础伤害 10 → 12）');
     assert(Math.abs(cageQiHitDmg(10, 0) - 10) < 1e-9 && Math.abs(cageQiHitDmg(10, 1) - 6) < 1e-9
       && Math.abs(cageQiHitDmg(10, 2) - 3.6) < 1e-9 && SWORD_TOMB.qiMaxBounce === 2,
       'V1.56 剑气反弹削弱：每次反弹伤害 ×0.6（最多反弹 2 次：10 → 6 → 3.6）');
@@ -3228,8 +3228,8 @@ async function visualChecks() {
       'V1.56b 4 个相邻剑冢同时成笼：囚笼持续 3.5s、伤害 ×1.1');
     const v156bHp0 = v156bE.hp;
     updateTombs(0.6);
-    assert(Math.abs((v156bHp0 - v156bE.hp) - 10 * 0.25 * 1.1) < 0.01,
-      'V1.56b 4 个剑冢的囚笼每跳伤害提高 10%（基础 2.5 → 2.75）');
+    assert(Math.abs((v156bHp0 - v156bE.hp) - 12 * 0.25 * 1.1) < 0.01,
+      'V1.56b 4 个剑冢的囚笼每跳伤害提高 10%（V1.91 飞剑基础 12：基础 3.0 → 3.3）');
     // 实战路径：3 个先成笼，第 4 个在囚笼存续期间落到附近 → 自动并入，+10% 伤害、剩余时间 +0.5s
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; tombs = []; cages = []; tombSeq = 0;
@@ -3517,15 +3517,15 @@ async function visualChecks() {
     assert(v157SwEvo.evolved === true && v157SwEvo.extraCount === 2, 'V1.57 万剑归宗写入 evolved 标记');
     for (let i = 0; i < 240; i++) { gameTime += 1 / 60; updateSword(v157SwEvo, 1 / 60); }
     const v157SwDist = v157SwEvo.blades.map(b => Math.hypot(b.x - squad.x, b.y - squad.y));
-    assert(v157SwDist.length === 3 && v157SwDist.every(d => d > 88 && d < 98) && SUMMON_DEFS.scythe.orbitRadius === 70,
-      'V1.57 万剑归宗：无敌人时飞剑按外环镰刀式环绕（目标 100px / 实测 ' + v157SwDist.map(d => d.toFixed(1)).join(' / ') + '，与镰刀 70px 内环分层不重叠）');
+    assert(v157SwDist.length === 3 && v157SwDist.every(d => Math.abs(d - 100) < 1.5) && SUMMON_DEFS.scythe.orbitRadius === 70,
+      'V1.57 / V1.91 万剑归宗：无敌人时飞剑按外环剑阵环绕（V1.91 精确贴合轨道 100px / 实测 ' + v157SwDist.map(d => d.toFixed(1)).join(' / ') + '，与镰刀 70px 内环分层不重叠）');
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; weapons = []; summons = []; addSummon('sword');
     const v157SwPlain = getSummon('sword');
     for (let i = 0; i < 240; i++) { gameTime += 1 / 60; updateSword(v157SwPlain, 1 / 60); }
     const v157SwPlainDist = v157SwPlain.blades.map(b => Math.hypot(b.x - squad.x, b.y - squad.y));
-    assert(v157SwPlainDist.every(d => d > 42 && d < 48.5),
-      'V1.57 未进化的飞剑仍保持普通环绕（环半径 48，实测 ' + v157SwPlainDist.map(d => d.toFixed(1)).join(' / ') + '）');
+    assert(v157SwPlainDist.every(d => Math.abs(d - 48) < 1.5),
+      'V1.57 / V1.91 未进化的飞剑保持普通环绕（V1.91 精确贴合轨道 48px，实测 ' + v157SwPlainDist.map(d => d.toFixed(1)).join(' / ') + '）');
     // 5) 万剑：剑冢消失（到期 / 被击碎）→ 临时飞剑（10s、上限 6、仅进化后生效）
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; enemyStrikes = []; bullets = []; drops = []; chests = []; obstacles = []; weapons = []; summons = []; tombs = []; cages = []; tombSeq = 0;
@@ -3757,8 +3757,8 @@ async function visualChecks() {
     wave = 20; enemies = [];
     spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
     const v160G = enemies[enemies.length - 1];
-    assert(Math.abs(v160G.maxHp - 52 * 5.1 * ENEMY_HP_MUL) < 1e-6 && Math.abs(v160G.dmg - 11 * 2.46) < 1e-9,
-      'V1.89 第 20 波 grunt 实测：血量 = 52 × 5.1 × ' + ENEMY_HP_MUL + '（384.54）、接触伤害 27.06');
+    assert(Math.abs(v160G.maxHp - 57 * 5.1 * ENEMY_HP_MUL) < 1e-6 && Math.abs(v160G.dmg - 11 * 2.46) < 1e-9,
+      'V1.89 / V1.91 第 20 波 grunt 实测：血量 = 57 × 5.1 × ' + ENEMY_HP_MUL + '（421.5）、接触伤害 27.06');
 
     // ==================== V1.61：敌速 / 血量再调 + 绕障与碰撞 + 护盾收敛 + 散弹额外弹丸表现 + 镰刀层级 + 雷镰范围 ====================
     // 1) 全局移速 ×0.85、全时段血量 ×1.45
@@ -3768,9 +3768,9 @@ async function visualChecks() {
     spawnEnemy('grunt', squad.x + 100, squad.y, { affixes: [] });
     const v161G = enemies[enemies.length - 1];
     assert(ENEMY_HP_MUL === 1.45 && ENEMY_SPEED_MUL === 0.85
-      && Math.abs(v161G.maxHp - 52 * 5.1 * 1.45) < 1e-6
+      && Math.abs(v161G.maxHp - 57 * 5.1 * 1.45) < 1e-6
       && Math.abs(v161G.speed - ENEMY_TYPES.grunt.speed * enemySpeedScale() * 0.85) < 1e-9,
-      'V1.89 第 20 波 grunt：血量 384.54（×1.45 全时段 × V1.89 中后期曲线）、移速 ×0.85（' + v161G.speed.toFixed(2) + '）');
+      'V1.89 / V1.91 第 20 波 grunt：血量 421.5（V1.91 基础 57 × 1.45 全时段 × V1.89 中后期曲线）、移速 ×0.85（' + v161G.speed.toFixed(2) + '）');
     // 2) 绕障：正前方隔着石柱也能绕过去，不会顶死在障碍物上
     visualSetup(); reset(20261220); state = 'playing';
     wave = 4; bossKills = 0; enemies = [];
@@ -5093,10 +5093,10 @@ async function visualChecks() {
 
     // ==================== V1.39：武器初始数值微调 + 怪物成长线性化 ====================
     assert(WEAPON_DEFS.rifle.dmg === 16 && WEAPON_DEFS.rifle.speed === 610 && WEAPON_DEFS.rifle.reload === 1.0
-      && WEAPON_DEFS.shotgun.dmg === 5.5 && WEAPON_DEFS.shotgun.speed === 560 && WEAPON_DEFS.shotgun.reload === 1.5
+      && WEAPON_DEFS.shotgun.dmg === 5.5 && WEAPON_DEFS.shotgun.speed === 560 && WEAPON_DEFS.shotgun.reload === 1.65
       && WEAPON_DEFS.laser.dmg === 7.5 && WEAPON_DEFS.laser.speed === 800 && WEAPON_DEFS.laser.reload === 0.45
       && WEAPON_DEFS.sniper.dmg === 34 && WEAPON_DEFS.sniper.speed === 1090 && WEAPON_DEFS.sniper.reload === 2.2,
-      'V1.55 武器初始值：散弹单颗 7 → 6.5、弹速 560；V1.85 散弹单颗 6.5 → 5.5（6 发一轮 39 → 33）；狙击 34/2.2、机枪 7.5/800；步枪 16');
+      'V1.55 武器初始值：散弹单颗 7 → 6.5、弹速 560；V1.85 散弹单颗 6.5 → 5.5（6 发一轮 39 → 33）；V1.91 散弹射击间隔 1.5 → 1.65s；狙击 34/2.2、机枪 7.5/800；步枪 16');
     visualSetup(); reset(); state = 'playing';
     wave = 1; bossKills = 0;
     assert(Math.abs(enemyHpScale() - 1) < 1e-9 && Math.abs(enemyDmgScale() - 1) < 1e-9 && Math.abs(xpScale() - 1) < 1e-9,
@@ -6130,15 +6130,15 @@ async function visualChecks() {
     try {
       rngCombat = () => 0;           // 固定缺口起点为 0 号格（0、1 两格为缺口）
       fireBarrageWall(v176Boss);
-      assert(enemyBullets.length === 16 && Math.abs(v176Boss.gapShotT - BARRAGE_MECH.gapDelay) < 1e-9
-        && Math.abs(v176Boss.gapShotAng - (Math.PI * 2 / 18) * 0.5) < 1e-9,
-        'V1.76 缺口狙击：18 格弹幕墙留 2 格缺口，并记录 0.45s 后朝缺口中心的补射');
+      assert(enemyBullets.length === 18 && Math.abs(v176Boss.gapShotT - BARRAGE_MECH.gapDelay) < 1e-9
+        && Math.abs(v176Boss.gapShotAng - (Math.PI * 2 / 20) * 0.5) < 1e-9,
+        'V1.76 / V1.91 缺口狙击：20 格弹幕墙（V1.91：18 → 20）留 2 格缺口，并记录 0.45s 后朝缺口中心的补射');
       const v176Before = enemyBullets.length;
       updateBarrageBoss(v176Boss, soldiers[0], BARRAGE_MECH.gapDelay + 0.01);
       const v176Added = enemyBullets.slice(v176Before);
       assert(v176Boss.gapShotT <= 0 && v176Added.length === BARRAGE_MECH.gapFan
         && v176Added.every(b => b.barrage && !b.shard),
-        'V1.76 缺口狙击：延迟到点后朝缺口方向补 5 发奥术裂弹扇射');
+        'V1.76 / V1.91 缺口狙击：延迟到点后朝缺口方向补 ' + BARRAGE_MECH.gapFan + ' 发奥术裂弹扇射');
     } finally { rngCombat = v176RngOrig; }
 
     // 2) 弹幕符印：裂弹命中叠层（最多 3 层 / 6 秒），缩小裂弹散布，满层延迟引爆
@@ -6158,7 +6158,7 @@ async function visualChecks() {
     }
     assert(squad.barrageSigil === 0 && squad.barrageSigilT === 0 && enemyStrikes.length === 1
       && enemyStrikes[0].kind === 'sigil' && Math.abs(enemyStrikes[0].r - BARRAGE_MECH.sigilBurstR) < 1e-9,
-      'V1.76 弹幕符印：叠满 3 层后在当前位置刻下 72 半径符阵并清空层数');
+      'V1.76 / V1.91 弹幕符印：叠满 3 层后在当前位置刻下 ' + BARRAGE_MECH.sigilBurstR + ' 半径符阵并清空层数');
     // 符印引爆伤害 & 可躲：站在阵内扣血；0.8 秒后结算
     const v176PoolMax = squadMaxHp;
     squadHp = v176PoolMax; squad.invulnT = 0; stats.dodge = 0; stats.damageTaken = 1;
@@ -6226,7 +6226,7 @@ async function visualChecks() {
     assert(v176Cast.barrageCastT === 0 && v176Cast.barrageCastCd === BARRAGE_MECH.castCd
       && enemyBullets.length === BARRAGE_MECH.castWallN - 4
       && enemyBullets.every(b => b.barrage && !b.shard),
-      'V1.76 弹幕者咏唱：未打断则放出 22 格双缺口全屏弹幕墙（留 4 格缺口 → 18 发）');
+      'V1.76 / V1.91 弹幕者咏唱：未打断则放出 ' + BARRAGE_MECH.castWallN + ' 格双缺口全屏弹幕墙（留 4 格缺口 → ' + (BARRAGE_MECH.castWallN - 4) + ' 发）');
 
     // ==================== V1.77：玩家地形判定按脚底落点 + 前置补齐 ====================
     // 1) 地形判定统一用「脚底落点」（身体中心在圈外、脚底在圈内 → 命中；反之不命中）
@@ -7490,8 +7490,8 @@ async function visualChecks() {
     // 1) 宝箱怪：快速撕咬（前摇 / 间隔 / 两口间隔 / 追击倍率）+ 持续叠加减速
     assert(MIMIC_CFG.wind === 0.16 && MIMIC_CFG.atkCd === 0.28 && MIMIC_CFG.chompGap === 0.09
       && MIMIC_CFG.chomps === 3 && MIMIC_CFG.chaseMul === 1.25 && MIMIC_CFG.slowPct === 0.08 && MIMIC_CFG.stackMax === 4
-      && ENEMY_TYPES.mimic.hp === 320 && ENEMY_TYPES.mimic.dmg === 10,
-      'V1.85 宝箱怪：高攻速低伤害高血量（前摇 0.16s / 每轮 3 口 0.09s 间隔 / 轮间隔 0.28s / 追击 ×1.25；血量 320、单口 10）');
+      && ENEMY_TYPES.mimic.hp === 352 && ENEMY_TYPES.mimic.dmg === 10,
+      'V1.85 / V1.91 宝箱怪：高攻速低伤害高血量（前摇 0.16s / 每轮 3 口 0.09s 间隔 / 轮间隔 0.28s / 追击 ×1.25；V1.91 基础血量 +10%：320 → 352、单口 10）');
     v179Reset(5); enemies = []; obstacles = []; enemyStrikes = [];
     squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
     squad.invulnT = 0; squad.mimicStacks = 0; squad.mimicSlowT = 0; squadHp = squadMaxHp = 500;
@@ -7791,9 +7791,9 @@ async function visualChecks() {
     assert(WEAPON_DEFS.shotgun.dmg === 5.5 && Math.abs(WEAPON_DEFS.shotgun.dmg * WEAPON_DEFS.shotgun.baseCount - 33) < 1e-9,
       'V1.85 散弹削弱：单颗 6.5 → 5.5（6 发满喷 39 → 33；110px 内 ×1.4：54.6 → 46.2；衰减后 ×0.35：13.65 → 11.55）');
     // 3) 飞剑前期数值增强
-    assert(SUMMON_DEFS.sword.dmg === 10 && SUMMON_DEFS.sword.hitCd === 0.52 && SUMMON_DEFS.sword.speed === 450
+    assert(SUMMON_DEFS.sword.dmg === 12 && SUMMON_DEFS.sword.hitCd === 0.52 && SUMMON_DEFS.sword.speed === 450
       && SUMMON_DEFS.sword.range === 330 && SUMMON_DEFS.sword.orbitSpeed === 2.3 && SUMMON_DEFS.sword.exitTime === 0.2,
-      'V1.85 飞剑前期增强：速度 380→450 / 命中冷却 0.6→0.52 / 射程 300→330 / 环绕 2.0→2.3 / 滑行 0.22→0.20（伤害保持 10）');
+      'V1.85 / V1.91 飞剑前期增强：速度 380→450 / 命中冷却 0.6→0.52 / 射程 300→330 / 环绕 2.0→2.3 / 滑行 0.22→0.20；V1.91 基础伤害 10 → 12');
     // 4) 宝箱怪：高攻速低伤害高血量 + 快速连续开合 + 美术阶段
     v179Reset(5); enemies = []; obstacles = []; enemyStrikes = [];
     squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
@@ -7808,8 +7808,8 @@ async function visualChecks() {
       updateMimic(v185Mim, soldiers[0], 1 / 60);
       if (squad.shield < sh0) v185Bites++;
     }
-    assert(v185Bites >= 10 && squad.mimicStacks === MIMIC_CFG.stackMax && ENEMY_TYPES.mimic.hp === 320 && ENEMY_TYPES.mimic.dmg === 10,
-      'V1.85 宝箱怪：3 秒内快速连续开合撕咬 ' + v185Bites + ' 口并叠满 4 层咬伤（-32%）；血量 260→320 / 单口 15→10');
+    assert(v185Bites >= 10 && squad.mimicStacks === MIMIC_CFG.stackMax && ENEMY_TYPES.mimic.hp === 352 && ENEMY_TYPES.mimic.dmg === 10,
+      'V1.85 / V1.91 宝箱怪：3 秒内快速连续开合撕咬 ' + v185Bites + ' 口并叠满 4 层咬伤（-32%）；血量 260→320→352（V1.91 +10%）/ 单口 15→10');
     let v185MimErr = '';
     try {
       v185Mim.swingT = MIMIC_CFG.wind * 0.6; v185Mim.chompLeft = 0; render();
@@ -8328,6 +8328,137 @@ async function visualChecks() {
     }
     assert(v190DprOk, 'V1.90 分辨率自适应：小窗保底 1×、桌面大窗 1.35× 提升清晰度、超大窗受 3× / 320 万像素封顶');
     assert(v190RenderOk, 'V1.90 分辨率自适应：3x 屏幕下按舞台物理像素出图（' + v190W3 + ' 宽），render() 每帧按自适应倍率重置变换');
+
+    // ==================== V1.91：怪物基础血量 +15% / 散弹射击间隔 / 飞剑伤害与剑阵环绕 / 弹幕者技能模组增强 ====================
+    const v191Fresh = () => { visualSetup(); reset(20261220); state = 'playing'; enemies = []; enemyBullets = []; enemyStrikes = []; obstacles = []; bullets = []; };
+
+    // 1) 非首领怪物基础血量整体 +10%（首领不变；成长 / 伤害 / 移速不变）
+    v191Fresh();
+    assert(ENEMY_TYPES.grunt.hp === 57 && ENEMY_TYPES.fast.hp === 33 && ENEMY_TYPES.ranged.hp === 55 && ENEMY_TYPES.elite.hp === 182
+      && ENEMY_TYPES.bomber.hp === 50 && ENEMY_TYPES.hunter.hp === 64 && ENEMY_TYPES.healer.hp === 79 && ENEMY_TYPES.shielder.hp === 86
+      && ENEMY_TYPES.summoner.hp === 108 && ENEMY_TYPES.treant.hp === 292 && ENEMY_TYPES.mimic.hp === 352
+      && ENEMY_TYPES.thunder_elem.hp === 88 && ENEMY_TYPES.thunder_elem_elite.hp === 264 && ENEMY_TYPES.frost_elder.hp === 270
+      && ENEMY_TYPES.boss.hp === 2600 && ENEMY_HP_MUL === 1.45,
+      'V1.91 怪物基础血量 +10%：grunt 52→57 / fast 30→33 / ranged 50→55 / elite 165→182 / 特殊怪与天气元素同步 +10% / 首领与全时段倍率不变');
+    wave = 20; bossKills = 1;
+    spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
+    const v191G = enemies[enemies.length - 1];
+    enemies = [];
+    spawnEnemy('boss', squad.x + 300, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: [] });
+    const v191Boss = enemies[enemies.length - 1];
+    assert(Math.abs(v191G.maxHp - 57 * 5.1 * 1.45) < 1e-6 && Math.abs(v191Boss.maxHp - 2400 * 2 * 1.45) < 1e-6,
+      'V1.91 实测：第 20 波 grunt 血量 421.5（旧 384.54，+10%），第 2 只弹幕者 6960（首领不变）');
+
+    // 2) 散弹：射击间隔 1.5 → 1.65s（略微削弱）
+    v191Fresh();
+    assert(WEAPON_DEFS.shotgun.reload === 1.65 && WEAPON_DEFS.shotgun.dmg === 5.5,
+      'V1.91 散弹削弱：射击间隔 1.5 → 1.65s（DPS -9.1%），单颗伤害保持 5.5');
+
+    // 3) 飞剑：基础伤害 10 → 12；无目标时剑阵环绕（参考镰刀：严格贴合轨道 + 均匀分布 + 剑尖切向）
+    v191Fresh();
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    addSummon('sword');
+    const v191Sw = getSummon('sword');
+    v191Sw.extraCount = 3;                       // 4 柄
+    for (let i = 0; i < 120; i++) { gameTime += 1 / 60; withCtx(activePlayer, () => updateSword(v191Sw, 1 / 60)); }
+    const v191Bl = v191Sw.blades;
+    const v191Rs = v191Bl.map(b => Math.hypot(b.x - squad.x, b.y - squad.y));
+    const v191Orb = SUMMON_DEFS.sword.orbitRadius;
+    const v191Span = Math.PI * 2 / v191Bl.length;
+    const v191Gaps = v191Bl.map(b => Math.atan2(b.y - squad.y, b.x - squad.x)).map((a, i, arr) => {
+      let d = arr[(i + 1) % arr.length] - a;
+      while (d < 0) d += Math.PI * 2;
+      while (d >= Math.PI * 2) d -= Math.PI * 2;
+      return d;
+    });
+    const v191Tan = v191Bl.every((b, i) => {
+      const oa = v191Sw.orbitAng + v191Span * i;
+      const d = Math.atan2(Math.sin(b.ang - (oa + Math.PI / 2)), Math.cos(b.ang - (oa + Math.PI / 2)));
+      return Math.abs(d) < 0.4;                  // 剑尖沿轨道切向（含 2.3 rad/s ÷ 10 的平滑跟随滞后与轻摆）
+    });
+    assert(SUMMON_DEFS.sword.dmg === 12 && swordSingleHitDmg() === 12
+      && v191Bl.length === 4 && v191Rs.every(r => Math.abs(r - v191Orb) < 1e-6)
+      && v191Gaps.every(g => Math.abs(g - v191Span) < 1e-6) && v191Tan,
+      'V1.91 飞剑增强：基础伤害 10 → 12（单次伤害 12）；剑阵环绕严格贴合轨道 ' + v191Orb + 'px、4 柄间隔 90° 均匀分布、剑尖沿轨道切向（旧版追动点半径偏小且剑尖朝下）');
+    const v191A0 = Math.atan2(v191Bl[0].y - squad.y, v191Bl[0].x - squad.x);
+    for (let i = 0; i < 30; i++) { gameTime += 1 / 60; withCtx(activePlayer, () => updateSword(v191Sw, 1 / 60)); }
+    const v191A1 = Math.atan2(v191Bl[0].y - squad.y, v191Bl[0].x - squad.x);
+    let v191Rot = v191A1 - v191A0;
+    while (v191Rot < 0) v191Rot += Math.PI * 2;
+    assert(Math.abs(v191Rot - SUMMON_DEFS.sword.orbitSpeed * 0.5) < 0.05,
+      'V1.91 飞剑剑阵：绕角色匀速旋转（0.5s 转过 ' + v191Rot.toFixed(3) + ' rad ≈ 2.3 rad/s × 0.5）');
+
+    // 4) 弹幕者增强：新招「奥术回旋」+ 技能循环 5 / 6 招 + 弹幕密度 / 弹速 / 冷却调整
+    v191Fresh();
+    spawnEnemy('boss', squad.x + 300, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: [] });
+    const v191Bar = enemies[enemies.length - 1];
+    v191Bar.burstCd = 99; v191Bar.burstWarnT = 0; v191Bar.spiralT = 0;
+    v191Bar.skillIdx = 3;                        // 下一招 → 索引 4「奥术回旋」
+    fireBarrageSkill(v191Bar, soldiers[0]);
+    assert(v191Bar.skillIdx === 4 && enemyBullets.length === BARRAGE_MECH.curveN * 2
+      && enemyBullets.filter(b => b.spin > 0).length === BARRAGE_MECH.curveN
+      && enemyBullets.filter(b => b.spin < 0).length === BARRAGE_MECH.curveN
+      && Math.abs(v191Bar.burstCd - BARRAGE_MECH.curveCd) < 1e-9
+      && enemyBullets.every(b => b.barrage && !b.shard && b.dmg === BARRAGE_MECH.curveDmg),
+      'V1.91 弹幕者新招「奥术回旋」：一阶段两圈反向弧线裂弹（8 + 8 发，spin ±1.15 rad/s，弹速 190 伤害 8，CD 3.0s）');
+    // 弧线弹飞行中持续转向、速度大小不变
+    enemyBullets = [];
+    makeBarrageBullet(v191Bar, 0, 100, 8, 1.15);
+    updateEnemyBullets(0.5);
+    const v191Curve = enemyBullets[0];
+    assert(v191Curve && Math.abs(Math.atan2(v191Curve.vy, v191Curve.vx) - 1.15 * 0.5) < 1e-6
+      && Math.abs(Math.hypot(v191Curve.vx, v191Curve.vy) - 100) < 1e-6,
+      'V1.91 奥术回旋弧线弹：0.5s 后弹道偏转 spin×t = +0.575 rad，速度大小保持 100');
+    // 技能循环：一阶段 5 招、二阶段 6 招（双螺旋在索引 5）
+    enemyBullets = [];
+    v191Bar.skillIdx = 0;
+    const v191Seq1 = [];
+    for (let i = 0; i < 5; i++) { enemyBullets = []; fireBarrageSkill(v191Bar, soldiers[0]); v191Seq1.push(v191Bar.skillIdx); v191Bar.spiralT = 0; }
+    assert(v191Seq1.join() === '1,2,3,4,0',
+      'V1.91 弹幕者一阶段技能循环：扇射 → 螺旋 → 弹幕墙 → 奥术回旋 → 环形（5 招一轮）');
+    enemyBullets = [];
+    v191Bar.phase2 = true; v191Bar.skillIdx = 4;
+    const v191Seq2 = [];
+    for (let i = 0; i < 6; i++) { enemyBullets = []; fireBarrageSkill(v191Bar, soldiers[0]); v191Seq2.push(v191Bar.skillIdx); v191Bar.spiralT = 0; }
+    assert(v191Seq2.join() === '5,0,1,2,3,4' && v191Bar.spiralDual === false,
+      'V1.91 弹幕者二阶段技能循环：双螺旋 → 环形 → 扇射 → 螺旋 → 弹幕墙 → 奥术回旋（6 招一轮）');
+    // 二阶段各招数值：环形 18 发 / 扇射 11 发 / 回旋 20 发 / 螺旋每跳 5 发 / 双螺旋每跳 10 发
+    enemyBullets = [];
+    v191Bar.skillIdx = 5; fireBarrageSkill(v191Bar, soldiers[0]);   // → 0 环形
+    const v191RingP2 = enemyBullets.length;
+    enemyBullets = [];
+    v191Bar.skillIdx = 0; fireBarrageSkill(v191Bar, soldiers[0]);   // → 1 扇射
+    const v191FanP2 = enemyBullets.length;
+    enemyBullets = [];
+    v191Bar.skillIdx = 3; fireBarrageSkill(v191Bar, soldiers[0]);   // → 4 回旋
+    const v191CurveP2 = enemyBullets.length;
+    enemyBullets = [];
+    v191Bar.gapShotT = 0; v191Bar.burstWarnT = 0; v191Bar.spiralT = 0; v191Bar.spiralDual = false;
+    v191Bar.skillIdx = 1; fireBarrageSkill(v191Bar, soldiers[0]);   // → 2 螺旋
+    updateBarrageBoss(v191Bar, soldiers[0], 0.01);
+    const v191SpiralTick = enemyBullets.length;
+    enemyBullets = [];
+    v191Bar.gapShotT = 0; v191Bar.burstWarnT = 0; v191Bar.spiralT = 0; v191Bar.spiralDual = false;
+    v191Bar.skillIdx = 4; fireBarrageSkill(v191Bar, soldiers[0]);   // → 5 交叉双螺旋
+    updateBarrageBoss(v191Bar, soldiers[0], 0.01);
+    const v191DualTick = enemyBullets.length;
+    assert(v191RingP2 === 18 && v191FanP2 === 11 && v191CurveP2 === BARRAGE_MECH.curveNP2 * 2
+      && v191SpiralTick === 5 && v191DualTick === 10
+      && BARRAGE_MECH.gapFan === 6 && BARRAGE_MECH.gapFanP2 === 8 && BARRAGE_MECH.sigilBurstR === 80 && BARRAGE_MECH.sigilBurstDmg === 16,
+      'V1.91 弹幕者二阶段增强：环形 18 发 / 扇射 11 发 / 奥术回旋 20 发 / 螺旋每跳 5 发·双螺旋每跳 10 发；缺口狙击 6·8 发 + 符阵 80 半径 16 伤害');
+    // 现有招数值（一阶段）
+    v191Bar.phase2 = false;
+    enemyBullets = [];
+    v191Bar.skillIdx = 4; fireBarrageSkill(v191Bar, soldiers[0]);
+    const v191RingP1 = enemyBullets.length;
+    enemyBullets = [];
+    v191Bar.skillIdx = 0; fireBarrageSkill(v191Bar, soldiers[0]);
+    const v191FanP1 = enemyBullets.length;
+    assert(v191RingP1 === 14 && v191FanP1 === 9 && Math.abs(v191Bar.burstCd - 1.9) < 1e-9,
+      'V1.91 弹幕者一阶段增强：环形 12→14 发、扇射 7→9 发（扇射 CD 2.1→1.9s）');
+    let v191RenderErr = '';
+    try { enemyBullets.forEach(b => { b.spin = 1.15; }); render(); } catch (err) { v191RenderErr = String((err && err.message) || err); }
+    assert(v191RenderErr === '', 'V1.91 奥术回旋弧线弹渲染不抛错' + (v191RenderErr ? ' · ' + v191RenderErr : ''));
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
