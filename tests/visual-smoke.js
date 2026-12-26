@@ -4624,25 +4624,25 @@ async function visualChecks() {
     document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     assert(squad.altarPacts.bloodrage === true && Math.abs(stats.damageTaken - v170DmgTaken0 * 1.25) < 1e-9
       && Math.abs(stats.healMul - v170Heal0 * 0.65) < 1e-9 && Math.abs(stats.pickupRange - v170Pick0 * 0.6) < 1e-9
-      && Math.abs(altarDamageMul() - 1.5) < 1e-9 && activeForestBuffs().includes('pact-bloodrage'),
-      'V1.70 血契「狂血」：全局伤害 +50%（×1.5）；副作用 受伤 +25% / 治疗效果 -35% / 拾取范围 -40%');
+      && Math.abs(altarDamageMul() - 1.3) < 1e-9 && activeForestBuffs().includes('pact-bloodrage'),
+      'V1.70 / V1.91 血契「狂血」：全局伤害 +30%（×1.3，旧 +50%）；副作用 受伤 +25% / 治疗效果 -35% / 拾取范围 -40%');
     squadHp = 10; healSquad(20);
     assert(Math.abs(squadHp - 23) < 1e-6, 'V1.70 狂血副作用：治疗效果 -35%（20 点治疗实回 13）');
     closeSiteEvent();
     lastBuffSig = ''; syncBuffBar();
-    assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-bloodrage"] .buff-badge').textContent === '+50%'
-      && buffLiveStatus('pact-bloodrage').line.includes('全局伤害 +50%'),
-      'V1.70 血契状态：狂血角标 +50%、详情写明已生效');
+    assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-bloodrage"] .buff-badge').textContent === '+30%'
+      && buffLiveStatus('pact-bloodrage').line.includes('全局伤害 +30%'),
+      'V1.70 / V1.91 血契状态：狂血角标 +30%、详情写明已生效');
     spawnEnemy('grunt', squad.x + 80, squad.y);
     const v170Dummy = enemies[enemies.length - 1];
     v170Dummy.hp = v170Dummy.maxHp = 10000; v170Dummy.shield = 0; v170Dummy.shieldMax = 0;
     hitEnemy(v170Dummy, 100, 0, 0);
-    assert(Math.abs((10000 - v170Dummy.hp) - 150) < 1e-6, 'V1.70 狂血：hitEnemy 100 点伤害实扣 150');
+    assert(Math.abs((10000 - v170Dummy.hp) - 130) < 1e-6, 'V1.70 / V1.91 狂血：hitEnemy 100 点伤害实扣 130（+30%）');
     spawnEnemy('grunt', squad.x + 80, squad.y);
     const v170Grunt = enemies[enemies.length - 1];
     v170Grunt.hp = v170Grunt.maxHp = 10000; v170Grunt.shield = 0; v170Grunt.shieldMax = 0;
     strikeEnemy(v170Grunt, 100, new Set());
-    assert(Math.abs((10000 - v170Grunt.hp) - 150) < 1e-6, 'V1.70 狂血：落雷直击同样吃 +50% 乘区（100 → 150）');
+    assert(Math.abs((10000 - v170Grunt.hp) - 130) < 1e-6, 'V1.70 / V1.91 狂血：落雷直击同样吃 +30% 乘区（100 → 130）');
     enemies = []; enemyBullets = []; bullets = [];
 
     visualSetup(); reset(20261220); state = 'playing';
@@ -4656,25 +4656,25 @@ async function visualChecks() {
     document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.80 * 0.80) < 1e-9
       && Math.abs(squadMaxHp - 64) < 1e-6 && squadHp <= 64 + 1e-6
-      && Math.abs(stats.gunDamageMul - 1.8) < 1e-9 && Math.abs(altarDamageMul() - 1) < 1e-9
+      && Math.abs(stats.gunDamageMul - 1.6) < 1e-9 && Math.abs(altarDamageMul() - 1) < 1e-9
       && Math.abs(stats.damageTaken - v170GcDt0 * 1.10) < 1e-9 && Math.abs(stats.moveSpeed - v170GcMove0 * 0.9) < 1e-9
       && Math.abs(stats.shieldRegenMul - v170GcSregen0 * 0.65) < 1e-9,
-      'V1.71 血契「玻璃大炮」：枪械伤害 +80%（×1.8，不进全局乘区）；副作用 上限 -20%（80 → 64）/ 受伤 +10% / 移速 -10% / 护盾恢复 -35%');
+      'V1.71 / V1.91 血契「玻璃大炮」：枪械伤害 +60%（×1.6，旧 +80%；不进全局乘区）；副作用 上限 -20%（80 → 64）/ 受伤 +10% / 移速 -10% / 护盾恢复 -35%');
     weapons = []; addWeapon('shotgun');
     const v170Gun = weapons[weapons.length - 1];
     const v170GunBase = WEAPON_DEFS[v170Gun.type].dmg * v170Gun.dmgMul * stats.bulletDamage;
     bullets = [];
     fireWeapon(v170Gun, squad.x, squad.y, { x: squad.x + 120, y: squad.y + 10 });
-    assert(bullets.length > 0 && Math.abs(bullets[0].dmg - v170GunBase * 1.8) < 1e-6,
-      'V1.70 玻璃大炮：武器开火子弹伤害 ×1.8（枪械专属，全局乘区不变）');
+    assert(bullets.length > 0 && Math.abs(bullets[0].dmg - v170GunBase * 1.6) < 1e-6,
+      'V1.70 / V1.91 玻璃大炮：武器开火子弹伤害 ×1.6（枪械专属，全局乘区不变）');
     squad.shieldMax = 40; squad.shield = 0; squad.shieldRegenTimer = 0;
     updateShield(1);
     assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.65) < 1e-6, 'V1.71 玻璃大炮副作用：护盾恢复速度 -35%（1 秒回 5.85 而不是 9）');
     closeSiteEvent();
     lastBuffSig = ''; syncBuffBar();
-    assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-glasscannon"] .buff-badge').textContent === '+80%'
-      && buffLiveStatus('pact-glasscannon').line.includes('枪械伤害 +80%'),
-      'V1.73 血契状态：玻璃大炮角标 +80%、详情显示枪械伤害 +80%（去掉小数）');
+    assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-glasscannon"] .buff-badge').textContent === '+60%'
+      && buffLiveStatus('pact-glasscannon').line.includes('枪械伤害 +60%'),
+      'V1.73 / V1.91 血契状态：玻璃大炮角标 +60%、详情显示枪械伤害 +60%（去掉小数）');
     enemies = []; enemyBullets = []; bullets = [];
 
     // 3.5b) 血契「愈战愈勇」（V1.73 重做）：移除满血 -20%；血越少伤害越高；代价改为易伤 +20% / 无法获得护盾 / 无敌
@@ -4698,16 +4698,16 @@ async function visualChecks() {
     assert(Math.abs(squadMaxHp - 80) < 1e-6 && Math.abs(squadHp - 80) < 1e-6, '祭坛先扣 20% 上限（100 → 80）');
     assert(Math.abs(altarDamageMul() - 1.0) < 1e-9, 'V1.73 愈战愈勇：移除满血 -20%，满血时全局伤害 ×1.0');
     squadHp = 40;
-    assert(Math.abs(altarDamageMul() - 1.6) < 1e-9, 'V1.73 愈战愈勇：半血时全局伤害 ×1.6（1.0 + 1.2×0.5）');
+    assert(Math.abs(altarDamageMul() - 1.4) < 1e-9, 'V1.73 / V1.91 愈战愈勇：半血时全局伤害 ×1.4（1.0 + 0.8×0.5）');
     squadHp = 8;
-    assert(Math.abs(altarDamageMul() - 2.08) < 1e-9, 'V1.73 愈战愈勇：10% 生命时全局伤害 ×2.08（1.0 + 1.2×0.9）');
+    assert(Math.abs(altarDamageMul() - 1.72) < 1e-9, 'V1.73 / V1.91 愈战愈勇：10% 生命时全局伤害 ×1.72（1.0 + 0.8×0.9；旧 2.08）');
     spawnEnemy('grunt', squad.x + 80, squad.y);
     const v170GritDummy = enemies[enemies.length - 1];
     v170GritDummy.hp = v170GritDummy.maxHp = 10000; v170GritDummy.shield = 0; v170GritDummy.shieldMax = 0;
     squadHp = 80; hitEnemy(v170GritDummy, 100, 0, 0);
     assert(Math.abs((10000 - v170GritDummy.hp) - 100) < 1e-6, 'V1.73 愈战愈勇：满血 hitEnemy 100 点伤害实扣 100（不再 -20%）');
     squadHp = 8; hitEnemy(v170GritDummy, 100, 0, 0);
-    assert(Math.abs((10000 - v170GritDummy.hp) - 100 - 208) < 1e-6, 'V1.73 愈战愈勇：10% 生命时 hitEnemy 100 点伤害实扣 208');
+    assert(Math.abs((10000 - v170GritDummy.hp) - 100 - 172) < 1e-6, 'V1.73 / V1.91 愈战愈勇：10% 生命时 hitEnemy 100 点伤害实扣 172');
     squadHp = 10; healSquad(20);
     assert(Math.abs(squadHp - 30) < 1e-6, 'V1.73 愈战愈勇：不再有治疗效果 -60%（20 点治疗实回 20）');
     squadHp = 80;
@@ -4742,10 +4742,10 @@ async function visualChecks() {
       && document.getElementById('buff-detail').textContent.includes('易伤'),
       'V1.73 血契状态：愈战愈勇详情实时显示当前生命与全局伤害加成');
     squadHp = 8; syncBuffBar();
-    assert(v170GritBtn.querySelector('.buff-badge').textContent === '+108%'
+    assert(v170GritBtn.querySelector('.buff-badge').textContent === '+72%'
       && document.getElementById('buff-detail').textContent.includes('当前生命 10%')
-      && document.getElementById('buff-detail').textContent.includes('+108%'),
-      'V1.73 血契状态：生命降到 10% 时角标实时变为 +108%、详情同步');
+      && document.getElementById('buff-detail').textContent.includes('+72%'),
+      'V1.73 / V1.91 血契状态：生命降到 10% 时角标实时变为 +72%、详情同步');
     buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
 
     // 3.6) 血契「背水一战」：致命伤害触发（本局仅一次）0.8s 锁血 / 击退周围敌人（Boss 受抗性）/ 期间伤害 +60%
@@ -4788,8 +4788,8 @@ async function visualChecks() {
     v170LockGrunt.hp = v170LockGrunt.maxHp = 10000; v170LockGrunt.shield = 0; v170LockGrunt.shieldMax = 0;
     enemies = [v170LockGrunt]; enemyBullets = []; bullets = [];
     hitEnemy(v170LockGrunt, 100, 0, 0);
-    assert(Math.abs((10000 - v170LockGrunt.hp) - 160) < 1e-6 && Math.abs(altarDamageMul() - 1.6) < 1e-9,
-      'V1.71 背水一战：触发期间全局伤害 +60%（100 → 160）');
+    assert(Math.abs((10000 - v170LockGrunt.hp) - 140) < 1e-6 && Math.abs(altarDamageMul() - 1.4) < 1e-9,
+      'V1.71 / V1.91 背水一战：触发期间全局伤害 +40%（100 → 140；旧 +60%）');
     // 计时衰减（updatePlayerCombat 每帧推进）
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 0.25));
     assert(Math.abs(squad.lastStandT - (LAST_STAND.dur - 0.25)) < 1e-9
@@ -4853,8 +4853,8 @@ async function visualChecks() {
     // 血契 Buff 在暂停时也可查看（runInfoVisible 统一判据）
     squad.altarPacts.lastStand = true;
     state = 'paused';
-    assert(runInfoVisible() && activeForestBuffs().includes('pact-lastStand') && FOREST_BUFFS['pact-lastStand'].desc.includes('+60%'),
-      'V1.70 血契：暂停期间 Buff 图标条可见且可查看详情');
+    assert(runInfoVisible() && activeForestBuffs().includes('pact-lastStand') && FOREST_BUFFS['pact-lastStand'].desc.includes('+40%'),
+      'V1.70 / V1.91 血契：暂停期间 Buff 图标条可见且可查看详情（背水一战 +40%）');
     state = 'playing';
     // 美术：鲜血祭坛（法阵 / 石台 / 血池 / 血晶 / 血雾 / 倒计时弧）多帧渲染不抛错
     let v170AltarThrew = false;
@@ -4903,30 +4903,30 @@ async function visualChecks() {
     gainCoins(100);
     assert(Math.abs(runCoins - 120) < 1e-6 && Math.abs(runCoinsEarned - 120) < 1e-6,
       'V1.71 赏金猎人：金币获取 +20%（100 → 120）');
-    // 每 500 累计金币 +1% 全局伤害；每 1000 累计金币 +1% 易伤
+    // V1.91：每 1000 累计金币 +1% 全局伤害（旧 500）；每 1000 累计金币 +1% 易伤
     runCoinsEarned = 1250;
-    assert(Math.abs(bountyDmgBonus() - 0.02) < 1e-9 && Math.abs(bountyVulnBonus() - 0.01) < 1e-9
-      && Math.abs(altarDamageMul() - 1.02) < 1e-9,
-      'V1.71 赏金猎人：累计 1250 金币 → 全局伤害 +2%、易伤 +1%');
+    assert(Math.abs(bountyDmgBonus() - 0.01) < 1e-9 && Math.abs(bountyVulnBonus() - 0.01) < 1e-9
+      && Math.abs(altarDamageMul() - 1.01) < 1e-9,
+      'V1.71 / V1.91 赏金猎人：累计 1250 金币 → 全局伤害 +1%（每 1000 金币 +1%，旧 500）、易伤 +1%');
     spawnEnemy('grunt', squad.x + 80, squad.y);
     const v171BountyDummy = enemies[enemies.length - 1];
     v171BountyDummy.hp = v171BountyDummy.maxHp = 10000; v171BountyDummy.shield = 0; v171BountyDummy.shieldMax = 0;
     hitEnemy(v171BountyDummy, 100, 0, 0);
-    assert(Math.abs((10000 - v171BountyDummy.hp) - 102) < 1e-6, 'V1.71 赏金猎人：hitEnemy 100 点伤害实扣 102（+2%）');
+    assert(Math.abs((10000 - v171BountyDummy.hp) - 101) < 1e-6, 'V1.71 / V1.91 赏金猎人：hitEnemy 100 点伤害实扣 101（+1%）');
     enemies = [];
     squadHp = 50; squadMaxHp = 80; squad.invulnT = 0; squad.shield = 0;
     damageSoldier(soldiers[0], 20);
     assert(Math.abs(squadHp - (50 - 20 * 1.01)) < 1e-6, 'V1.71 赏金猎人副作：累计 1250 金币 → 受到伤害 +1%（20 → 20.2）');
-    // 状态：角标 +2%、详情写明累计金币与易伤
+    // 状态：角标 +1%、详情写明累计金币与易伤
     lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
     const v171BountyBtn = document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-bounty"]');
-    assert(v171BountyBtn && v171BountyBtn.querySelector('.buff-badge').textContent === '+2%',
-      'V1.71 赏金猎人状态：Buff 角标显示当前全局伤害加成 +2%');
+    assert(v171BountyBtn && v171BountyBtn.querySelector('.buff-badge').textContent === '+1%',
+      'V1.71 / V1.91 赏金猎人状态：Buff 角标显示当前全局伤害加成 +1%');
     buffDetailId = 'pact-bounty'; syncBuffBar();
     assert(document.getElementById('buff-detail').textContent.includes('累计金币 1250')
-      && document.getElementById('buff-detail').textContent.includes('全局伤害 +2%')
+      && document.getElementById('buff-detail').textContent.includes('全局伤害 +1%')
       && document.getElementById('buff-detail').textContent.includes('受到伤害 +1%'),
-      'V1.71 赏金猎人状态：详情实时显示累计金币 / 增伤 / 易伤');
+      'V1.71 / V1.91 赏金猎人状态：详情实时显示累计金币 / 增伤 / 易伤');
     buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
     // 商人优惠 -20%（V1.73 基础价：卡 90 → 72、骰子 60 → 48、雇佣 150 → 120、治疗 40 → 32、护盾 70 → 56）
     wave = 4; bossKills = 0;
@@ -8550,6 +8550,23 @@ async function visualChecks() {
       && v191PowCard.name.includes('+40%') && Math.abs(petSkillModProc(PET_SKILLS.dragon[0]) - 1.4) < 1e-9
       && v191CdCard.name.includes('-25%') && Math.abs(petCdOf(PET_SKILLS.dragon[0], pet.skills.breath) - PET_SKILLS.dragon[0].cd * 0.75) < 1e-9,
       'V1.91 宠物局内卡增强：伤害 +30%→+40%、攻速 +10%→+15%、技能强化 +25%→+40%（1 层 ×1.4）、冷却 -20%→-25%（1 层 ×0.75）');
+
+    // 7) 血契（祭坛卡）全局伤害下调
+    assert(LAST_STAND.dmgMul === 1.4 && GRIT_PACT.perMissing === 0.8 && BOUNTY_PACT.dmgPer === 1000
+      && ALTAR_PACTS.find(p => p.id === 'bloodrage').desc.includes('+30%')
+      && ALTAR_PACTS.find(p => p.id === 'glasscannon').desc.includes('+60%')
+      && ALTAR_PACTS.find(p => p.id === 'grit').desc.includes('+0.8%')
+      && ALTAR_PACTS.find(p => p.id === 'bounty').desc.includes('每累计获得 1000 金币')
+      && ALTAR_PACTS.find(p => p.id === 'lastStand').desc.includes('+40%'),
+      'V1.91 血契全局伤害下调：狂血 +30%（旧 +50%）/ 愈战愈勇 空血 ×1.8（旧 ×2.2）/ 背水一战 +40%（旧 +60%）/ 赏金猎人每 1000 金币 +1%（旧 500）/ 玻璃大炮 +60%（旧 +80%）');
+    v191Fresh();
+    squad.altarPacts = { bloodrage: true, grit: true };
+    squadMaxHp = 100; squadHp = 0;
+    assert(Math.abs(altarDamageMul() - 1.3 * 1.8) < 1e-9,
+      'V1.91 血契叠乘：狂血 + 愈战愈勇（空血）最高 ×2.34（旧 ×3.3）');
+    squadHp = 50;
+    assert(Math.abs(altarDamageMul() - 1.3 * 1.4) < 1e-9,
+      'V1.91 血契叠乘：狂血 + 愈战愈勇（半血）×1.82（旧 ×2.4）');
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
