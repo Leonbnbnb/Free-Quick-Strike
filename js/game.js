@@ -1604,10 +1604,10 @@ const HIDDEN_BOSS = {
   revertTime: 3.5,              // V1.54：树林祝福复活后，绿色树怪逐渐减速并在此时间内变回树木
   xpMul: 3,                     // V1.54：隐藏 BOSS 期间树怪 / 灌木（织网者）经验 ×3（仅限事件期间）
   // V1.55：树林庇护削弱 —— 血量上限倍率 ×2 → ×1.5；常驻回血 1% / 3s → 0.5% / 4s；树下 1% / 1s → 0.5% / 2s
-  // V1.89：树灵加强 —— 血量 1000 → 2200、唤醒读条 5.0 → 2.5s；树林庇护回复 0.5% → 0.3%（每跳）
+  // V1.89：树灵加强 —— 血量 1000 → 1600、唤醒读条 5.0 → 3.5s；树林庇护回复 0.5% → 0.3%（每跳）
   blessHpMul: 1.5, blessTreeR: 130, blessPct: 0.003, blessRegenSec: 4, blessTreeRegenSec: 2,
-  allyWakeTime: 2.5,          // V1.89：友方树灵唤醒时间（沿用靠近读条，但比树怪 5.0s 更快）
-  allyMax: 5, allyHp: 2200, allyDmg: 30, allySpeed: 75, allyAtkCd: 1.0, allyAtkR: 110,   // V1.54：友方树灵大幅加血 + 范围攻击（站在树旁唤醒，沿用树怪苏醒读条）
+  allyWakeTime: 3.5,          // V1.89：友方树灵唤醒时间（沿用靠近读条，比树怪 5.0s 更快）
+  allyMax: 5, allyHp: 1600, allyDmg: 30, allySpeed: 75, allyAtkCd: 1.0, allyAtkR: 110,   // V1.54：友方树灵大幅加血 + 范围攻击（站在树旁唤醒，沿用树怪苏醒读条）
   // 失智的毁灭树人（汇聚被阻止后出现）：血量 / 伤害低、移速快、只会近战，死亡后才给 BOSS 奖励
   mindlessHpMul: 0.32, mindlessSpeedMul: 2.7, mindlessDmgMul: 0.6,
   // 藤蔓活化（BOSS 战期间）：触发范围更大、前摇更短
@@ -7112,7 +7112,7 @@ const FOREST_BUFFS = {
   },
   'forest-shelter': {
     name: '树林庇护',
-    desc: '血量上限 ×1.5；每 4 秒回复 0.3% 最大生命；站在树木 / 树灵 / 藤蔓旁每 2 秒再回复 0.3%；可在树旁唤醒友方树灵（上限 5，2200 血、2.5 秒唤醒、范围攻击；树灵随当前场景换色）。',
+    desc: '血量上限 ×1.5；每 4 秒回复 0.3% 最大生命；站在树木 / 树灵 / 藤蔓旁每 2 秒再回复 0.3%；可在树旁唤醒友方树灵（上限 5，1600 血、3.5 秒唤醒、范围攻击；树灵随当前场景换色）。',
   },
   // V1.69 鲜血祭坛「血契」：高收益 + 副作用；同样进 Buff 图标条，暂停也能点开看详情
   'pact-lastStand': { name: '背水一战', desc: '受到致命伤害时触发（本局仅一次）：生命立刻锁定为 1，0.8 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响，击退距离较短），期间全局伤害 +60%；0.8 秒后生命停留在 1。副作用：移速 -30%；触发瞬间清空护盾并 4 秒内不回复护盾；触发后 2 秒内无法回复生命。' },
@@ -15978,7 +15978,7 @@ function updateObstacles(dt) {
     const allyFull = forestBlessed && forestAllies.length >= HIDDEN_BOSS.allyMax;
     if (d < c.nearR && !allyFull) o.aggro = (o.aggro || 0) + dt;
     else o.aggro = Math.max(0, (o.aggro || 0) - dt * c.decay);
-    // V1.89：友方树灵唤醒更快（2.5s）；树怪仍 5.0s
+    // V1.89：友方树灵唤醒更快（3.5s）；树怪仍 5.0s
     const wakeNeed = (forestBlessed && !treeSpiritBless) ? HIDDEN_BOSS.allyWakeTime : c.aggroTime;
     if (o.aggro >= wakeNeed) awakenTree(o);
   }
@@ -18163,7 +18163,7 @@ function drawTree(o, def) {
   // V1.51 隐藏 BOSS 触发后：场上树木进入苏醒倒计时（复用 ag 画枯黄树冠 / 红光 / 红色进度环）
   const wakeP = (hiddenBossState && hiddenBossState.phase === 'wake' && o.wakeT !== undefined)
     ? 1 - Math.max(0, Math.min(1, o.wakeT / HIDDEN_BOSS.triggerWake)) : 0;
-  // V1.89：树林庇护下（唤醒树灵）读条更快，进度环按 2.5s 计
+  // V1.89：树林庇护下（唤醒树灵）读条更快，进度环按 3.5s 计
   const aggroNeed = (forestBlessed && !treeSpiritBless) ? HIDDEN_BOSS.allyWakeTime : FLORA_CFG.tree.aggroTime;
   const ag = g < 1 ? 0 : Math.min(1, Math.max((o.aggro || 0) / aggroNeed, wakeP));
   const sway = Math.sin(gameTime * 1.4 + o.x * 0.02) * (1.2 + ag * 2.4);

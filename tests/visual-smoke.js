@@ -2389,10 +2389,10 @@ async function visualChecks() {
       && HIDDEN_BOSS.blessRegenSec === 4 && HIDDEN_BOSS.blessTreeRegenSec === 2 && HIDDEN_BOSS.blessHpMul === 1.5,
       'V1.89 树林庇护：每 4s 回复 0.3% 最大生命（每跳 0.5% → 0.3%），树下 0.3% / 2s，血量上限 ×1.5');
     obstacles = [{ x: squad.x + 30, y: squad.y, r: 24, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 }];
-    for (let i = 0; i < 60 * 4 && forestAllies.length < 1; i++) updateObstacles(1 / 60);   // V1.89：树灵唤醒 5.0 → 2.5s
+    for (let i = 0; i < 60 * 5 && forestAllies.length < 1; i++) updateObstacles(1 / 60);   // V1.89：树灵唤醒 5.0 → 3.5s
     assert(forestAllies.length === 1 && forestAllies[0].maxHp === HIDDEN_BOSS.allyHp
       && obstacles.filter(o => o.type === 'tree').length === 0,
-      'V1.51 / V1.89 树林庇护：站在树旁唤醒友方树灵（V1.89 读条 2.5s，上限 5，不再是定时自动苏醒）');
+      'V1.51 / V1.89 树林庇护：站在树旁唤醒友方树灵（V1.89 读条 3.5s，上限 5，不再是定时自动苏醒）');
     // 友方树灵会打敌人；小怪也会主动攻击它
     forestAllies[0].x = squad.x + 300; forestAllies[0].y = squad.y;
     spawnEnemy('grunt', forestAllies[0].x + 40, forestAllies[0].y, {});
@@ -2402,7 +2402,7 @@ async function visualChecks() {
     updateEnemies(1 / 60);
     assert(forestAllies[0].hp < allyHp0, 'V1.51 小怪会主动攻击友方树灵');
     // V1.54：树灵大幅加血 + 范围攻击（震击自身周围 allyAtkR 内所有敌人）
-    assert(HIDDEN_BOSS.allyHp === 2200 && forestAllies[0].maxHp === 2200, 'V1.89 树灵血量大幅提高（240 → 1000 → 2200）');
+    assert(HIDDEN_BOSS.allyHp === 1600 && forestAllies[0].maxHp === 1600, 'V1.89 树灵血量大幅提高（240 → 1000 → 1600）');
     const v154Ally = forestAllies[0];
     v154Ally.x = squad.x + 300; v154Ally.y = squad.y; v154Ally.atkCd = 0; v154Ally.hp = v154Ally.maxHp;
     enemies = [];
@@ -8147,16 +8147,16 @@ async function visualChecks() {
 
     // 3) 树灵增强 + 场景配色
     v189Fresh();
-    assert(HIDDEN_BOSS.allyHp === 2200 && HIDDEN_BOSS.allyWakeTime === 2.5 && HIDDEN_BOSS.blessPct === 0.003,
-      'V1.89 树灵增强：血量 1000 → 2200、唤醒 5.0 → 2.5s、树林庇护回复 0.5% → 0.3%/跳');
+    assert(HIDDEN_BOSS.allyHp === 1600 && HIDDEN_BOSS.allyWakeTime === 3.5 && HIDDEN_BOSS.blessPct === 0.003,
+      'V1.89 树灵增强：血量 1000 → 1600、唤醒 5.0 → 3.5s、树林庇护回复 0.5% → 0.3%/跳');
     forestBlessed = true; forestAllies = [];
     squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
     obstacles = [{ x: 830, y: 800, r: 32, type: 'tree', hp: Infinity, maxHp: Infinity, dead: false, hitT: 0, aggro: 0, grow: 1 }];
-    for (let i = 0; i < 144; i++) updateObstacles(1 / 60);   // 2.4s
-    assert(obstacles.length === 1 && forestAllies.length === 0, 'V1.89 树灵唤醒：2.4 秒时尚未唤醒（读条 2.5s）');
+    for (let i = 0; i < 204; i++) updateObstacles(1 / 60);   // 3.4s
+    assert(obstacles.length === 1 && forestAllies.length === 0, 'V1.89 树灵唤醒：3.4 秒时尚未唤醒（读条 3.5s）');
     for (let i = 0; i < 12; i++) updateObstacles(1 / 60);
-    assert(forestAllies.length === 1 && forestAllies[0].maxHp === 2200 && obstacles.length === 0,
-      'V1.89 树灵唤醒：2.5 秒读条完成，唤醒 2200 血树灵');
+    assert(forestAllies.length === 1 && forestAllies[0].maxHp === 1600 && obstacles.length === 0,
+      'V1.89 树灵唤醒：3.5 秒读条完成，唤醒 1600 血树灵');
     // 场景配色捕获验证：森林友方树灵用默认翠绿树冠（#5f9e55），余烬改用暖色树冠（#56301f）
     {
       const v189OldFill = CanvasRenderingContext2D.prototype.fill;
