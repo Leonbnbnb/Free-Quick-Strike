@@ -1369,7 +1369,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function restoreRun(s) {
-  if (!s || !s.squad || !Array.isArray(s.obstacles)) return false;
+  // V1.92：先整体校验结构再落地 —— 坏快照在读档前就拒绝，避免读到一半抛错把全局改乱
+  if (!validateRunSnapshot(s).ok || !Array.isArray(s.obstacles)) return false;
   try {
     // 存档只保存「当前生效玩家」那套上下文（见 snapshotRun），读档一律回到单人槽位 ——
     // 否则上一局联机残留的双人槽位（players[1] 还是旧对象）会被带进来
@@ -1656,9 +1657,18 @@ function restoreRun(s) {
 }
 
 // 开始游戏：有存档回到上把的暂停界面，没有就开始新局（V1.73：按当前选择的模式取对应存档）
+// V1.92：读档失败（存档损坏）→ 丢掉该模式这一份并提示，直接开新局（不再默默失败）
 function continueRun(mode) {
-  const snap = savedRun(mode || meta.mode);
-  if (!snap || !restoreRun(snap)) { startGame(); return; }
+  const key = ((mode || meta.mode) === 'endless') ? 'endless' : 'standard';
+  const snap = savedRun(key);
+  if (!snap) { startGame(); return; }
+  if (!restoreRun(snap)) {
+    setSavedRun(key, null);
+    saveMeta();
+    if (typeof showToast === 'function') showToast('上一局存档已损坏，已丢弃并开始新一局');
+    startGame();
+    return;
+  }
   initAudio();
   startMusic();
   applyOrientation();
@@ -8941,6 +8951,7 @@ function loop(now) {
   if (hitStop > 0) hitStop = Math.max(0, hitStop - dt);
   else update(dt * devSpeed);          // 调试：devSpeed 为游戏速度倍率（默认 1，不改变正常玩法）
   if (netRole === 'guest' && isLive()) netSendInput();   // V1.37 客机：把移动意图上行给房主（非对局态不必发）
+  if (netRole === 'guest' && netJoined) netGuestPresence(dt);   // V1.92 客机存活心跳（暂停 / 选卡时也发，房主据此判断队友掉线）
   autosaveRun(false);                                   // V1.40 单人局每 20 秒自动保存进度
   render();
   devTickHud(raw / 1000);              // 调试面板：刷新读数 / 信息浮层 / 入口按钮显隐

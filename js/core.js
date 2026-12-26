@@ -481,6 +481,42 @@ function validAvatar(a) {
   return a.kind === 'monster' && avatarIndex(a) > 0;
 }
 
+// ==================== 对局快照结构校验（V1.92） ====================
+// meta.runs.<模式> 里的对局快照来自存档（可能被手改 / 写入中断）。读档前先过一遍结构校验：
+//   · 坏快照在 normalizeMeta 里**只丢弃这一份**（另一模式与账号其它字段不受影响），不让整份账号存档被判成坏档；
+//   · restoreRun 也先校验再落地，避免读档读到一半抛错把全局状态改乱。
+const RUN_SNAP_ARRAYS = ['soldiers', 'weapons', 'summons', 'enemies', 'bullets', 'enemyBullets', 'enemyStrikes',
+  'drops', 'chests', 'tombs', 'cages', 'obstacles', 'vines', 'terrains', 'synZones', 'forestAllies', 'ruinShots',
+  'ruinSeeds', 'seeds', 'weatherZones', 'dividers', 'decorations', 'appliedIds'];
+const RUN_SNAP_NUMBERS = ['wave', 'kills', 'runCoins', 'level', 'xp', 'xpToNext', 'gameTime', 'bossKills', 'squadHp',
+  'squadMaxHp', 'choiceCount', 'spawnTimer', 'waveT', 'tombSeq', 'siteSeq'];
+const RUN_SNAP_ENTITIES = ['enemies', 'bullets', 'enemyBullets', 'drops', 'chests', 'tombs', 'obstacles', 'vines', 'terrains', 'weatherZones'];
+function validateRunSnapshot(s) {
+  const problems = [];
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return { ok: false, problems: ['对局快照不是对象'] };
+  // squad / stats 必须有（老版本快照可能缺 x/y 等新字段 → 只在字段存在时检查类型，不要求齐全）
+  if (!s.squad || typeof s.squad !== 'object' || Array.isArray(s.squad)) problems.push('缺少 squad');
+  else {
+    if (s.squad.x !== undefined && !Number.isFinite(s.squad.x)) problems.push('squad.x 非法');
+    if (s.squad.y !== undefined && !Number.isFinite(s.squad.y)) problems.push('squad.y 非法');
+  }
+  if (!s.stats || typeof s.stats !== 'object' || Array.isArray(s.stats)) problems.push('缺少 stats');
+  for (const k of RUN_SNAP_ARRAYS) if (s[k] !== undefined && !Array.isArray(s[k])) problems.push(k + ' 不是数组');
+  for (const k of RUN_SNAP_NUMBERS) if (s[k] !== undefined && !(typeof s[k] === 'number' && Number.isFinite(s[k]))) problems.push(k + ' 不是数字');
+  for (const k of RUN_SNAP_ENTITIES) {
+    const arr = s[k];
+    if (!Array.isArray(arr)) continue;
+    for (let i = 0; i < arr.length; i++) {
+      const e = arr[i];
+      if (!e || typeof e !== 'object') { problems.push(`${k}[${i}] 不是对象`); break; }
+      if (!Number.isFinite(e.x) || !Number.isFinite(e.y)) { problems.push(`${k}[${i}] 坐标非法`); break; }
+    }
+  }
+  if (s.mode !== undefined && s.mode !== 'standard' && s.mode !== 'endless') problems.push('mode 非法');
+  if (s.seed !== undefined && s.seed !== null && !Number.isFinite(s.seed)) problems.push('seed 非法');
+  return { ok: problems.length === 0, problems };
+}
+
 function defaultMeta() {
   return {
     schemaVersion: META_SCHEMA,   // 存档结构版本（V1.32）：读档时按版本逐步迁移
@@ -522,6 +558,15 @@ function normalizeMeta(m) {
   if (!m.runs || typeof m.runs !== 'object' || Array.isArray(m.runs)) m.runs = { standard: null, endless: null };
   if (m.runs.standard === undefined) m.runs.standard = null;
   if (m.runs.endless === undefined) m.runs.endless = null;
+  // V1.92：对局快照结构校验 —— 坏的只丢弃该模式那一份，不连累账号存档（另一个模式仍可续玩）
+  for (const k of ['standard', 'endless']) {
+    if (m.runs[k] == null) { m.runs[k] = null; continue; }
+    const chk = validateRunSnapshot(m.runs[k]);
+    if (!chk.ok) {
+      console.warn(`[save] meta.runs.${k} 结构校验未通过，已丢弃这一份对局存档：` + chk.problems.join('、'));
+      m.runs[k] = null;
+    }
+  }
   if (m.devMode === undefined) m.devMode = false;
   // V1.35 首局引导：老档没有这个字段就当作「还没引导过」（下次开局会走一遍五步）
   if (!m.guide || typeof m.guide !== 'object') m.guide = { done: false, seen: {} };

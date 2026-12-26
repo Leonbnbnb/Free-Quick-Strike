@@ -206,11 +206,13 @@ async function handleUsersApi(req, res) {
 //   GET  /api/leaderboard?limit=50   取榜单
 //   POST /api/leaderboard            提交成绩 { bestWave, duration }（需令牌），只增不减
 // 提交者身份取自令牌；并做与线上一致的合理性校验（每 2 秒最多 1 波、时长上限 12 小时、波次上限 5000）。
+// V1.92：同一账号 10 秒内只能提交一次（与线上 0008_score_rate_limit.sql 同一口径，超限返回 429）。
 // 本地没有 Supabase Realtime，realtime 固定返回 null，前端会自动降级为轮询。
 const SCORES_FILE = path.join(DATA_DIR, 'scores.json');
 const LB_MAX_LIMIT = 100;
 const LB_MAX_WAVE = 5000;
 const LB_MAX_DURATION = 12 * 3600;
+const LB_RATE_MS = 10000;
 
 function readScores() {
   try {
@@ -271,12 +273,22 @@ async function handleLeaderboardApi(req, res) {
     if (wave > (duration / 2) + 30) { sendJson(res, 400, { ok: false, error: '成绩与对局时长不符，已拒绝' }); return; }
 
     const name = auth.u;
+    const nowMs = Date.now();
     const i = list.findIndex(x => x.username === name);
+    // V1.92：同账号 10 秒内只能提交一次（与线上 submit_score 的原子限频同一口径）
+    if (i >= 0 && list[i].last_submit_at && nowMs - Date.parse(list[i].last_submit_at) < LB_RATE_MS) {
+      sendJson(res, 429, { ok: false, error: '提交过于频繁，请 10 秒后再试' });
+      return;
+    }
+    const nowIso = new Date(nowMs).toISOString();
     if (i < 0) {
-      list.push({ username: name, best_wave: wave, updated_at: new Date().toISOString() });
-    } else if (wave > list[i].best_wave) {
-      list[i].best_wave = wave;                                  // 只增不减：波次更小就完全不动
-      list[i].updated_at = new Date().toISOString();
+      list.push({ username: name, best_wave: wave, updated_at: nowIso, last_submit_at: nowIso });
+    } else {
+      if (wave > list[i].best_wave) {
+        list[i].best_wave = wave;                                // 只增不减：波次更小就完全不动
+        list[i].updated_at = nowIso;
+      }
+      list[i].last_submit_at = nowIso;
     }
     writeScores(list);
     const row = list.find(x => x.username === name);

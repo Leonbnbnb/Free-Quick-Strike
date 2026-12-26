@@ -67,7 +67,7 @@ Windows 下也可以直接双击 `start-local.bat`（启动 `server.js` 并自�
 
 前端静态资源托管在 Vercel，账号与排行榜由 Serverless Function 写入 Supabase。
 
-1. 在 Supabase 建项目，按顺序执行 `supabase/migrations/` 下的七个脚本（`users` 表、`scores` 表 + Realtime、`password_hash` 列、`submit_score` 合理性校验、`friendships` 表 + `users.avatar` 列、`messages` 表、`rooms` + `room_invites` 表）。**漏跑会让接口 500 而不是 404**，核对办法见 [docs/部署流程.md](docs/部署流程.md) 的验证清单。
+1. 在 Supabase 建项目，按顺序执行 `supabase/migrations/` 下的八个脚本（`users` 表、`scores` 表 + Realtime、`password_hash` 列、`submit_score` 合理性校验、`friendships` 表 + `users.avatar` 列、`messages` 表、`rooms` + `room_invites` 表、`scores.last_submit_at` 提交限频）。**漏跑会让接口 500 而不是 404**（0008 例外：只影响限频是否生效），核对办法见 [docs/部署流程.md](docs/部署流程.md) 的验证清单。
 2. 在 Vercel 项目的 Settings → Environment Variables 配置（**不要**提交到仓库，三个环境都要勾）：
    - `SUPABASE_URL`：Supabase 项目 URL，形如 `https://<project-ref>.supabase.co`
    - `SUPABASE_SERVICE_ROLE_KEY`：secret / service_role 密钥，仅服务端使用
@@ -117,7 +117,7 @@ api/friends.js             线上好友接口（需令牌，好友申请 / 接�
 api/chat.js                线上私聊接口（需令牌，只有互为好友才能收发；不下发自己的用户名）
 api/rooms.js               线上合作房间接口（需令牌，建房 / 加入 / 就位 / 邀请 / 离开）
 api/_auth.js               会话令牌的签发与校验（下划线开头不会被暴露成接口）
-supabase/migrations/       建表脚本：users、scores + Realtime、password_hash、submit_score 校验、friendships + users.avatar、messages、rooms + room_invites
+supabase/migrations/       建表脚本：users、scores + Realtime、password_hash、submit_score 校验、friendships + users.avatar、messages、rooms + room_invites、scores 提交限频（0008）
 electron/main.js           主进程入口
 electron/preload.js        存档读写桥接
 data/users.json            账号存档（运行时生成）

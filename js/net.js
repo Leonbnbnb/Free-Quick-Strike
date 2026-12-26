@@ -17,8 +17,9 @@
 //   run:start { seed, mode, host, guest }  房主开局。**只带种子与模式**，世界各自 reset(seed) 生成 ——
 //              把 obstacles / vines / decorations 塞进来体积能到上百 KB，broadcast 会静默丢弃
 //   run:go    {}                           客机就位，房主可以开始喂快照了
-//   in        { x, y }                     客机 -> 房主：移动意图（单位向量，值变了才发）
-//   snap      {...}                        房主 -> 客机：世界快照（约 18Hz）
+//   in        { x, y }                     客机 -> 房主：移动意图（单位向量，值变了才发；V1.92 每 300ms 心跳重发一次防丢包）
+//   alive     {}                           客机 -> 房主：存活心跳（V1.92，暂停 / 选卡时也发；房主据此判断队友是否掉线）
+//   snap      { seq, ... }                 房主 -> 客机：世界快照（约 18Hz；V1.92 带自增 seq，客机据此去重 / 统计丢包 / 外推）
 //   fx        { shake, f }                 房主 -> 客机：打击反馈（伤害数字 / 浮动文字 / 震屏，纯表现、可丢）
 //   pick      { level, cards }             房主 -> 客机：这一轮给客机抽到的候选（id + 文案）
 //   pick:choose { id }                     客机 -> 房主：我选了哪张（由房主落地）
@@ -54,6 +55,23 @@ const NET_SNAP_MS = 55;             // 约 18Hz：世界快照 + 打击反馈都
 const NET_FX_MAX = 12;              // 一次最多带多少条反馈（纯表现，超出的直接丢，不值得为它排队）
 const NET_SFX_MAX = 8;              // 一次最多带多少条打击音效（同上，去重后基本用不满）
 const NET_SNAP_JUMP = 200;          // 客机贴位时，旧实体离新目标超过这个距离就认定「下标错位」→ 吸附而不平滑
+const NET_EXTRAP_MS = 120;          // V1.92 客机外推上限：两次快照之间最多沿估计速度往前推这么久（丢 1~2 拍不显得停顿）
+const NET_VEL_MAX = 900;            // V1.92 估计速度上限（px/s）；更快就当成传送 / 错位，不外推
+const NET_SNAP_STALL_MS = 1500;     // V1.92 客机多久没收到快照算「画面同步变慢」（只提示、不踢人：房主暂停 / 选卡本来就不发快照）
+const NET_INPUT_RESEND_MS = 300;    // V1.92 客机输入心跳：方向没变也定期重发，丢包后房主那边能自己恢复
+const NET_ALIVE_MS = 1500;          // V1.92 客机存活心跳（暂停 / 选卡时也发），房主据此判断队友是否掉线
+const NET_PEER_LOST_MS = 6000;      // V1.92 房主多久没收到队友任何消息算「队友掉线」（只提示，不强制结束）
+let netSeq = 0;                     // 房主：快照序号（客机据此丢弃乱序 / 重复包并统计丢包）
+let netSnapSeq = -1;                // 客机：已采用的最新快照序号
+let netSnapLost = 0;                // 客机：本局累计丢掉几拍快照（序号跳跃数）
+let netAppliedSnap = null;          // 客机：上一份贴过的快照对象（同一份快照跨帧复用 → 用来算外推时长）
+let netSnapAppliedAt = 0;
+let netGuestTickAt = 0;             // 客机：上一帧 netGuestTick 的时刻（间隔 > 500ms 视为刚从暂停 / 选卡回来）
+let netSnapStallNotified = false;   // 客机：是否已经提示过「正在等待房主画面」
+let netInputResendT = 0;            // 客机：输入心跳倒计时（秒）
+let netGuestAliveT = 0;             // 客机：存活心跳倒计时（秒）
+let netPeerSeenAt = 0;              // 房主：最近一次听到队友动静（输入 / 存活心跳）的时刻
+let netPeerLost = false;            // 房主：是否已经提示过「队友掉线」
 
 function netStatus(msg) {
   netStatusText = msg;
@@ -101,14 +119,28 @@ function netClose(reason) {
   netJoined = false;
   netRole = null;
   netSnap = null;
+  // V1.92：客机贴位 / 心跳 / 掉线提示的瞬时状态一并清干净，别把上一段连接的计时带进下一局
+  netSnapSeq = -1;
+  netSnapLost = 0;
+  netAppliedSnap = null;
+  netSnapAppliedAt = 0;
+  netGuestTickAt = 0;
+  netSnapStallNotified = false;
+  netInputResendT = 0;
+  netGuestAliveT = 0;
+  netPeerSeenAt = 0;
+  netPeerLost = false;
   if (reason && wasJoined) netStatus(reason);
   else if (wasJoined) netStatus('联机已结束');
 }
 
 // 断线 / 收场：关掉通道，双方都退回房间大厅（房间还在，能再来一局）
 function netAbort(reason) {
+  const msg = reason || '联机已断开';
   const inMatch = players.length > 1 || (state === 'playing' && netRole);
-  netClose(reason || '联机已断开');
+  netClose(msg);
+  // V1.92：断线原因用 toast 明示（此前只写在房间面板的状态行里，开局后玩家根本看不到）
+  if (typeof showToast === 'function') showToast(msg);
   if (!inMatch) return;
   netBackToLobby(true);        // 断线时保留结算页：这一局已经结束，没必要把结算数据收走
 }
@@ -195,12 +227,53 @@ function netConnect(code, role) {
   }));
 }
 
+// 房主侧：听到队友动静（输入 / 存活心跳）→ 记时刻；之前提示过掉线就补一句已恢复（V1.92）
+function netPeerSeen() {
+  if (netRole !== 'host') return;
+  netPeerSeenAt = performance.now();
+  if (netPeerLost) {
+    netPeerLost = false;
+    if (typeof showToast === 'function') showToast('队友已恢复连接');
+    coopStatusSet('队友已恢复连接');
+  }
+}
+
+// 房主侧：队友太久没动静就提示掉线（只提示不强制结束 —— 房主可以自己收场；恢复后 netPeerSeen 会再提示）
+function netHostCheckPeer() {
+  if (netRole !== 'host' || !netPeerSeenAt || netPeerLost) return;
+  if (performance.now() - netPeerSeenAt <= NET_PEER_LOST_MS) return;
+  netPeerLost = true;
+  const msg = '队友似乎掉线了（仍在等待重连…）';
+  if (typeof showToast === 'function') showToast(msg);
+  coopStatusSet(msg);
+}
+
 // 收到对方消息
 function netOn(event, p) {
   if (event === 'run:start') { netGuestBegin(p); return; }
   if (event === 'run:go') { if (netRole === 'host') netStartSnapshots(); return; }
-  if (event === 'in') { remoteInput.x = Number(p.x) || 0; remoteInput.y = Number(p.y) || 0; return; }
-  if (event === 'snap') { netSnap = p; netSnapAt = performance.now(); return; }
+  if (event === 'in') {
+    remoteInput.x = Number(p.x) || 0; remoteInput.y = Number(p.y) || 0;
+    netPeerSeen();
+    return;
+  }
+  if (event === 'alive') { netPeerSeen(); return; }   // V1.92：客机存活心跳（暂停 / 选卡时也发）
+  if (event === 'snap') {
+    // V1.92：带序号的快照 —— 迟到的旧包 / 重复包直接丢弃；序号跳号 = 中间丢了几拍（累计进 netSnapLost）
+    if (Number.isFinite(p.seq)) {
+      if (p.seq <= netSnapSeq) return;
+      if (netSnapSeq >= 0) netSnapLost += Math.max(0, p.seq - netSnapSeq - 1);
+      netSnapSeq = p.seq;
+    }
+    netSnap = p;
+    netSnapAt = performance.now();
+    if (netSnapStallNotified) {          // 断流后第一帧新快照：提示已恢复
+      netSnapStallNotified = false;
+      if (typeof showToast === 'function') showToast('已恢复与房主的同步');
+      coopStatusSet('已恢复与房主的同步');
+    }
+    return;
+  }
   if (event === 'fx') { netGuestFx(p); return; }   // 打击反馈（纯表现）
   // 局外配置（V1.37）：房主开局前先要一份，好按队友自己的装备 / 宠物造槽位 1（见 netHostBegin）。
   //   两条都**只在对应角色上生效**，避免万一收到自己那条广播时来回应答。
@@ -298,10 +371,13 @@ function netStartSnapshots() {
   netFxQueue.length = 0;      // 新的一局：别把上一局没发完的反馈带过来
   netSfxQueue.length = 0;
   netHitStopPulse = 0;
+  netPeerSeenAt = performance.now();   // V1.92：开局重新计队友存活（给足 NET_PEER_LOST_MS 的宽限）
+  netPeerLost = false;
   netSnapTimer = setInterval(() => {
     if (!netJoined || !isLive()) return;
     netSend('snap', netSnapshot());
     netSendFx();
+    netHostCheckPeer();                // V1.92：队友太久没动静 → 提示一次掉线
   }, NET_SNAP_MS);
 }
 
@@ -346,6 +422,7 @@ function netGuestFx(p) {
 const r1 = v => Math.round(v * 10) / 10;
 function netSnapshot() {
   return {
+    seq: ++netSeq,               // V1.92：自增序号（客机据此丢弃迟到 / 重复包并统计丢包）
     t: r1(gameTime), wave, level, xp: r1(xp), xpToNext,
     kills, runCoins, bossKills,
     players: players.map(p => ({
@@ -432,6 +509,10 @@ function netGuestBegin(p) {
   captureCtx(me);
   netSnap = null;
   netLastInput = '';
+  // V1.92：新一局的贴位 / 心跳 / 提示状态全部归零
+  netSnapSeq = -1; netSnapLost = 0; netSnapAt = 0;
+  netAppliedSnap = null; netSnapAppliedAt = 0; netGuestTickAt = 0;
+  netSnapStallNotified = false; netInputResendT = 0; netGuestAliveT = 0;
   setState('playing');
   initAudio();
   startMusic();
@@ -443,6 +524,15 @@ function netGuestBegin(p) {
 
 // 客机的时间片：**不跑模拟**，只把最新快照贴回全局，然后照常渲染
 function netGuestTick(dt) {
+  const now = performance.now();
+  // V1.92：上一次 Tick 超过 500ms 前 —— 说明刚从暂停 / 选卡 / 结算面板回来，这期间没有快照是正常的：
+  //   重新计时，避免一回到对局就误报「画面同步变慢」。
+  if (now - netGuestTickAt > 500) {
+    netSnapAt = netSnap ? now : 0;
+    netSnapStallNotified = false;
+    netInputResendT = 0;
+  }
+  netGuestTickAt = now;
   netApplySnap(dt);
   // 客机不跑 update()，但**表现层的寿命仍然要减**：伤害数字 / 屏幕抖动都是在 update() 尾部推进的，
   // 少了这一步它们会永远留在屏幕上，而且越积越多 —— 表现就是「伤害数字不消失 + 越玩越卡」。（V1.37 修）
@@ -450,6 +540,16 @@ function netGuestTick(dt) {
   updateDamageNumbers(dt);
   shake = Math.max(0, shake - dt * 50);
   updateCamera();
+  // V1.92：输入心跳 —— 方向没变也定期重发（丢包后房主那边能自己恢复，不会一直沿着旧方向走）
+  netInputResendT -= dt;
+  if (netInputResendT <= 0) { netInputResendT = NET_INPUT_RESEND_MS / 1000; netSendInput(true); }
+  // V1.92：快照断流提示（只提示、不踢人 —— 房主暂停 / 选卡时本来就不发快照，不能据此判定断线）
+  if (netRole === 'guest' && netSnapAt > 0 && state === 'playing' && now - netSnapAt > NET_SNAP_STALL_MS && !netSnapStallNotified) {
+    netSnapStallNotified = true;
+    const msg = '画面同步变慢：正在等待房主的最新画面…';
+    if (typeof showToast === 'function') showToast(msg);
+    coopStatusSet(msg);
+  }
 }
 
 // 客机：每帧按最新快照把世界「贴」回全局（渲染层只读，所以贴完直接 render() 即可）
@@ -460,6 +560,11 @@ function netGuestTick(dt) {
 function netApplySnap(dt) {
   if (!netSnap) return;
   const s = netSnap;
+  const now = performance.now();
+  const snapIsNew = s !== netAppliedSnap;
+  if (snapIsNew) { netAppliedSnap = s; netSnapAppliedAt = now; }
+  // V1.92：离「这份快照首次贴上」过了多久 —— 外推时长就用它（最多 NET_EXTRAP_MS）：丢包 / 两拍之间不让实体僵住
+  const snapAge = Math.min(NET_EXTRAP_MS / 1000, Math.max(0, (now - netSnapAppliedAt) / 1000));
   const lerp = (cur, want, k) => cur + (want - cur) * k;
   const k = Math.min(1, dt * 18);              // ≈ 0.30 @60fps
   // V1.74：房主换场 → 客机跟着换场景与地形（客机不跑模拟，只更新表现）
@@ -529,8 +634,8 @@ function netApplySnap(dt) {
     e.shield = a[12] || 0; e.shieldMax = a[13] || 0;   // V1.55：客机也显示护盾条
     e.bossAffixes = a[14] ? String(a[14]).split(',') : [];   // V1.67：客机 HUD 也显示首领词条
     e.frostAccum = a[15] || 0;   // V1.79b：霜冻累积条
-  });
-  applySnapList(drops, s.drops || [], k, true, (e, a) => { e.value = a[2]; e.r = a[3]; });
+  }, snapAge, now, snapIsNew);
+  applySnapList(drops, s.drops || [], k, true, (e, a) => { e.value = a[2]; e.r = a[3]; }, snapAge, now, snapIsNew);
   applySnapList(chests, s.chests || [], k, false, (e, a) => { e.r = 13; });   // V1.55：宝箱同步
   // V1.56：剑冢与组合囚笼同步
   applySnapList(tombs, s.tombs || [], k, false, (e, a) => { e.r = 13; e.hp = a[3] || 0; e.maxHp = 1; e.life = a[4] || 0; e.used = !!a[5]; e.dead = false; });
@@ -567,30 +672,68 @@ function netApplySnap(dt) {
 // 把一个快照数组贴回本地实体数组：**复用对象**（不重新分配），位置按 `smooth` 决定「平滑逼近」还是「直接吸附」。
 // 下标匹配的硬伤是「数组中间少了一个，后面整体错位一格」—— 所以旧实体离新目标超过 NET_SNAP_JUMP 时一律吸附，
 // 这样错位只会闪一下，不会整排滑过去。
-function applySnapList(arr, list, k, smooth, take) {
+// V1.92 外推 / 追帧（只对 smooth 的慢速实体：敌人 / 掉落）：
+//   · 每收到一份新快照、目标点有变化 → 用「位移 ÷ 间隔」估计速度（上限 NET_VEL_MAX；整段跳位视为传送，速度归零）；
+//   · 同一份快照跨帧重复应用时，目标沿估计速度外推，最多 NET_EXTRAP_MS —— 丢 1~2 拍快照也不僵住；
+//   · 落后越多逼近越快（err > 60 用 2.2×k、> 12 用 1.4×k），但单帧仍按 k 逼近、不会直接硬吸附。
+function applySnapList(arr, list, k, smooth, take, snapAge = 0, now = 0, snapIsNew = false) {
   arr.length = list.length;
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
     const e = arr[i] || (arr[i] = {});
     take(e, a);
     const tx = a[1], ty = a[2];
-    if (smooth && e.__snap && Math.hypot(tx - e.x, ty - e.y) <= NET_SNAP_JUMP) {
-      e.x += (tx - e.x) * k;
-      e.y += (ty - e.y) * k;
+    if (!smooth) { e.x = tx; e.y = ty; e.__snap = true; continue; }
+    if (e.__tx === undefined || e.__ty === undefined) {
+      e.__vx = 0; e.__vy = 0;
+    } else if (e.__tx !== tx || e.__ty !== ty) {
+      const dx = tx - e.__tx, dy = ty - e.__ty;
+      const dtv = Math.max(0.016, Math.min(0.25, (now - (e.__tAt || now)) / 1000));
+      if (Math.hypot(dx, dy) > NET_SNAP_JUMP) {
+        e.__vx = 0; e.__vy = 0;                // 整段跳位（错位 / 传送）：不外推
+      } else {
+        let vx = dx / dtv, vy = dy / dtv;
+        const sp = Math.hypot(vx, vy);
+        if (sp > NET_VEL_MAX) { vx = vx / sp * NET_VEL_MAX; vy = vy / sp * NET_VEL_MAX; }
+        e.__vx = vx; e.__vy = vy;
+      }
+      e.__tAt = now;
+    } else if (snapIsNew) {
+      // 新快照里目标没动（可能只是取整停在原地）：旧速度作废，别再往外推
+      e.__vx = 0; e.__vy = 0;
+    }
+    e.__tx = tx; e.__ty = ty;
+    const ex = tx + (e.__vx || 0) * snapAge;
+    const ey = ty + (e.__vy || 0) * snapAge;
+    const err = Math.hypot(ex - e.x, ey - e.y);
+    if (e.__snap && err <= NET_SNAP_JUMP) {
+      const kk = Math.min(1, err > 60 ? k * 2.2 : (err > 12 ? k * 1.4 : k));
+      e.x += (ex - e.x) * kk;
+      e.y += (ey - e.y) * kk;
     } else {
-      e.x = tx;
-      e.y = ty;
+      e.x = ex;
+      e.y = ey;
     }
     e.__snap = true;
   }
 }
 
 // 客机：把本机的移动意图上行（只在值变化时才发，省流量）
+// V1.92：force = true 时即使没变也重发（输入心跳 —— 丢包后房主那边能自己恢复）
 let netLastInput = '';
-function netSendInput() {
+function netSendInput(force) {
   const v = { x: Math.round(joyVec().x * 100) / 100, y: Math.round(joyVec().y * 100) / 100 };
   const key = v.x + ',' + v.y;
-  if (key === netLastInput) return;
+  if (!force && key === netLastInput) return;
   netLastInput = key;
   netSend('in', v);
+}
+
+// 客机存活心跳（V1.92）：暂停 / 选卡 / 结算时也发 —— 房主据此判断队友是否掉线（见 NET_PEER_LOST_MS）
+function netGuestPresence(dt) {
+  if (netRole !== 'guest' || !netJoined) return;
+  netGuestAliveT -= dt;
+  if (netGuestAliveT > 0) return;
+  netGuestAliveT = NET_ALIVE_MS / 1000;
+  netSend('alive', {});
 }

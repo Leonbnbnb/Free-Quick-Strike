@@ -5,6 +5,7 @@
 //
 // 写入走 rpc/submit_score：由数据库在一条语句里做「取较大值」，并在服务端做合理性校验
 // （一局最多每 2 秒推进一步、单局时长上限 12 小时、波次上限 5000），多人同时提交不会互相覆盖。
+// V1.92：同一账号 10 秒内只能提交一次（0008_score_rate_limit.sql，数据库侧原子限频，超限返回 429）。
 // 提交者身份取自令牌而不是请求体，因此无法替别人上报成绩。
 //
 // 注意：本游戏是纯前端客户端，服务端只能校验「上报的数字自不自洽」，无法证明这一局真的打过。
@@ -64,6 +65,7 @@ const SUBMIT_REASONS = {
   wave_too_fast: '成绩与对局时长不符，已拒绝',
   wave_out_of_range: '波次超出合理范围，已拒绝',
   duration_out_of_range: '对局时长超出合理范围，已拒绝',
+  rate_limited: '提交过于频繁，请 10 秒后再试',
 };
 
 async function submitScore(username, bestWave, duration) {
@@ -78,7 +80,7 @@ async function submitScore(username, bestWave, duration) {
   } catch (e) {
     const msg = String((e && e.message) || e);
     const key = Object.keys(SUBMIT_REASONS).find(k => msg.includes(k));
-    if (key) return { ok: false, reason: SUBMIT_REASONS[key] };
+    if (key) return { ok: false, reason: SUBMIT_REASONS[key], code: key };
     throw e;
   }
 }
@@ -129,7 +131,7 @@ module.exports = async function handler(req, res) {
       }
 
       const result = await submitScore(auth.u, wave, duration);
-      if (!result.ok) { send(res, 400, { ok: false, error: result.reason }); return; }
+      if (!result.ok) { send(res, result.code === 'rate_limited' ? 429 : 400, { ok: false, error: result.reason }); return; }
       send(res, 200, {
         ok: true,
         bestWave: result.row ? result.row.best_wave : wave,

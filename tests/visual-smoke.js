@@ -8592,6 +8592,137 @@ async function visualChecks() {
       && ALTAR_PACTS.find(p => p.id === 'bramble').side.includes('-25%'),
       'V1.91 新血契效果下调：兽王誓约 +40%→+30% / 兽群血契 +40%→+30%、冷却 -15%→-10% / 荆棘血契 60%→45%（副作用不变）');
 
+    // ==================== V1.92：稳定性（联机快照序号 / 外推追帧 / 心跳与掉线提示 / 对局快照校验 / 排行榜限频口径） ====================
+    // 1) 常量与快照序号
+    assert(NET_EXTRAP_MS === 120 && NET_VEL_MAX === 900 && NET_INPUT_RESEND_MS === 300
+      && NET_ALIVE_MS === 1500 && NET_PEER_LOST_MS === 6000 && NET_SNAP_STALL_MS === 1500,
+      'V1.92 联机稳定性常量：外推上限 120ms / 速度上限 900 px/s / 输入心跳 300ms / 存活心跳 1.5s / 掉线判定 6s / 断流提示 1.5s');
+    v191Fresh();
+    const v192SeqA = netSnapshot(), v192SeqB = netSnapshot();
+    assert(Number.isFinite(v192SeqA.seq) && v192SeqB.seq === v192SeqA.seq + 1,
+      'V1.92 联机快照：每次广播带自增 seq（客机据此去重 / 统计丢包）');
+    // 2) 客机按 seq 丢弃迟到 / 重复包，跳号累计进丢包计数
+    const v192SavedToast = showToast;
+    const v192Toasts = [];
+    showToast = m => { v192Toasts.push(String(m)); };
+    const v192Payload = seq => ({
+      seq, t: 1, wave: 1, level: 1, xp: 0, xpToNext: 10, kills: 0, runCoins: 0, bossKills: 0,
+      players: [], bullets: [], drops: [], enemyBullets: [],
+    });
+    netRole = 'guest'; netSnap = null; netSnapSeq = -1; netSnapLost = 0; netSnapStallNotified = false;
+    netOn('snap', v192Payload(1));
+    const v192FirstSnap = netSnap;
+    netOn('snap', v192Payload(3));       // 跳号：中间丢了 seq 2
+    netOn('snap', v192Payload(2));       // 迟到的旧包：丢弃
+    netOn('snap', v192Payload(3));       // 重复包：丢弃
+    assert(netSnapSeq === 3 && netSnapLost === 1 && netSnap !== v192FirstSnap && netSnap.seq === 3,
+      'V1.92 联机快照去重：迟到 / 重复包被丢弃，跳号累计进丢包计数（seq 1→3 记 1 次丢失）');
+    // 3) 客机贴位：追帧（落后越多逼近越快）+ 丢包期间外推（不僵住）+ 跳位不外推
+    const v192SnapAt = x => ({
+      t: 1, wave: 1, level: 1, xp: 0, xpToNext: 10, kills: 0, runCoins: 0, bossKills: 0,
+      players: [], bullets: [], drops: [], enemyBullets: [],
+      enemies: [['grunt', x, 100, 10, 10, 14, 0, 0, '', 0]],
+    });
+    enemies = []; netSnap = v192SnapAt(100); netAppliedSnap = null; netApplySnap(1 / 60);
+    const v192E = enemies[0];
+    netSnap = v192SnapAt(200); netApplySnap(1 / 60);
+    assert(enemies[0] === v192E && v192E.x > 160 && v192E.x < 200,
+      'V1.92 联机追帧：落后 100px 时逼近更快（k×2.2 ≈ 0.66），仍平滑逼近不硬吸附', 'x=' + v192E.x);
+    netSnapAppliedAt = performance.now() - 100;   // 假装 100ms 没收到新快照（丢 1~2 拍）
+    netApplySnap(1 / 60);
+    assert(v192E.x > 200,
+      'V1.92 联机外推：快照断流 / 丢包期间沿估计速度继续外推，不会僵在上一个目标点', 'x=' + v192E.x);
+    netSnap = v192SnapAt(1200); netApplySnap(1 / 60);   // 位移 1000px > NET_SNAP_JUMP：下标错位 / 传送
+    assert(v192E.x === 1200, 'V1.92 联机贴位：整段跳位仍直接吸附（不会整排滑过去）');
+    netSnapAppliedAt = performance.now() - 100;
+    netApplySnap(1 / 60);
+    assert(v192E.x === 1200, 'V1.92 联机外推：跳位后速度归零，不会继续往外漂');
+    // 4) 输入心跳（方向没变也定期重发）与客机存活心跳
+    const v192SavedSend = netSend;
+    const v192Sent = [];
+    netSend = (ev, pl) => { v192Sent.push([ev, pl]); return '1'; };
+    netLastInput = '';
+    netSendInput(); netSendInput();
+    netSendInput(true);
+    assert(v192Sent.length === 2 && v192Sent.every(m => m[0] === 'in'),
+      'V1.92 联机输入：方向没变不重复发，force 心跳重发一次（丢包后房主那边能自己恢复）');
+    netRole = 'guest'; netJoined = true; netGuestAliveT = 0;
+    v192Sent.length = 0;
+    netGuestPresence(0.1);
+    assert(v192Sent.length === 1 && v192Sent[0][0] === 'alive',
+      'V1.92 客机存活心跳：定期上行 alive（暂停 / 选卡时也发）');
+    netJoined = false;
+    // 5) 房主侧：队友 6s 没动静 → 提示掉线；收到心跳后提示恢复
+    netRole = 'host'; netPeerLost = false; netPeerSeenAt = performance.now() - (NET_PEER_LOST_MS + 500);
+    v192Toasts.length = 0;
+    netHostCheckPeer();
+    assert(netPeerLost === true && v192Toasts.some(t => t.includes('掉线')),
+      'V1.92 房主掉线提示：队友超过 6s 没动静提示「似乎掉线了」（只提示、不强制结束）');
+    netOn('alive', {});
+    assert(netPeerLost === false && v192Toasts.some(t => t.includes('恢复')),
+      'V1.92 房主掉线提示：队友心跳恢复后提示「已恢复连接」');
+    // 6) 客机断流提示：1.5s 没快照 → 只提示不踢人；新快照到达 → 提示已恢复；从暂停 / 选卡回来不误报
+    netRole = 'guest'; state = 'playing';
+    netSnap = v192SnapAt(100); netAppliedSnap = null; netSnapSeq = 0; netSnapStallNotified = false;
+    netGuestTickAt = performance.now(); netSnapAt = performance.now() - (NET_SNAP_STALL_MS + 200);
+    v192Toasts.length = 0;
+    netGuestTick(1 / 60);
+    assert(netSnapStallNotified === true && state === 'playing' && v192Toasts.some(t => t.includes('等待房主')),
+      'V1.92 客机断流提示：1.5s 收不到快照只提示「等待房主画面」，不踢人（房主暂停时不该断线）');
+    netOn('snap', v192SnapAt(100));   // 新快照到达（无 seq 也接受）
+    assert(netSnapStallNotified === false && v192Toasts.some(t => t.includes('已恢复')),
+      'V1.92 客机断流提示：重新收到快照后提示已恢复同步');
+    netSnapStallNotified = false; v192Toasts.length = 0;
+    netSnapAt = performance.now() - 5000;              // 暂停 / 选卡期间没有快照
+    netGuestTickAt = performance.now() - 2000;         // 上一帧在 2 秒前 → 刚从面板回到对局
+    netGuestTick(1 / 60);
+    assert(netSnapStallNotified === false && netSnapAt > performance.now() - 200,
+      'V1.92 客机：从暂停 / 选卡回来重新计时，不会误报「等待房主画面」');
+    // 7) 断线原因用 toast 明示
+    state = 'menu'; netRole = null; netJoined = false; netPeer = ''; players = [P1];
+    v192Toasts.length = 0;
+    netAbort('联机连接已断开（测试）');
+    assert(v192Toasts.some(t => t.includes('联机连接已断开')),
+      'V1.92 断线提示：netAbort 的原因用 toast 明示（此前只写在房间面板状态行里）');
+    netSend = v192SavedSend;
+    // 8) 对局快照结构校验：坏快照只丢弃该模式那一份，不连累账号存档；restoreRun 先校验再落地
+    v191Fresh();
+    const v192Good = JSON.parse(JSON.stringify(snapshotRun()));
+    assert(validateRunSnapshot(v192Good).ok && !validateRunSnapshot(null).ok && !validateRunSnapshot({}).ok && !validateRunSnapshot('x').ok,
+      'V1.92 对局快照校验：正常快照通过，非对象 / 缺关键字段判无效');
+    const v192BadSquad = JSON.parse(JSON.stringify(v192Good)); delete v192BadSquad.squad;
+    const v192BadEnemy = JSON.parse(JSON.stringify(v192Good)); v192BadEnemy.enemies = [{ x: 'oops', y: 0, type: 'grunt' }];
+    const v192BadArr = JSON.parse(JSON.stringify(v192Good)); v192BadArr.enemies = 'nope';
+    assert(!validateRunSnapshot(v192BadSquad).ok && !validateRunSnapshot(v192BadEnemy).ok && !validateRunSnapshot(v192BadArr).ok,
+      'V1.92 对局快照校验：缺 squad / 实体坐标非法 / 字段不是数组都判无效');
+    const v192WaveBefore = wave, v192XBefore = squad.x;
+    assert(restoreRun(v192BadSquad) === false && wave === v192WaveBefore && squad.x === v192XBefore,
+      'V1.92 读档：坏快照先校验再落地（被拒绝且不改动当前世界）');
+    const v192Meta = defaultMeta();
+    v192Meta.coins = 321;
+    v192Meta.runs.standard = v192BadEnemy;
+    v192Meta.runs.endless = JSON.parse(JSON.stringify(v192Good));
+    normalizeMeta(v192Meta);
+    assert(v192Meta.runs.standard === null && v192Meta.runs.endless && validateRunSnapshot(v192Meta.runs.endless).ok && v192Meta.coins === 321,
+      'V1.92 存档加载：meta.runs 坏的那一份被丢弃，另一模式快照与账号其它字段不受影响');
+    // 续玩读到坏快照：丢弃该模式存档 + 提示 + 直接开新局（不默默失败）
+    const v192SavedStart = startGame;
+    let v192Started = 0;
+    startGame = () => { v192Started++; };
+    meta.mode = 'standard';
+    meta.runs.standard = { broken: true };
+    meta.runs.endless = JSON.parse(JSON.stringify(v192Good));
+    v192Toasts.length = 0;
+    continueRun('standard');
+    assert(v192Started === 1 && meta.runs.standard === null && meta.runs.endless && v192Toasts.some(t => t.includes('存档已损坏')),
+      'V1.92 续玩：损坏的对局快照被丢弃并提示，直接开新局（另一模式存档保留）');
+    startGame = v192SavedStart;
+    showToast = v192SavedToast;
+    // 清理联机瞬时状态，避免影响后面的收尾场景
+    netRole = null; netJoined = false; netSnap = null; netSnapSeq = -1; netSnapLost = 0;
+    netAppliedSnap = null; netSnapAt = 0; netGuestTickAt = 0; netSnapStallNotified = false;
+    netInputResendT = 0; netGuestAliveT = 0; netPeerSeenAt = 0; netPeerLost = false; netLastInput = '';
+
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
     //   平时靠 loop() 里的 devTickHud（非对局态自动收起）兜底，但**同一页面里连着跑两遍**时，
