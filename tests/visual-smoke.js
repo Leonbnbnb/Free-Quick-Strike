@@ -8274,6 +8274,61 @@ async function visualChecks() {
     updateBlasts(0.5);
     assert(scytheFrostFx.length === 0, 'V1.89 霜华镰扩散冰环 0.4 秒后消散');
 
+    // ==================== V1.90：静音键不挡血条 / 分辨率自适应 ====================
+    // 1) 局内按键布局：静音键移到暂停键左侧并排，右缘不越过血条区域
+    visualSetup(); setState('playing'); applyOrientation();
+    const v190StageR = document.getElementById('stage').getBoundingClientRect();
+    const v190MuteBtn = document.getElementById('btn-mute');
+    const v190MuteR = v190MuteBtn.getBoundingClientRect();
+    const v190PauseR = document.getElementById('btn-pause').getBoundingClientRect();
+    const v190CssPerLogical = v190StageR.width / W;
+    const v190BarW = (W - 48) * 0.43;
+    const v190HpBarLeft = v190StageR.left + (W - 24 - v190BarW) * v190CssPerLogical;
+    const v190HpRight = v190StageR.left + (W - 24) * v190CssPerLogical;
+    assert(v190MuteR.right <= v190HpBarLeft && v190MuteR.right < v190PauseR.left
+      && Math.abs(v190MuteR.top - v190PauseR.top) < 1.5 && v190MuteR.left > v190StageR.left,
+      'V1.90 静音键布局：移到暂停键左侧并排（静音右缘 ' + Math.round(v190MuteR.right) + ' < 血条左缘 ' + Math.round(v190HpBarLeft)
+      + ' / 暂停左缘 ' + Math.round(v190PauseR.left) + '），不再遮挡血条与生命值（血条右缘 ' + Math.round(v190HpRight) + '）');
+
+    // 2) 分辨率自适应：按舞台 CSS 尺寸 × 设备像素比计算，范围 1×~3×、像素预算 320 万
+    assert(RENDER_SCALE_MIN === 1 && RENDER_SCALE_MAX === 3 && RENDER_PIXEL_BUDGET === 3200000,
+      'V1.90 分辨率自适应：倍率范围 1×~3×、总像素预算 320 万');
+    applyOrientation();
+    const v190Expect = renderScaleFor(v190StageR.width, v190StageR.height);
+    assert(Math.abs(renderScale - v190Expect) < 1e-9
+      && canvas.width === Math.round(W * renderScale) && canvas.height === Math.round(H * renderScale),
+      'V1.90 分辨率自适应：后备缓冲 ' + canvas.width + '×' + canvas.height + ' 与舞台 ' + Math.round(v190StageR.width) + '×' + Math.round(v190StageR.height)
+      + ' CSS × 设备像素比一致（' + renderScale.toFixed(2) + '×，旧固定 W×min(DPR,2)）');
+    assert(ENEMY_SPRITE_SCALE === enemySpriteScaleFor(renderScale),
+      'V1.90 敌人贴图缓存随渲染倍率分档（当前 ' + ENEMY_SPRITE_SCALE + '×）');
+    assert(enemySpriteScaleFor(1) === 2 && enemySpriteScaleFor(2.2) === 2.5 && enemySpriteScaleFor(2.6) === 3 && enemySpriteScaleFor(3) === 3,
+      'V1.90 贴图缓存倍率分档：≤2× → 2×、≤2.5× → 2.5×、>2.5× → 3×');
+    // 模拟不同设备像素比：1x 小窗回落 1×、3x 手机按 2.6× 出图、超大窗受 3× / 预算封顶；render() 每帧用自适应倍率
+    const v190DprDesc = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const v190SetDpr = v => Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => v });
+    let v190DprOk = false, v190RenderOk = false, v190W3 = 0;
+    try {
+      v190SetDpr(1);
+      const sLow = renderScaleFor(W * 0.5, H * 0.5);
+      const sDesk = renderScaleFor(W * 1.35, H * 1.35);
+      const sBig = renderScaleFor(W * 5, H * 5);
+      v190DprOk = sLow === 1 && Math.abs(sDesk - 1.35) < 1e-9
+        && Math.abs(sBig - Math.min(3, Math.sqrt(RENDER_PIXEL_BUDGET / (W * H)))) < 1e-9;
+      v190SetDpr(3);
+      applyOrientation();
+      const s3 = renderScaleFor(v190StageR.width, v190StageR.height);
+      v190W3 = canvas.width;
+      render();
+      const tr3 = ctx.getTransform();
+      v190RenderOk = renderScale > 2.5 && Math.abs(renderScale - s3) < 1e-9
+        && canvas.width === Math.round(W * renderScale) && Math.abs(tr3.a - renderScale) < 1e-4 && Math.abs(tr3.d - renderScale) < 1e-4;
+    } finally {
+      if (v190DprDesc) Object.defineProperty(window, 'devicePixelRatio', v190DprDesc); else delete window.devicePixelRatio;
+      applyOrientation();
+    }
+    assert(v190DprOk, 'V1.90 分辨率自适应：小窗保底 1×、桌面大窗 1.35× 提升清晰度、超大窗受 3× / 320 万像素封顶');
+    assert(v190RenderOk, 'V1.90 分辨率自适应：3x 屏幕下按舞台物理像素出图（' + v190W3 + ' 宽），render() 每帧按自适应倍率重置变换');
+
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
     //   平时靠 loop() 里的 devTickHud（非对局态自动收起）兜底，但**同一页面里连着跑两遍**时，

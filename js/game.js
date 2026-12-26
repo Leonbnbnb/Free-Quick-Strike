@@ -21097,7 +21097,7 @@ function drawEnemyWarnings(e) {
 // 对造型静态的敌人（普通 / 高级怪、非织网者精英）按「类型 · 精英种类 · 半径 · 配色 · 是否受击闪白」
 // 预渲染到离屏 canvas（2× 分辨率），之后每只只画一次 drawImage；有动画的（织网者 / 自爆怪 / 首领 / 树怪）仍走矢量绘制。
 const ENEMY_SPRITES = new Map();
-const ENEMY_SPRITE_SCALE = 2;
+let ENEMY_SPRITE_SCALE = 2;   // V1.90：随 renderScale 分档 2× / 2.5× / 3×（见 enemySpriteScaleFor）
 function enemySpriteEligible(e) {
   if (e.type === 'boss' || e.type === 'treant' || e.type === 'bomber') return false;
   if (WEATHER_MOB_CFG[e.type]) return false;   // V1.79 天气元素动态美术走矢量
@@ -22430,8 +22430,8 @@ function drawAtmosphere() {
 }
 
 function render() {
-  // 每帧重置基准变换（dpr 缩放），避免任何 save/restore 失衡导致错位
-  const dpr = canvasDpr();
+  // 每帧重置基准变换（V1.90：使用分辨率自适应得到的 renderScale），避免任何 save/restore 失衡导致错位
+  const dpr = renderScale;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
   const sx = shake > 0 && !reducedMotion.matches ? (rngFx() - 0.5) * shake : 0;
@@ -22769,8 +22769,26 @@ function syncMuteBtn() {
 }
 
 // ==================== 暂停 / 显示设置 ====================
-// 按设备像素比渲染，保证手机高清屏不模糊（上限 2 倍，兼顾性能）
+// V1.90：局外小画布（角色预览 / 头像 / 蛋等）用的像素比（上限 2 倍，兼顾性能）
 function canvasDpr() { return Math.min(window.devicePixelRatio || 1, 2); }
+
+// V1.90：游戏画面分辨率自适应 —— 后备缓冲倍率按「舞台实际 CSS 尺寸 × 设备像素比」计算，
+//   让 1 个画布像素尽量对应 1 个物理像素：桌面大窗口不再被固定 450 拉糊，3x 手机也不再偏软。
+//   下限 1×（不低于逻辑分辨率）、上限 3×、总像素预算 320 万（避免大屏 / 低端机被高分辨率拖慢）。
+const RENDER_SCALE_MIN = 1;
+const RENDER_SCALE_MAX = 3;
+const RENDER_PIXEL_BUDGET = 3200000;
+let renderScale = 1;   // applyOrientation 计算、render() 每帧复用
+function renderScaleFor(cssW, cssH) {
+  const dpr = window.devicePixelRatio || 1;
+  const byScreen = Math.min((cssW * dpr) / W, (cssH * dpr) / H);
+  const byBudget = Math.sqrt(RENDER_PIXEL_BUDGET / (W * H));
+  return Math.max(RENDER_SCALE_MIN, Math.min(RENDER_SCALE_MAX, byScreen, byBudget));
+}
+// 敌人贴图缓存倍率（V1.59 定 2×；V1.90 随渲染倍率分档 2× / 2.5× / 3×）
+function enemySpriteScaleFor(rs) {
+  return Math.max(2, Math.min(3, Math.ceil(rs * 2) / 2));
+}
 
 // 竖屏允许的宽高比区间：16:9(1.78) ~ 22:9(2.44) 覆盖主流手机；横屏为倒数区间
 const ASPECT_PORTRAIT = [9 / 22, 9 / 16];
@@ -22791,10 +22809,20 @@ function applyOrientation() {
   const stage = document.getElementById('stage');
   stage.classList.toggle('landscape', land);
   stage.style.setProperty('--arw', String(W / H));
-  const dpr = canvasDpr();
-  canvas.width = Math.round(W * dpr);
-  canvas.height = Math.round(H * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // V1.90：分辨率自适应 —— 用舞台真实 CSS 尺寸（百分比定位 / dvh 都算进去）× 设备像素比
+  const rect = stage.getBoundingClientRect();
+  const cssW = rect.width > 0 ? rect.width : Math.min(vw, vh * ar);
+  const cssH = rect.height > 0 ? rect.height : cssW / ar;
+  renderScale = renderScaleFor(cssW, cssH);
+  canvas.width = Math.round(W * renderScale);
+  canvas.height = Math.round(H * renderScale);
+  ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+  // 敌人贴图缓存倍率跟随渲染倍率（换档时清空重烘，避免高倍率屏上贴图发虚）
+  const nextSprScale = enemySpriteScaleFor(renderScale);
+  if (nextSprScale !== ENEMY_SPRITE_SCALE) {
+    ENEMY_SPRITE_SCALE = nextSprScale;
+    ENEMY_SPRITES.clear();
+  }
   document.getElementById('btn-pause').style.top = (42 / H * 100) + '%';
   const muteBtn = document.getElementById('btn-mute');
   if (muteBtn) muteBtn.style.top = (42 / H * 100) + '%';

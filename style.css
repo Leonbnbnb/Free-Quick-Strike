@@ -2219,10 +2219,10 @@ input[type='checkbox'] {
   stroke-linecap: round;
 }
 
-/* V1.86：局内静音按键（右上角，与暂停按钮同高） */
+/* V1.86：局内静音按键；V1.90 移到暂停按钮左侧并排（原右上角会挡住血条 / 生命值） */
 .ingame-btn.mute-btn {
-  left: auto;
-  right: 12px;
+  left: calc(50% - 59px);
+  right: auto;
   transform: none;
 }
 .ingame-btn.mute-btn:active { transform: translateY(1px); }
