@@ -59,6 +59,8 @@ node server.js
 # 浏览器打开 http://localhost:8080
 ```
 
+Windows 下也可以直接双击 `start-local.bat`（启动 `server.js` 并自动打开浏览器）。
+
 `server.js` 同时提供 `/api/users`（账号存档，落盘 `data/users.json`）、`/api/leaderboard`（排行榜，落盘 `data/scores.json`）、`/api/friends`（好友关系，落盘 `data/friendships.json`）、`/api/chat`（好友私聊，落盘 `data/messages.json`）与 `/api/rooms`（合作房间，落盘 `data/rooms.json` + `data/room-invites.json`）；若只是纯静态托管，存档会自动退回浏览器 localStorage。
 
 ### 线上版（Vercel + Supabase）
@@ -85,7 +87,22 @@ node server.js
 index.html                 单页 UI（登录 / 主菜单 / 各面板 / 局内 HUD 容器）
 style.css                  基础样式与响应式布局
 themes.css                 五种界面主题、局外主题预览卡
-js/game.js                 全部游戏逻辑与渲染（单文件，约 11330 行；顶部有数据 / 逻辑 / 渲染 / UI 四层模块边界清单）
+js/data.js                 数据层：常量 / 数值表 / 卡池与定义（V1.91 从 game.js 拆出）
+js/core.js                 核心层：全局状态 / 状态机 / 随机流 / 存档结构与迁移 / 账号存储（V1.91 从 game.js 拆出）
+js/audio.js                音效与打击反馈：WebAudio 音效 / 背景音乐 / 伤害数字 / 浮动文字 / 横幅（V1.91 从 game.js 拆出）
+js/dev.js                  开发者模式与局内调试面板：调试开关 / 调试动作 / 调试 DPS（V1.91 从 game.js 拆出）
+js/net.js                  联机对战内核：房主权威快照 / 客机回放 / 输入与快照 / 联机收场（V1.91 从 game.js 拆出）
+js/social.js               社交：排行榜 / 好友与头像 / 聊天 / 合作房间大厅（V1.91 从 game.js 拆出）
+js/gear.js                 局外装备养成：词条 / 洗练 / 主属性结算 + 装备页三级视图（V1.91 从 game.js 拆出）
+js/pet.js                  局外宠物养成：宠物数据结算 + 宠物页 + 宠物蛋孵化界面（V1.91 从 game.js 拆出）
+js/scenes.js               场景系统：地形 / 场景变换 / 场景事件 / 短时天气 / 场景 Boss / 玩家负面状态（V1.91 从 game.js 拆出）
+js/hidden.js               隐藏 BOSS · 毁灭树人 + 树林祝福 / 庇护 / 树灵（V1.91 从 game.js 拆出）
+js/site.js                 局内事件点：行脚商人 / 鲜血祭坛 / 雇佣商人（V1.91 从 game.js 拆出）
+js/skills.js               主动技能 + 宠物技能：技能判定 / 充能 / 各技能特效（V1.91 从 game.js 拆出）
+js/charart.js              角色外观 / 装备特写 / 首页预览台绘制（V1.91 从 game.js 拆出）
+js/actors.js               单位 / 技能 / 召唤物 / 宠物绘制（V1.91 从 game.js 拆出）
+js/enemyart.js             首领 / 敌人模型 / 头像绘制（V1.91 从 game.js 拆出）
+js/game.js                 逻辑 / 渲染 / UI（约 1.0 万行；顶部有数据 / 逻辑 / 渲染 / UI 四层模块边界清单）
 assets/forest.svg          原创暮色森林矢量场景（离线可用；V1.65 重绘）
 assets/tex-ground.png      地面草苔可平铺纹理（V1.65 本地生成）
 assets/tex-swamp.png       泥沼 / 浅水可平铺纹理（V1.65 本地生成）
@@ -93,6 +110,7 @@ assets/tex-miasma.png      毒雾 / 裂隙可平铺纹理（V1.65 本地生成�
 tests/visual-smoke.html    浏览器视觉回归测试台（内存存档，不写入账号文件）
 tests/visual-smoke.js      战斗、主题存档、动画与飞剑残影回归检查
 server.js                  开发用静态服务器 + 账号 / 排行榜 / 好友 / 聊天 / 合作房间 API
+start-local.bat            Windows 本地启动脚本（等价于 node server.js 并打开浏览器）
 api/users.js               线上账号接口（Vercel Serverless，PBKDF2 哈希 + 服务端校验 + 会话令牌）
 api/leaderboard.js         线上排行榜接口（需令牌，读榜 / 提交成绩，下发 Realtime 连接信息）
 api/friends.js             线上好友接口（需令牌，好友申请 / 接受 / 拒绝 / 删除；附带头像公开副本）

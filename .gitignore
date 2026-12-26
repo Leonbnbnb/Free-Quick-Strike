@@ -13,3 +13,7 @@ data/
 # 系统 / 编辑器临时文件
 .DS_Store
 Thumbs.db
+
+# 工具 / IDE 临时产物（截图缓存、HTML 分享包）
+.screenshots/
+.trae-html-share-packages/
