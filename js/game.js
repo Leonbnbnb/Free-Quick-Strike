@@ -2710,43 +2710,45 @@ const SITE_EVENT = {
 // V1.71：新增「赏金猎人」；玻璃大炮 / 背水一战 惩罚下调；背水一战改为「本局仅触发一次」的保命技；每局最多订立 2 张血契
 // V1.72：献祭改为 20% 当前上限；每次只亮 1 张血契（收下 / 放弃 / 重抽，重抽同样再扣 20% 当前上限，100 → 80 → 64）
 const ALTAR_PACTS = [
-  { id: 'lastStand', tag: '保命', name: '背水一战', side: '移速 -30%；触发时清空护盾并 4 秒不回盾；触发后 2 秒禁疗',
+  { id: 'lastStand', tag: '保命', name: '背水一战', side: '移速 -20%；触发时清空护盾并 3 秒不回盾；触发后 1.5 秒禁疗',
     desc: '受到致命伤害时触发（本局仅一次）：生命立刻锁定为 1，0.8 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响击退距离较短），期间全局伤害 +40%；0.8 秒后生命停留在 1。' },
-  { id: 'bloodrage', tag: '通用', name: '狂血', side: '受到伤害 +25%；治疗效果 -35%；拾取范围 -40%',
+  { id: 'bloodrage', tag: '通用', name: '狂血', side: '受到伤害 +20%；治疗效果 -25%；拾取范围 -30%',
     desc: '全局伤害 +30%。' },
-  { id: 'glasscannon', tag: '武器', name: '玻璃大炮', side: '最大生命上限 -20%；受到伤害 +10%；移速 -10%；护盾恢复 -35%',
+  { id: 'glasscannon', tag: '武器', name: '玻璃大炮', side: '最大生命上限 -15%；受到伤害 +8%；移速 -5%；护盾恢复 -25%',
     desc: '枪械（武器子弹）伤害 +60%。' },
-  { id: 'grit', tag: '通用', name: '愈战愈勇', side: '易伤体质：受到伤害 +20%；无法获得护盾（护盾上限 -100%）；无法获得无敌时间；后续不再出现护盾 / 受伤无敌类卡牌',
+  { id: 'grit', tag: '通用', name: '愈战愈勇', side: '易伤体质：受到伤害 +15%；无法获得护盾（护盾上限 -100%）；无法获得无敌时间；后续不再出现护盾 / 受伤无敌类卡牌',
     desc: '生命值越低，全局伤害越高：满血 ×1.0，生命每损失 1% 额外 +0.8%（空血 ×1.8）。' },
-  { id: 'bounty', tag: '经济', name: '赏金猎人', side: '每累计获得 1000 金币，受到伤害 +1%（易伤）',
+  { id: 'bounty', tag: '经济', name: '赏金猎人', side: '每累计获得 2000 金币，受到伤害 +1%（易伤）',
     desc: '金币获取 +20%；木桶 / 箱子掉宝箱概率 20% → 35%、掉落金币 ×2；与商人交易 -20% 价格；本局每累计获得 1000 金币，全局伤害 +1%。' },
-  { id: 'bloodbond', tag: '吸血', name: '饮血体质', side: '最大生命上限 -33%；渴血 10 秒内未回到 70% 生命 → 虚弱 6 秒（禁疗 + 受到伤害 +20%）；渴血每 60 秒只能触发一次',
+  { id: 'bloodbond', tag: '吸血', name: '饮血体质', side: '最大生命上限 -25%；渴血 10 秒内未回到 70% 生命 → 虚弱 5 秒（禁疗 + 受到伤害 +15%）；渴血每 60 秒只能触发一次',
     desc: '攻击命中获得额外 +10% 吸血（与嗜血同类相加）；生命值低于 20% 时进入「渴血」10 秒：本血契吸血加成翻倍（+20%）；10 秒内生命回到 70% 以上则避免虚弱。' },
-  // V1.86：新增「召唤物 / 宠物 / 反伤」三张血契，补齐随从路线
+  // V1.86：新增「召唤物 / 宠物 / 反伤」三张血契，补齐随从路线（V1.91 效果下调：+40% → +30% / -15% → -10% / 60% → 45%）
   { id: 'beastmaster', tag: '召唤物', name: '兽王誓约', side: '武器伤害 -20%',
-    desc: '召唤物（镰刀 / 飞剑 / 雷电）伤害 +40%。' },
+    desc: '召唤物（镰刀 / 飞剑 / 雷电）伤害 +30%。' },
   { id: 'pack', tag: '宠物', name: '兽群血契', side: '最大生命上限 -15%',
-    desc: '宠物伤害 +40%；宠物技能冷却 -15%。' },
+    desc: '宠物伤害 +30%；宠物技能冷却 -10%。' },
   { id: 'bramble', tag: '生存', name: '荆棘血契', side: '治疗效果 -25%；最大生命上限 -10%',
-    desc: '受到伤害时，对周围 70px 内敌人反弹该次伤害的 60%。' },
+    desc: '受到伤害时，对周围 70px 内敌人反弹该次伤害的 45%。' },
 ];
 // V1.71：每局最多订立 2 张血契（同一张只能拿一次）；标准 20 波本来只有第 8 / 16 波两座祭坛
 const ALTAR_PACT_MAX = 2;
 // shieldLock：触发后护盾恢复停滞秒数（同时清空当前护盾）；healLock：触发后禁疗总秒数（含锁血）
 // V1.91 血契调整：全局伤害整体下调 —— 背水一战 1.6→1.4（+60%→+40%）、狂血 1.5→1.3（+50%→+30%）
-const LAST_STAND = { dur: 0.8, radius: 320, knock: 1000, bossKnock: 360, dmgMul: 1.4, shieldLock: 4, healLock: 2 };
+// V1.91 续：增伤下调后副作用同步放宽 —— 不回盾 4→3s、禁疗 2→1.5s（移速 -30%→-20% 见 chooseAltarPact）
+const LAST_STAND = { dur: 0.8, radius: 320, knock: 1000, bossKnock: 360, dmgMul: 1.4, shieldLock: 3, healLock: 1.5 };
 // V1.73 血契「愈战愈勇」：移除满血 -20%（base 1.0 = 不变），生命每损失 1% 额外 +perMissing（1.2 → 空血 ×2.2）；
 //   代价改为「易伤体质 +20% / 无法获得护盾 / 无法获得无敌时间 / 后续不再出护盾与无敌卡」
-// V1.91：perMissing 1.2 → 0.8（空血 ×2.2 → ×1.8），与狂血叠乘从最高 3.3× 降到 2.34×
-const GRIT_PACT = { base: 1.0, perMissing: 0.8, vuln: 0.2 };
+// V1.91：perMissing 1.2 → 0.8（空血 ×2.2 → ×1.8），与狂血叠乘从最高 3.3× 降到 2.34×；V1.91 续：易伤 0.2 → 0.15
+const GRIT_PACT = { base: 1.0, perMissing: 0.8, vuln: 0.15 };
 // V1.73 血契「饮血体质」：最大生命 -33%，额外吸血 +10%（V1.74 采用推荐数值：+8% → +10%）；血量 <20% 时「渴血」10 秒（本血契吸血翻倍），
 //   10 秒内没回到 70% 生命（原 80%）则进入虚弱 6 秒（原 10 秒；禁疗 + 受到伤害 +20%）；每 60 秒最多触发一次
-const BLOODBOND_PACT = { hpMul: 0.67, leech: 0.10, thirstMul: 2, thirstDur: 10, thirstHp: 0.20, goalHp: 0.70, weakDur: 6, weakVuln: 0.20, cd: 60 };
+// V1.91 续：惩罚放宽 —— 最大生命 -33%→-25%（hpMul 0.67→0.75）、虚弱 6→5 秒、虚弱易伤 +20%→+15%
+const BLOODBOND_PACT = { hpMul: 0.75, leech: 0.10, thirstMul: 2, thirstDur: 10, thirstHp: 0.20, goalHp: 0.70, weakDur: 5, weakVuln: 0.15, cd: 60 };
 // 血契「赏金猎人」：金币增益 / 宝箱概率 / 障碍物金币 / 商人折扣 / 每累计金币的增伤与易伤（数值可调）
-// V1.91：全局伤害从「每 500 金币 +1%」放缓到「每 1000 金币 +1%」
+// V1.91：全局伤害从「每 500 金币 +1%」放缓到「每 1000 金币 +1%」；V1.91 续：易伤放缓到每 2000 金币 +1%
 const BOUNTY_PACT = {
   coinMul: 1.2, chestAdd: 0.15, obstacleCoinMul: 2, merchantDiscount: 0.2,
-  dmgPer: 1000, dmgStep: 0.01, vulnPer: 1000, vulnStep: 0.01,
+  dmgPer: 1000, dmgStep: 0.01, vulnPer: 2000, vulnStep: 0.01,
 };
 
 // 商店 / 局外解锁配置（V1.21：价格统一 ×3，配合局内金币减半，拉长局外养成周期）
@@ -7133,16 +7135,16 @@ const FOREST_BUFFS = {
     desc: '血量上限 ×1.5；每 4 秒回复 0.3% 最大生命；站在树木 / 树灵 / 藤蔓旁每 2 秒再回复 0.3%；可在树旁唤醒友方树灵（上限 5，1600 血、3.5 秒唤醒、范围攻击；树灵随当前场景换色）。',
   },
   // V1.69 鲜血祭坛「血契」：高收益 + 副作用；同样进 Buff 图标条，暂停也能点开看详情
-  'pact-lastStand': { name: '背水一战', desc: '受到致命伤害时触发（本局仅一次）：生命立刻锁定为 1，0.8 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响，击退距离较短），期间全局伤害 +40%；0.8 秒后生命停留在 1。副作用：移速 -30%；触发瞬间清空护盾并 4 秒内不回复护盾；触发后 2 秒内无法回复生命。' },
-  'pact-bloodrage': { name: '狂血', desc: '全局伤害 +30%。副作用：受到的所有伤害 +25%；治疗效果 -35%；拾取范围 -40%。' },
-  'pact-glasscannon': { name: '玻璃大炮', desc: '枪械（武器子弹）伤害 +60%。副作用：最大生命上限 -20%；受到的所有伤害 +10%；移速 -10%；护盾恢复速度 -35%。' },
-  'pact-grit': { name: '愈战愈勇', desc: '生命值越低，全局伤害越高：满血 ×1.0，生命每损失 1% 额外 +0.8%（空血 ×1.8）。副作用：易伤体质（受到伤害 +20%）；无法获得护盾（护盾上限 -100%）；无法获得无敌时间；后续不再出现护盾 / 受伤无敌类卡牌。' },
-  'pact-bounty': { name: '赏金猎人', desc: '金币获取 +20%；木桶 / 箱子掉宝箱概率 20% → 35%、掉落金币 ×2；与商人交易 -20% 价格；本局每累计获得 1000 金币，全局伤害 +1%。副作用：每累计获得 1000 金币，受到伤害 +1%（易伤）。' },
-  'pact-bloodbond': { name: '饮血体质', desc: '攻击命中获得额外 +10% 吸血（与嗜血同类相加）；生命值低于 20% 时进入「渴血」10 秒：本血契吸血加成翻倍（+20%）；10 秒内生命回到 70% 以上则避免虚弱，否则虚弱 6 秒（禁疗 + 受到伤害 +20%）；渴血每 60 秒最多触发一次。副作用：最大生命上限 -33%。' },
+  'pact-lastStand': { name: '背水一战', desc: '受到致命伤害时触发（本局仅一次）：生命立刻锁定为 1，0.8 秒内免疫所有伤害，立刻击退周围所有敌人（Boss 受抗性影响，击退距离较短），期间全局伤害 +40%；0.8 秒后生命停留在 1。副作用：移速 -20%；触发瞬间清空护盾并 3 秒内不回复护盾；触发后 1.5 秒内无法回复生命。' },
+  'pact-bloodrage': { name: '狂血', desc: '全局伤害 +30%。副作用：受到的所有伤害 +20%；治疗效果 -25%；拾取范围 -30%。' },
+  'pact-glasscannon': { name: '玻璃大炮', desc: '枪械（武器子弹）伤害 +60%。副作用：最大生命上限 -15%；受到的所有伤害 +8%；移速 -5%；护盾恢复速度 -25%。' },
+  'pact-grit': { name: '愈战愈勇', desc: '生命值越低，全局伤害越高：满血 ×1.0，生命每损失 1% 额外 +0.8%（空血 ×1.8）。副作用：易伤体质（受到伤害 +15%）；无法获得护盾（护盾上限 -100%）；无法获得无敌时间；后续不再出现护盾 / 受伤无敌类卡牌。' },
+  'pact-bounty': { name: '赏金猎人', desc: '金币获取 +20%；木桶 / 箱子掉宝箱概率 20% → 35%、掉落金币 ×2；与商人交易 -20% 价格；本局每累计获得 1000 金币，全局伤害 +1%。副作用：每累计获得 2000 金币，受到伤害 +1%（易伤）。' },
+  'pact-bloodbond': { name: '饮血体质', desc: '攻击命中获得额外 +10% 吸血（与嗜血同类相加）；生命值低于 20% 时进入「渴血」10 秒：本血契吸血加成翻倍（+20%）；10 秒内生命回到 70% 以上则避免虚弱，否则虚弱 5 秒（禁疗 + 受到伤害 +15%）；渴血每 60 秒最多触发一次。副作用：最大生命上限 -25%。' },
   // V1.86 新增血契
-  'pact-beastmaster': { name: '兽王誓约', desc: '召唤物（镰刀 / 飞剑 / 雷电）伤害 +40%。副作用：武器伤害 -20%。' },
-  'pact-pack': { name: '兽群血契', desc: '宠物伤害 +40%；宠物技能冷却 -15%。副作用：最大生命上限 -15%。' },
-  'pact-bramble': { name: '荆棘血契', desc: '受到伤害时，对周围 70px 内敌人反弹该次伤害的 60%。副作用：治疗效果 -25%；最大生命上限 -10%。' },
+  'pact-beastmaster': { name: '兽王誓约', desc: '召唤物（镰刀 / 飞剑 / 雷电）伤害 +30%。副作用：武器伤害 -20%。' },
+  'pact-pack': { name: '兽群血契', desc: '宠物伤害 +30%；宠物技能冷却 -10%。副作用：最大生命上限 -15%。' },
+  'pact-bramble': { name: '荆棘血契', desc: '受到伤害时，对周围 70px 内敌人反弹该次伤害的 45%。副作用：治疗效果 -25%；最大生命上限 -10%。' },
   // V1.72：地形减益（站在泥沼 / 毒雾里时进入同一条 Buff 图标栏，点击看效果；离开地形即消失）
   'terrain-swamp': {
     name: '泥沼浅水',
@@ -7355,13 +7357,13 @@ function buffLiveStatus(id) {
   }
   // V1.86 新增血契的实时状态
   if (id === 'pact-beastmaster') {
-    return { badge: '+40%', state: 'up', line: '已生效：召唤物伤害 +40%；武器伤害 -20%' };
+    return { badge: '+30%', state: 'up', line: '已生效：召唤物伤害 +30%；武器伤害 -20%' };
   }
   if (id === 'pact-pack') {
-    return { badge: '+40%', state: 'up', line: '已生效：宠物伤害 +40%、宠物技能冷却 -15%；最大生命上限 -15%' };
+    return { badge: '+30%', state: 'up', line: '已生效：宠物伤害 +30%、宠物技能冷却 -10%；最大生命上限 -15%' };
   }
   if (id === 'pact-bramble') {
-    return { badge: '反伤', state: 'up', line: `已生效：受到伤害时对周围 ${THORNS_RADIUS}px 内敌人反弹 60%；治疗 -25% / 最大生命 -10%` };
+    return { badge: '反伤', state: 'up', line: `已生效：受到伤害时对周围 ${THORNS_RADIUS}px 内敌人反弹 45%；治疗 -25% / 最大生命 -10%` };
   }
   // V1.72：地形减益的实时状态（配色走 debuff，不套血契的红色样式）
   if (id === 'terrain-swamp') {
@@ -8738,7 +8740,7 @@ function updateShield(dt) {
   if (squad.shieldRegenTimer > 0) {
     squad.shieldRegenTimer -= dt;
   } else if (squad.shield < squad.shieldMax) {
-    // V1.70/71 血契副作用：背水一战触发后 4 秒不回盾；玻璃大炮护盾恢复速度 -35%
+    // V1.70/71 血契副作用：背水一战触发后 3 秒不回盾；玻璃大炮护盾恢复速度 -25%（V1.91 放宽）
     if ((squad.noShieldT || 0) > 0) return;
     // V1.79 酸雨虚弱：酸池内护盾恢复 -40%
     const acidShield = acidWeakOn() ? 1 - WEATHER_CFG.acid.weakShield : 1;
@@ -14388,10 +14390,10 @@ function damageSoldier(s, dmg, cause, elem) {
   }
   if (elem) dmg *= sceneElemDmgMul(elem);   // V1.75：场景全局元素增伤（敌人的火 / 冰攻击同样吃）
   dmg *= stats.damageTaken;
-  // V1.71 血契「赏金猎人」副作：本局每累计获得 1000 金币，受到伤害 +1%（易伤）
+  // V1.71 血契「赏金猎人」副作：本局每累计获得 2000 金币，受到伤害 +1%（易伤；V1.91 放宽）
   const bountyVuln = bountyVulnBonus();
   if (bountyVuln > 0) dmg *= 1 + bountyVuln;
-  // V1.73 饮血体质虚弱：受到伤害 +20%
+  // V1.73 饮血体质虚弱：受到伤害 +15%（V1.91：+20% → +15%）
   if ((squad.weakT || 0) > 0) dmg *= 1 + BLOODBOND_PACT.weakVuln;
   // V1.67 冲锋者易伤：狂暴三段冲刺命中叠层，每层 +10% 受伤（持续 3s）
   if ((squad.chargeVulnStacks || 0) > 0) dmg *= 1 + CHARGE_VULN.pct * squad.chargeVulnStacks;
@@ -15565,23 +15567,23 @@ function chooseAltarPact(id) {
   squad.altarPacts = squad.altarPacts || {};
   squad.altarPacts[pid] = true;
   if (pid === 'lastStand') {
-    stats.moveSpeed *= 0.7;             // 副作用：移速 -30%（V1.71：-50% → -30%；另两项在触发时生效：清盾 / 4 秒不回盾、2 秒禁疗）
+    stats.moveSpeed *= 0.8;             // 副作用：移速 -20%（V1.91：-30% → -20%；另两项在触发时生效：清盾 / 3 秒不回盾、1.5 秒禁疗）
   } else if (pid === 'bloodrage') {
-    stats.damageTaken *= 1.25;          // 副作用：受到的所有伤害 +25%
-    stats.healMul *= 0.65;              // 副作用：治疗效果 -35%
-    stats.pickupRange *= 0.6;           // 副作用：拾取范围 -40%
+    stats.damageTaken *= 1.2;           // 副作用：受到的所有伤害 +20%（V1.91：+25% → +20%）
+    stats.healMul *= 0.75;              // 副作用：治疗效果 -25%（V1.91：-35% → -25%）
+    stats.pickupRange *= 0.7;           // 副作用：拾取范围 -30%（V1.91：-40% → -30%）
   } else if (pid === 'glasscannon') {
     stats.gunDamageMul *= 1.6;          // 效果：枪械（武器子弹）伤害 +60%（V1.91：+80% → +60%）
-    stats.maxHp *= 0.8;                 // 副作用：最大生命上限 -20%
+    stats.maxHp *= 0.85;                // 副作用：最大生命上限 -15%（V1.91：-20% → -15%）
     refreshSquadPool();
     squadHp = Math.max(1, Math.min(squadHp, squadMaxHp));
     dropSoldiersToFitPool();
-    stats.damageTaken *= 1.10;          // 副作用：受到的所有伤害 +10%（V1.71：+15% → +10%）
-    stats.moveSpeed *= 0.9;             // 副作用：移速 -10%（V1.71：-15% → -10%）
-    stats.shieldRegenMul *= 0.65;       // 副作用：护盾恢复速度 -35%（V1.71：-50% → -35%）
+    stats.damageTaken *= 1.08;          // 副作用：受到的所有伤害 +8%（V1.91：+10% → +8%）
+    stats.moveSpeed *= 0.95;            // 副作用：移速 -5%（V1.91：-10% → -5%）
+    stats.shieldRegenMul *= 0.75;       // 副作用：护盾恢复速度 -25%（V1.91：-35% → -25%）
   } else if (pid === 'grit') {
     // V1.73 愈战愈勇：血越少伤害越高见 altarDamageMul()；代价改为易伤体质 + 无法获得护盾 / 无敌时间
-    stats.damageTaken *= 1 + GRIT_PACT.vuln;   // 易伤体质：受到伤害 +20%
+    stats.damageTaken *= 1 + GRIT_PACT.vuln;   // 易伤体质：受到伤害 +15%（V1.91：+20% → +15%）
     stats.shieldMaxMul = 0;                    // 全局护盾 -100%：无法再获得护盾
     stats.invulnDuration = 0;                  // 无法获得无敌时间
     squad.shieldMax = 0;
@@ -15590,7 +15592,7 @@ function chooseAltarPact(id) {
     squad.invulnT = 0;
     squad.invulnCdT = 0;
   } else if (pid === 'bloodbond') {
-    // V1.73 饮血体质：最大生命 -33%，额外吸血 +8%；渴血 / 虚弱计时在 updatePlayerCombat 推进
+    // V1.73 饮血体质：最大生命 -25%（V1.91：-33% → -25%），额外吸血 +10%；渴血 / 虚弱计时在 updatePlayerCombat 推进
     stats.maxHp *= BLOODBOND_PACT.hpMul;
     refreshSquadPool();
     squadHp = Math.max(1, Math.min(squadHp, squadMaxHp));
@@ -15598,20 +15600,20 @@ function chooseAltarPact(id) {
     stats.lifesteal = (stats.lifesteal || 0) + BLOODBOND_PACT.leech;
     squad.thirstT = 0; squad.thirstCd = 0; squad.weakT = 0;
   } else if (pid === 'beastmaster') {
-    // V1.86 兽王誓约：召唤物伤害 +40%，武器伤害 -20%（同类加算区，带地板保护）
-    addDamageBonus('summon', 0.4);
+    // V1.86 兽王誓约：召唤物伤害 +30%（V1.91：+40% → +30%），武器伤害 -20%（同类加算区，带地板保护）
+    addDamageBonus('summon', 0.3);
     addDamageBonus('bullet', -0.2);
   } else if (pid === 'pack') {
-    // V1.86 兽群血契：宠物伤害 +40%、宠物技能冷却 -15%；最大生命 -15%
-    addDamageBonus('pet', 0.4);
-    if (pet && pet.skills) Object.values(pet.skills).forEach(s => { s.cdMul = Math.max(0.25, (s.cdMul || 1) * 0.85); });
+    // V1.86 兽群血契：宠物伤害 +30%（V1.91：+40% → +30%）、宠物技能冷却 -10%（V1.91：-15% → -10%）；最大生命 -15%
+    addDamageBonus('pet', 0.3);
+    if (pet && pet.skills) Object.values(pet.skills).forEach(s => { s.cdMul = Math.max(0.25, (s.cdMul || 1) * 0.9); });
     stats.maxHp *= 0.85;
     refreshSquadPool();
     squadHp = Math.max(1, Math.min(squadHp, squadMaxHp));
     dropSoldiersToFitPool();
   } else if (pid === 'bramble') {
-    // V1.86 荆棘血契：反伤 60%；治疗 -25%、最大生命 -10%
-    stats.thorns = (stats.thorns || 0) + 0.6;
+    // V1.86 荆棘血契：反伤 45%（V1.91：60% → 45%）；治疗 -25%、最大生命 -10%
+    stats.thorns = (stats.thorns || 0) + 0.45;
     stats.healMul *= 0.75;
     stats.maxHp *= 0.9;
     refreshSquadPool();

@@ -4491,12 +4491,12 @@ async function visualChecks() {
     assert(chooseAltarPact('bloodrage') === false, 'V1.72 鲜血祭坛：只能收下当前亮出的那张血契');
     document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     const v169AltarAgain = document.querySelector('#merchant-items [data-mact="altar"]');
-    assert(squad.altarPacts.lastStand === true && Math.abs(stats.moveSpeed - v169Move0 * 0.7) < 1e-9 && !siteEvent.pickMode
+    assert(squad.altarPacts.lastStand === true && Math.abs(stats.moveSpeed - v169Move0 * 0.8) < 1e-9 && !siteEvent.pickMode
       && v169AltarAgain && v169AltarAgain.disabled && document.getElementById('merchant-items').textContent.includes('已完成'),
-      'V1.72 鲜血祭坛：收下「背水一战」立即生效（移速 -30%），同一祭坛本局只能献祭一次');
-    assert(activeForestBuffs().includes('pact-lastStand') && FOREST_BUFFS['pact-lastStand'].desc.includes('移速 -30%')
+      'V1.72 / V1.91 鲜血祭坛：收下「背水一战」立即生效（移速 -20%，旧 -30%），同一祭坛本局只能献祭一次');
+    assert(activeForestBuffs().includes('pact-lastStand') && FOREST_BUFFS['pact-lastStand'].desc.includes('移速 -20%')
       && FOREST_BUFFS['pact-lastStand'].desc.includes('本局仅一次'),
-      'V1.71 血契：背水一战进入 Buff 图标条并附带副作用 / 仅一次说明（暂停可看）');
+      'V1.71 / V1.91 血契：背水一战进入 Buff 图标条并附带副作用 / 仅一次说明（暂停可看）');
     closeSiteEvent();
     // 3.1) 血契状态显示（类似 Buff：角标 + 高亮 / 置灰 + 详情实时状态条）
     lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
@@ -4622,12 +4622,12 @@ async function visualChecks() {
     siteEvent.offerId = 'bloodrage'; renderSiteEventPanel();
     const v170DmgTaken0 = stats.damageTaken, v170Heal0 = stats.healMul, v170Pick0 = stats.pickupRange;
     document.querySelector('#merchant-items [data-mact="pickpact"]').click();
-    assert(squad.altarPacts.bloodrage === true && Math.abs(stats.damageTaken - v170DmgTaken0 * 1.25) < 1e-9
-      && Math.abs(stats.healMul - v170Heal0 * 0.65) < 1e-9 && Math.abs(stats.pickupRange - v170Pick0 * 0.6) < 1e-9
+    assert(squad.altarPacts.bloodrage === true && Math.abs(stats.damageTaken - v170DmgTaken0 * 1.2) < 1e-9
+      && Math.abs(stats.healMul - v170Heal0 * 0.75) < 1e-9 && Math.abs(stats.pickupRange - v170Pick0 * 0.7) < 1e-9
       && Math.abs(altarDamageMul() - 1.3) < 1e-9 && activeForestBuffs().includes('pact-bloodrage'),
-      'V1.70 / V1.91 血契「狂血」：全局伤害 +30%（×1.3，旧 +50%）；副作用 受伤 +25% / 治疗效果 -35% / 拾取范围 -40%');
+      'V1.70 / V1.91 血契「狂血」：全局伤害 +30%（×1.3，旧 +50%）；副作用 受伤 +20%（旧 +25%）/ 治疗效果 -25%（旧 -35%）/ 拾取范围 -30%（旧 -40%）');
     squadHp = 10; healSquad(20);
-    assert(Math.abs(squadHp - 23) < 1e-6, 'V1.70 狂血副作用：治疗效果 -35%（20 点治疗实回 13）');
+    assert(Math.abs(squadHp - 25) < 1e-6, 'V1.70 / V1.91 狂血副作用：治疗效果 -25%（20 点治疗实回 15；旧 -35% 实回 13）');
     closeSiteEvent();
     lastBuffSig = ''; syncBuffBar();
     assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-bloodrage"] .buff-badge').textContent === '+30%'
@@ -4654,12 +4654,12 @@ async function visualChecks() {
     siteEvent.offerId = 'glasscannon'; renderSiteEventPanel();
     const v170GcDt0 = stats.damageTaken, v170GcMove0 = stats.moveSpeed, v170GcSregen0 = stats.shieldRegenMul;
     document.querySelector('#merchant-items [data-mact="pickpact"]').click();
-    assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.80 * 0.80) < 1e-9
-      && Math.abs(squadMaxHp - 64) < 1e-6 && squadHp <= 64 + 1e-6
+    assert(squad.altarPacts.glasscannon === true && Math.abs(stats.maxHp - 0.80 * 0.85) < 1e-9
+      && Math.abs(squadMaxHp - 68) < 1e-6 && squadHp <= 68 + 1e-6
       && Math.abs(stats.gunDamageMul - 1.6) < 1e-9 && Math.abs(altarDamageMul() - 1) < 1e-9
-      && Math.abs(stats.damageTaken - v170GcDt0 * 1.10) < 1e-9 && Math.abs(stats.moveSpeed - v170GcMove0 * 0.9) < 1e-9
-      && Math.abs(stats.shieldRegenMul - v170GcSregen0 * 0.65) < 1e-9,
-      'V1.71 / V1.91 血契「玻璃大炮」：枪械伤害 +60%（×1.6，旧 +80%；不进全局乘区）；副作用 上限 -20%（80 → 64）/ 受伤 +10% / 移速 -10% / 护盾恢复 -35%');
+      && Math.abs(stats.damageTaken - v170GcDt0 * 1.08) < 1e-9 && Math.abs(stats.moveSpeed - v170GcMove0 * 0.95) < 1e-9
+      && Math.abs(stats.shieldRegenMul - v170GcSregen0 * 0.75) < 1e-9,
+      'V1.71 / V1.91 血契「玻璃大炮」：枪械伤害 +60%（×1.6，旧 +80%；不进全局乘区）；副作用 上限 -15%（80 → 68，旧 -20%）/ 受伤 +8%（旧 +10%）/ 移速 -5%（旧 -10%）/ 护盾恢复 -25%（旧 -35%）');
     weapons = []; addWeapon('shotgun');
     const v170Gun = weapons[weapons.length - 1];
     const v170GunBase = WEAPON_DEFS[v170Gun.type].dmg * v170Gun.dmgMul * stats.bulletDamage;
@@ -4669,7 +4669,7 @@ async function visualChecks() {
       'V1.70 / V1.91 玻璃大炮：武器开火子弹伤害 ×1.6（枪械专属，全局乘区不变）');
     squad.shieldMax = 40; squad.shield = 0; squad.shieldRegenTimer = 0;
     updateShield(1);
-    assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.65) < 1e-6, 'V1.71 玻璃大炮副作用：护盾恢复速度 -35%（1 秒回 5.85 而不是 9）');
+    assert(Math.abs(squad.shield - CFG.shieldRegenRate * 0.75) < 1e-6, 'V1.71 / V1.91 玻璃大炮副作用：护盾恢复速度 -25%（1 秒回 6.75；旧 -35% 回 5.85）');
     closeSiteEvent();
     lastBuffSig = ''; syncBuffBar();
     assert(document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-glasscannon"] .buff-badge').textContent === '+60%'
@@ -4690,11 +4690,11 @@ async function visualChecks() {
     const v173Dt0 = stats.damageTaken, v173Heal0 = stats.healMul, v173Delay0 = stats.shieldRegenDelayMul;
     document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     assert(squad.altarPacts.grit === true && activeForestBuffs().includes('pact-grit')
-      && Math.abs(stats.damageTaken - v173Dt0 * 1.2) < 1e-9
+      && Math.abs(stats.damageTaken - v173Dt0 * 1.15) < 1e-9
       && stats.shieldMaxMul === 0 && squad.shieldMax === 0 && squad.shield === 0
       && stats.invulnDuration === 0 && squad.invulnT === 0
       && Math.abs(stats.healMul - v173Heal0) < 1e-9 && Math.abs(stats.shieldRegenDelayMul - v173Delay0) < 1e-9,
-      'V1.73 愈战愈勇副作用：易伤体质（受伤 +20%）、护盾上限 -100%（清空且无法再获得）、无法获得无敌时间；不再扣治疗 / 回盾等待');
+      'V1.73 / V1.91 愈战愈勇副作用：易伤体质（受伤 +15%，旧 +20%）、护盾上限 -100%（清空且无法再获得）、无法获得无敌时间；不再扣治疗 / 回盾等待');
     assert(Math.abs(squadMaxHp - 80) < 1e-6 && Math.abs(squadHp - 80) < 1e-6, '祭坛先扣 20% 上限（100 → 80）');
     assert(Math.abs(altarDamageMul() - 1.0) < 1e-9, 'V1.73 愈战愈勇：移除满血 -20%，满血时全局伤害 ×1.0');
     squadHp = 40;
@@ -4712,12 +4712,12 @@ async function visualChecks() {
     assert(Math.abs(squadHp - 30) < 1e-6, 'V1.73 愈战愈勇：不再有治疗效果 -60%（20 点治疗实回 20）');
     squadHp = 80;
     damageSoldier(soldiers[0], 10);
-    assert(Math.abs((80 - squadHp) - 12) < 1e-6, 'V1.73 愈战愈勇：易伤体质使受到的伤害 +20%（10 → 12）');
+    assert(Math.abs((80 - squadHp) - 11.5) < 1e-6, 'V1.73 / V1.91 愈战愈勇：易伤体质使受到的伤害 +15%（10 → 11.5；旧 +20% 为 12）');
     squadHp = 80;
     squad.invulnT = 0.5;   // 即使外部给到无敌也会被清（无法获得无敌时间）
     squad.invulnT = 0;
     damageSoldier(soldiers[0], 10); damageSoldier(soldiers[0], 10);
-    assert(Math.abs((80 - squadHp) - 24) < 1e-6, 'V1.73 愈战愈勇：无法获得无敌时间，连续受击不触发受伤免疫');
+    assert(Math.abs((80 - squadHp) - 23) < 1e-6, 'V1.73 愈战愈勇：无法获得无敌时间，连续受击不触发受伤免疫');
     enemies = []; enemyBullets = []; bullets = [];
     closeSiteEvent();
     // 后续不再出现护盾 / 受伤无敌相关卡牌，商人也不卖护盾，原子守护不可选
@@ -4771,8 +4771,8 @@ async function visualChecks() {
     assert(squadHp === 1 && squad.lastStandT === LAST_STAND.dur && squad.lastStandUsed === true,
       'V1.71 背水一战：受到致命伤害时触发，生命立刻锁定为 1（锁血 0.8 秒）且本局仅此一次');
     assert(squad.shield === 0 && squad.noShieldT === LAST_STAND.shieldLock && squad.noHealT === LAST_STAND.healLock
-      && LAST_STAND.shieldLock === 4 && LAST_STAND.healLock === 2,
-      'V1.71 背水一战副作用：触发瞬间清空护盾（30 → 0），4 秒内不回复护盾、2 秒内无法回复生命');
+      && LAST_STAND.shieldLock === 3 && LAST_STAND.healLock === 1.5,
+      'V1.71 / V1.91 背水一战副作用：触发瞬间清空护盾（30 → 0），3 秒内不回复护盾、1.5 秒内无法回复生命（旧 4s / 2s）');
     const v170G = enemies[0], v170L = enemies[1], v170B = enemies[2], v170Far = enemies[3];
     const v170GKb = Math.hypot(v170G.kbx, v170G.kby), v170BKb = Math.hypot(v170B.kbx, v170B.kby);
     assert(v170G.kbx > 0 && v170L.kbx < 0 && v170G.kbT === 1 && v170G.kbx === LAST_STAND.knock,
@@ -4801,10 +4801,10 @@ async function visualChecks() {
     squad.lastStandT = 0;
     squadHp = 1;
     healAll(1);
-    assert(squadHp === 1 && squad.noHealT > 0, 'V1.71 背水一战副作用：触发后 2 秒内禁疗（治疗包 / 回血都不生效）');
+    assert(squadHp === 1 && squad.noHealT > 0, 'V1.71 / V1.91 背水一战副作用：触发后 1.5 秒内禁疗（治疗包 / 回血都不生效）');
     squad.shield = 0; squad.shieldRegenTimer = 0;
     updateShield(1);
-    assert(squad.shield === 0 && squad.noShieldT > 0, 'V1.71 背水一战副作用：4 秒回盾停滞期间护盾不回复');
+    assert(squad.shield === 0 && squad.noShieldT > 0, 'V1.71 / V1.91 背水一战副作用：3 秒回盾停滞期间护盾不回复');
     squad.noShieldT = 0;
     updateShield(1);
     assert(Math.abs(squad.shield - CFG.shieldRegenRate) < 1e-6, 'V1.70 背水一战副作用：回盾停滞结束后恢复正常回盾');
@@ -4903,28 +4903,32 @@ async function visualChecks() {
     gainCoins(100);
     assert(Math.abs(runCoins - 120) < 1e-6 && Math.abs(runCoinsEarned - 120) < 1e-6,
       'V1.71 赏金猎人：金币获取 +20%（100 → 120）');
-    // V1.91：每 1000 累计金币 +1% 全局伤害（旧 500）；每 1000 累计金币 +1% 易伤
+    // V1.91：每 1000 累计金币 +1% 全局伤害（旧 500）；V1.91 续：易伤放缓到每 2000 累计金币 +1%（旧 1000）
     runCoinsEarned = 1250;
-    assert(Math.abs(bountyDmgBonus() - 0.01) < 1e-9 && Math.abs(bountyVulnBonus() - 0.01) < 1e-9
+    assert(Math.abs(bountyDmgBonus() - 0.01) < 1e-9 && bountyVulnBonus() === 0
       && Math.abs(altarDamageMul() - 1.01) < 1e-9,
-      'V1.71 / V1.91 赏金猎人：累计 1250 金币 → 全局伤害 +1%（每 1000 金币 +1%，旧 500）、易伤 +1%');
+      'V1.71 / V1.91 赏金猎人：累计 1250 金币 → 全局伤害 +1%（每 1000 金币 +1%，旧 500）；易伤未触发（每 2000 金币 +1%）');
+    runCoinsEarned = 2500;
+    assert(Math.abs(bountyDmgBonus() - 0.02) < 1e-9 && Math.abs(bountyVulnBonus() - 0.01) < 1e-9
+      && Math.abs(altarDamageMul() - 1.02) < 1e-9,
+      'V1.71 / V1.91 赏金猎人：累计 2500 金币 → 全局伤害 +2%、易伤 +1%（每 2000 金币，旧 1000 时为 +2%）');
     spawnEnemy('grunt', squad.x + 80, squad.y);
     const v171BountyDummy = enemies[enemies.length - 1];
     v171BountyDummy.hp = v171BountyDummy.maxHp = 10000; v171BountyDummy.shield = 0; v171BountyDummy.shieldMax = 0;
     hitEnemy(v171BountyDummy, 100, 0, 0);
-    assert(Math.abs((10000 - v171BountyDummy.hp) - 101) < 1e-6, 'V1.71 / V1.91 赏金猎人：hitEnemy 100 点伤害实扣 101（+1%）');
+    assert(Math.abs((10000 - v171BountyDummy.hp) - 102) < 1e-6, 'V1.71 / V1.91 赏金猎人：hitEnemy 100 点伤害实扣 102（累计 2500 金币 +2%）');
     enemies = [];
     squadHp = 50; squadMaxHp = 80; squad.invulnT = 0; squad.shield = 0;
     damageSoldier(soldiers[0], 20);
-    assert(Math.abs(squadHp - (50 - 20 * 1.01)) < 1e-6, 'V1.71 赏金猎人副作：累计 1250 金币 → 受到伤害 +1%（20 → 20.2）');
-    // 状态：角标 +1%、详情写明累计金币与易伤
+    assert(Math.abs(squadHp - (50 - 20 * 1.01)) < 1e-6, 'V1.71 / V1.91 赏金猎人副作：累计 2500 金币 → 受到伤害 +1%（20 → 20.2）');
+    // 状态：角标 +2%、详情写明累计金币与易伤
     lastBuffSig = ''; buffDetailId = ''; lastBuffDetailKey = null; syncBuffBar();
     const v171BountyBtn = document.getElementById('buff-bar').querySelector('.buff-btn[data-buff="pact-bounty"]');
-    assert(v171BountyBtn && v171BountyBtn.querySelector('.buff-badge').textContent === '+1%',
-      'V1.71 / V1.91 赏金猎人状态：Buff 角标显示当前全局伤害加成 +1%');
+    assert(v171BountyBtn && v171BountyBtn.querySelector('.buff-badge').textContent === '+2%',
+      'V1.71 / V1.91 赏金猎人状态：Buff 角标显示当前全局伤害加成 +2%');
     buffDetailId = 'pact-bounty'; syncBuffBar();
-    assert(document.getElementById('buff-detail').textContent.includes('累计金币 1250')
-      && document.getElementById('buff-detail').textContent.includes('全局伤害 +1%')
+    assert(document.getElementById('buff-detail').textContent.includes('累计金币 2500')
+      && document.getElementById('buff-detail').textContent.includes('全局伤害 +2%')
       && document.getElementById('buff-detail').textContent.includes('受到伤害 +1%'),
       'V1.71 / V1.91 赏金猎人状态：详情实时显示累计金币 / 增伤 / 易伤');
     buffDetailId = ''; lastBuffDetailKey = null; lastBuffSig = ''; syncBuffBar();
@@ -5145,7 +5149,7 @@ async function visualChecks() {
     meta.runs = { standard: null, endless: null }; state = 'playing';
 
     // ==================== V1.73：饮血体质 / 祭坛换武器与专属武器 / 存档分离 / 索敌统一 / 宠物范围 / 去小数等 ====================
-    // 1) 血契「饮血体质」：最大生命 -33%，额外吸血 +10%（V1.74 推荐值）；<20% 渴血 10s（吸血翻倍）；未回 70% → 虚弱 6s（禁疗 + 易伤）；60s 冷却
+    // 1) 血契「饮血体质」：最大生命 -25%（V1.91：-33% → -25%），额外吸血 +10%（V1.74 推荐值）；<20% 渴血 10s（吸血翻倍）；未回 70% → 虚弱 5s（禁疗 + 易伤 15%）；60s 冷却
     visualSetup(); reset(20261220); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; obstacles = []; terrains = []; chests = []; bossKills = 0; weapons = [];
     squadHp = squadMaxHp = 100;
@@ -5155,9 +5159,9 @@ async function visualChecks() {
     siteEvent.offerId = 'bloodbond'; renderSiteEventPanel();
     document.querySelector('#merchant-items [data-mact="pickpact"]').click();
     assert(squad.altarPacts.bloodbond === true && activeForestBuffs().includes('pact-bloodbond')
-      && Math.abs(stats.maxHp - 0.536) < 1e-9 && Math.abs(squadMaxHp - 53.6) < 1e-6
+      && Math.abs(stats.maxHp - 0.8 * 0.75) < 1e-9 && Math.abs(squadMaxHp - 60) < 1e-6
       && Math.abs(stats.lifesteal - 0.10) < 1e-9 && Math.abs(lifestealOf() - 0.10) < 1e-9,
-      'V1.73 饮血体质：祭坛扣 20% 后再 -33% 最大生命（100 → 80 → 53.6），攻击额外 +10% 吸血');
+      'V1.73 / V1.91 饮血体质：祭坛扣 20% 后再 -25% 最大生命（100 → 80 → 60，旧 -33% 为 53.6），攻击额外 +10% 吸血');
     closeSiteEvent();
     squadHp = squadMaxHp * 0.15;
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 1 / 60));
@@ -5176,13 +5180,13 @@ async function visualChecks() {
     assert(squad.thirstT > 0, 'V1.73 饮血体质：冷却结束后可再次进入渴血');
     squadHp = squadMaxHp * 0.4;
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 10.1));
-    assert(squad.thirstT === 0 && Math.abs(squad.weakT - 6) < 0.05 && squad.thirstCd > 40,
-      'V1.73 饮血体质虚弱：渴血 10 秒内未回到 70% 生命 → 进入 6 秒虚弱（冷却仍在走）');
+    assert(squad.thirstT === 0 && Math.abs(squad.weakT - 5) < 0.05 && squad.thirstCd > 40,
+      'V1.73 / V1.91 饮血体质虚弱：渴血 10 秒内未回到 70% 生命 → 进入 5 秒虚弱（旧 6 秒；冷却仍在走）');
     const v173bHp0 = squadHp;
     healSquad(20);
     assert(Math.abs(squadHp - v173bHp0) < 1e-9, 'V1.73 饮血体质虚弱：禁疗（治疗不生效）');
     damageSoldier(soldiers[0], 10);
-    assert(Math.abs((v173bHp0 - squadHp) - 12) < 1e-6, 'V1.73 饮血体质虚弱：受到伤害 +20%（10 → 12）');
+    assert(Math.abs((v173bHp0 - squadHp) - 11.5) < 1e-6, 'V1.73 / V1.91 饮血体质虚弱：受到伤害 +15%（10 → 11.5；旧 +20% 为 12）');
     syncBuffBar();
     assert(buffLiveStatus('pact-bloodbond').state === 'debuff' && buffLiveStatus('pact-bloodbond').badge === '虚弱'
       && document.querySelector('#buff-bar .buff-btn[data-buff="pact-bloodbond"] .buff-badge').textContent === '虚弱',
@@ -5191,7 +5195,7 @@ async function visualChecks() {
     squadHp = squadMaxHp * 0.1;
     withCtx(activePlayer, () => updatePlayerCombat(activePlayer, 1 / 60));
     assert(squad.weakT === 0 && squad.thirstT === 0 && squad.thirstCd > 0,
-      'V1.73 饮血体质：虚弱 6 秒后结束；冷却期间再次低于 20% 不会立刻再触发渴血');
+      'V1.73 / V1.91 饮血体质：虚弱 5 秒后结束；冷却期间再次低于 20% 不会立刻再触发渴血');
     enemies = [];
     spawnEnemy('grunt', squad.x + 80, squad.y, { affixes: [] });
     const v173bDummy = enemies[0];
@@ -7972,16 +7976,17 @@ async function visualChecks() {
       'V1.86 祭坛：新增兽王誓约 / 兽群血契 / 荆棘血契，并按标签列出');
     siteEvent.pickMode = true; siteEvent.offerId = 'beastmaster';
     const v186SumD0 = stats.summonDamage, v186BulD0 = stats.bulletDamage;
-    assert(chooseAltarPact('beastmaster') && stats.summonDamage > v186SumD0 && stats.bulletDamage < v186BulD0,
-      'V1.86 血契·兽王誓约：召唤物伤害 +40% / 武器伤害 -20%');
+    assert(chooseAltarPact('beastmaster') && Math.abs(stats.summonDamage / v186SumD0 - 1.3) < 1e-9 && Math.abs(stats.bulletDamage / v186BulD0 - 0.8) < 1e-9,
+      'V1.86 / V1.91 血契·兽王誓约：召唤物伤害 +30%（旧 +40%）/ 武器伤害 -20%');
     siteEvent.pickMode = true; siteEvent.offerId = 'pack';
     const v186PackD0 = stats.petDamage, v186PackCd0 = pet.skills.breath.cdMul, v186PackHp0 = stats.maxHp;
-    assert(chooseAltarPact('pack') && stats.petDamage > v186PackD0 && pet.skills.breath.cdMul < v186PackCd0 && stats.maxHp < v186PackHp0,
-      'V1.86 血契·兽群血契：宠物伤害 +40% / 技能冷却 -15% / 最大生命 -15%');
+    assert(chooseAltarPact('pack') && Math.abs(stats.petDamage - v186PackD0 - 0.3) < 1e-9
+      && Math.abs(pet.skills.breath.cdMul / v186PackCd0 - 0.9) < 1e-9 && Math.abs(stats.maxHp / v186PackHp0 - 0.85) < 1e-9,
+      'V1.86 / V1.91 血契·兽群血契：宠物伤害 +30%（旧 +40%）/ 技能冷却 -10%（旧 -15%）/ 最大生命 -15%');
     siteEvent.pickMode = true; siteEvent.offerId = 'bramble';
     const v186Th0 = stats.thorns || 0, v186Heal0 = stats.healMul;
-    assert(chooseAltarPact('bramble') && Math.abs(stats.thorns - v186Th0 - 0.6) < 1e-9 && stats.healMul < v186Heal0,
-      'V1.86 血契·荆棘血契：反伤 +60% / 治疗 -25% / 最大生命 -10%');
+    assert(chooseAltarPact('bramble') && Math.abs(stats.thorns - v186Th0 - 0.45) < 1e-9 && stats.healMul < v186Heal0,
+      'V1.86 / V1.91 血契·荆棘血契：反伤 +45%（旧 +60%）/ 治疗 -25% / 最大生命 -10%');
     closeSiteEvent();
 
     // 6) 小小 / 大大巨人增强
@@ -8567,6 +8572,25 @@ async function visualChecks() {
     squadHp = 50;
     assert(Math.abs(altarDamageMul() - 1.3 * 1.4) < 1e-9,
       'V1.91 血契叠乘：狂血 + 愈战愈勇（半血）×1.82（旧 ×2.4）');
+    // 7b) V1.91 续：血契惩罚放宽 + 新血契效果下调
+    assert(LAST_STAND.shieldLock === 3 && LAST_STAND.healLock === 1.5 && GRIT_PACT.vuln === 0.15 && BOUNTY_PACT.vulnPer === 2000
+      && BLOODBOND_PACT.hpMul === 0.75 && BLOODBOND_PACT.weakDur === 5 && BLOODBOND_PACT.weakVuln === 0.15
+      && ALTAR_PACTS.find(p => p.id === 'lastStand').side.includes('-20%')
+      && ALTAR_PACTS.find(p => p.id === 'bloodrage').side.includes('+20%')
+      && ALTAR_PACTS.find(p => p.id === 'bloodrage').side.includes('-25%')
+      && ALTAR_PACTS.find(p => p.id === 'bloodrage').side.includes('-30%')
+      && ALTAR_PACTS.find(p => p.id === 'glasscannon').side.includes('-15%')
+      && ALTAR_PACTS.find(p => p.id === 'grit').side.includes('+15%')
+      && ALTAR_PACTS.find(p => p.id === 'bounty').side.includes('2000 金币')
+      && ALTAR_PACTS.find(p => p.id === 'bloodbond').side.includes('-25%'),
+      'V1.91 血契惩罚放宽：背水 移速 -20%·不回盾 3s·禁疗 1.5s / 狂血 +20%·-25%·-30% / 玻璃大炮 -15%·+8%·-5%·-25% / 愈战愈勇 易伤 +15% / 赏金 易伤每 2000 金币 / 饮血 -25%·虚弱 5s·+15%');
+    assert(ALTAR_PACTS.find(p => p.id === 'beastmaster').desc.includes('+30%')
+      && ALTAR_PACTS.find(p => p.id === 'pack').desc.includes('+30%')
+      && ALTAR_PACTS.find(p => p.id === 'pack').desc.includes('-10%')
+      && ALTAR_PACTS.find(p => p.id === 'bramble').desc.includes('45%')
+      && ALTAR_PACTS.find(p => p.id === 'pack').side.includes('-15%')
+      && ALTAR_PACTS.find(p => p.id === 'bramble').side.includes('-25%'),
+      'V1.91 新血契效果下调：兽王誓约 +40%→+30% / 兽群血契 +40%→+30%、冷却 -15%→-10% / 荆棘血契 60%→45%（副作用不变）');
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
