@@ -1990,37 +1990,39 @@ const POWER_DEFS = Object.assign({}, ELEMENT_DEFS, SUMMON_DEFS);
 // 局外养成路线见 PET_TREES：普攻强化 + 3 个技能节点（等级前置），技能本体在局内攒满能量才释放。
 // V1.28：宠物定位为「辅助」—— 普攻与技能基础值整体下调约 40%（见 docs/需求方案.md 4.4 的实测 DPS）。
 // V1.86：按宠物定位重设攻击范围 —— 龙蛋中距离（喷火 240）、火焰精灵远距离（火球 380）、雷电虫最远（雷电 420）、冰冻精灵近距离控场（320）
+// V1.91：宠物基础数值略微加强（普攻伤害 5/4/4/4 → 6/5/5/5，约 +20%~25%）
 const PET_DEFS = {
-  dragon:  { name: '龙蛋',     elem: 'fire',      dmg: 5, range: 340, shootInterval: 1.0,  bulletSpeed: 420, color: '#ff8a5c', burnDps: 4, burnTime: 1 },
-  fairy:   { name: '火焰精灵', elem: 'fire',      dmg: 4, range: 380, shootInterval: 0.6,  bulletSpeed: 460, color: '#ffb347', burnDps: 3, burnTime: 0.8 },
-  thunder: { name: '雷电虫',   elem: 'lightning', dmg: 4, range: 420, shootInterval: 0.85, bulletSpeed: 520, color: '#9de0ff', chainMax: 2, chainFalloff: 0.6, stunChance: 0.25, stunTime: 0.45 },
-  frost:   { name: '冰冻精灵', elem: 'ice',       dmg: 4, range: 320, shootInterval: 0.9,  bulletSpeed: 440, color: '#8fe3ff', slowMul: 0.6, slowTime: 1.6, freezeChance: 0.12, freezeTime: 0.9 },
+  dragon:  { name: '龙蛋',     elem: 'fire',      dmg: 6, range: 340, shootInterval: 1.0,  bulletSpeed: 420, color: '#ff8a5c', burnDps: 4, burnTime: 1 },
+  fairy:   { name: '火焰精灵', elem: 'fire',      dmg: 5, range: 380, shootInterval: 0.6,  bulletSpeed: 460, color: '#ffb347', burnDps: 3, burnTime: 0.8 },
+  thunder: { name: '雷电虫',   elem: 'lightning', dmg: 5, range: 420, shootInterval: 0.85, bulletSpeed: 520, color: '#9de0ff', chainMax: 2, chainFalloff: 0.6, stunChance: 0.25, stunTime: 0.45 },
+  frost:   { name: '冰冻精灵', elem: 'ice',       dmg: 5, range: 320, shootInterval: 0.9,  bulletSpeed: 440, color: '#8fe3ff', slowMul: 0.6, slowTime: 1.6, freezeChance: 0.12, freezeTime: 0.9 },
 };
 
 // 宠物技能（每只 3 个，局外「天赋树加点解锁」）
 // V1.28 起**不再按 CD 到点就放**：宠物普攻命中会积攒「能量」，能量攒满后按「大招 → 技能2 → 技能1」的
 //   优先级释放第一个不在 CD 的技能（CD 保留，作为「同一技能别连着放」的下限）。
 // req = 解锁所需宠物等级；dmg 只是基准值，实际伤害走「宠物乘区」，所以不会抢武器的主输出
+// V1.91 宠物技能增强：大幅提升持续时间 / 范围；单体伤害技能提高基础伤害倍率（火球 13→18 / 连锁闪电 12→18·弹跳 4→5 / 雷暴 14→20）
 const PET_SKILLS = {
   dragon: [
-    { id: 'breath',  name: '喷火',   req: 3,  cd: 7,  dmg: 3, burnDps: 4,  range: 240, arc: 0.62, dur: 2.4, tick: 0.3, desc: '宠物朝敌人持续喷出扇形火焰（跟着宠物并平滑转向目标）：2.4 秒内每 0.3 秒对范围内敌人造成火焰伤害并点燃' },
-    { id: 'cyclone', name: '火龙卷', req: 6,  cd: 13, dmg: 17, burnDps: 5,  range: 300, r: 135, dur: 2.6, pull: 95, desc: '在敌人脚下卷起火焰漩涡：把周围敌人吸向中心（聚怪），并造成一次燃烧伤害与持续点燃' },
-    { id: 'awe',     name: '龙威',   req: 10, cd: 30, r: 260, dur: 6, tick: 2, vuln: 0.5, desc: '大招：周期性威慑周围敌人并标记它们，宠物与玩家对被标记的敌人造成 1.5 倍伤害' },
+    { id: 'breath',  name: '喷火',   req: 3,  cd: 7,  dmg: 3, burnDps: 4,  range: 320, arc: 0.62, dur: 3.6, tick: 0.3, desc: '宠物朝敌人持续喷出扇形火焰（跟着宠物并平滑转向目标）：3.6 秒内每 0.3 秒对范围内敌人造成火焰伤害并点燃（射程 320）' },
+    { id: 'cyclone', name: '火龙卷', req: 6,  cd: 13, dmg: 17, burnDps: 5,  range: 300, r: 180, dur: 3.6, pull: 110, desc: '在敌人脚下卷起火焰漩涡：把周围敌人吸向中心（聚怪），并造成一次燃烧伤害与持续点燃（半径 180、持续 3.6 秒）' },
+    { id: 'awe',     name: '龙威',   req: 10, cd: 30, r: 340, dur: 8, tick: 2, vuln: 0.5, desc: '大招：周期性威慑周围敌人并标记它们，宠物与玩家对被标记的敌人造成 1.5 倍伤害（半径 340、持续 8 秒）' },
   ],
   fairy: [
-    { id: 'fireball', name: '火球',   req: 3,  cd: 5,  dmg: 13, range: 380, burnDps: 4, aoe: 90, desc: '甩出一枚火球，落点小范围爆炸并点燃' },
-    { id: 'lava',     name: '熔岩',   req: 6,  cd: 10, dmg: 4,  range: 360, burnDps: 4, r: 95, dur: 6, tick: 0.5, desc: '在目标敌人脚下铺开熔岩，持续 6 秒：每 0.5 秒造成火焰伤害并点燃' },
-    { id: 'meteor',   name: '豪火球', req: 10, cd: 30, dmg: 24, range: 400, burnDps: 6, r: 165, desc: '大招：从空中砸下大火球，落点大范围一次性火焰爆炸并点燃' },
+    { id: 'fireball', name: '火球',   req: 3,  cd: 5,  dmg: 18, range: 440, burnDps: 4, aoe: 120, desc: '甩出一枚火球，落点 120 半径爆炸并点燃（伤害 18）' },
+    { id: 'lava',     name: '熔岩',   req: 6,  cd: 10, dmg: 4,  range: 360, burnDps: 4, r: 125, dur: 8, tick: 0.5, desc: '在目标敌人脚下铺开熔岩，持续 8 秒：每 0.5 秒造成火焰伤害并点燃（半径 125）' },
+    { id: 'meteor',   name: '豪火球', req: 10, cd: 30, dmg: 30, range: 400, burnDps: 6, r: 210, desc: '大招：从空中砸下大火球，落点半径 210 一次性火焰爆炸并点燃（伤害 30）' },
   ],
   thunder: [
-    { id: 'chain', name: '连锁闪电', req: 3,  cd: 6,  dmg: 12, range: 400, jumps: 4, jumpFalloff: 0.7, stunChance: 0.4, stunTime: 0.6, desc: '向最近敌人放出一道连锁闪电，在最多 4 个敌人之间弹跳（每跳伤害 ×0.7），命中后 40% 概率麻痹 0.6s' },
-    { id: 'field', name: '雷电场',   req: 6,  cd: 12, dmg: 4,  r: 160, dur: 4, tick: 0.5, slowMul: 0.5, slowTime: 0.8, stunChance: 0.25, stunTime: 0.4, desc: '自身周围张开电圈（跟着部队走），持续 4 秒：每 0.5 秒造成电击伤害并减速 50%，每次有 25% 概率麻痹 0.4s' },
-    { id: 'storm', name: '雷暴',     req: 10, cd: 30, dmg: 14, r: 80, strikes: 10, span: 340, stunChance: 0.35, stunTime: 0.6, desc: '大招：在周围连续落下 10 道雷，每道小范围电击伤害并有 35% 概率麻痹 0.6s' },
+    { id: 'chain', name: '连锁闪电', req: 3,  cd: 6,  dmg: 18, range: 460, jumps: 5, jumpFalloff: 0.75, stunChance: 0.4, stunTime: 0.6, desc: '向最近敌人放出一道连锁闪电（伤害 18），在最多 5 个敌人之间弹跳（每跳伤害 ×0.75），命中后 40% 概率麻痹 0.6s' },
+    { id: 'field', name: '雷电场',   req: 6,  cd: 12, dmg: 4,  r: 210, dur: 5.5, tick: 0.5, slowMul: 0.5, slowTime: 0.8, stunChance: 0.25, stunTime: 0.4, desc: '自身周围张开电圈（跟着部队走），持续 5.5 秒：每 0.5 秒对半径 210 内敌人造成电击伤害并减速 50%，每次有 25% 概率麻痹 0.4s' },
+    { id: 'storm', name: '雷暴',     req: 10, cd: 30, dmg: 20, r: 100, strikes: 10, span: 420, stunChance: 0.35, stunTime: 0.6, desc: '大招：在周围 420 范围内连续落下 10 道雷，每道半径 100、伤害 20，并有 35% 概率麻痹 0.6s' },
   ],
   frost: [
-    { id: 'nova',   name: '霜冻新星', req: 3,  cd: 8,  dmg: 10, r: 180, freezeTime: 1.5, desc: '自身周围炸开寒潮：范围冰霜伤害并冻结敌人 1.5s' },
-    { id: 'chill',  name: '冰霜领域', req: 6,  cd: 12, dmg: 4,  range: 300, r: 150, dur: 5, tick: 0.5, slowMul: 0.45, slowTime: 1.0, freezeChance: 0.12, freezeTime: 1.0, desc: '在敌人脚下铺开寒冰地带，持续 5 秒：每 0.5 秒造成冰霜伤害并减速 55%，每次有 12% 概率冻结 1s（≈每 1.5 秒 32%）' },
-    { id: 'zero',   name: '绝对零度', req: 10, cd: 30, dmg: 18, r: 320, freezeTime: 2.5, vuln: 0.3, dur: 6, desc: '大招：大范围冻结敌人 2.5s，并让它们 6 秒内受到的伤害提高 30%' },
+    { id: 'nova',   name: '霜冻新星', req: 3,  cd: 8,  dmg: 10, r: 240, freezeTime: 2.0, desc: '自身周围炸开寒潮：半径 240 冰霜伤害并冻结敌人 2s' },
+    { id: 'chill',  name: '冰霜领域', req: 6,  cd: 12, dmg: 4,  range: 300, r: 200, dur: 6.5, tick: 0.5, slowMul: 0.45, slowTime: 1.0, freezeChance: 0.12, freezeTime: 1.0, desc: '在敌人脚下铺开寒冰地带（半径 200），持续 6.5 秒：每 0.5 秒造成冰霜伤害并减速 55%，每次有 12% 概率冻结 1s（≈每 1.5 秒 32%）' },
+    { id: 'zero',   name: '绝对零度', req: 10, cd: 30, dmg: 18, r: 400, freezeTime: 3.0, vuln: 0.3, dur: 8, desc: '大招：半径 400 大范围冻结敌人 3s，并让它们 8 秒内受到的伤害提高 30%' },
   ],
 };
 
@@ -2028,18 +2030,19 @@ const PET_SKILLS = {
 const PET_BREATH_TURN = 3.2;
 
 // ==================== 宠物养成（局外） ====================
+// V1.91：宠物后续养成数值大幅上调（技能节点每点：冷却 -8%→-12%、伤害 +15%→+25%、范围/持续 +10%→+18%、无范围/无持续补偿 +10%→+18%）
 const PET_DEV_CFG = {
   lvMax: 20,
   starMax: 5,
   shardPerStar: 10,     // 升 1 星所需碎片
   expPerDmg: 0.1,       // 宠物造成 10 点伤害 = 1 点熟练度
   skillMax: 3,          // 每个技能节点最多投 3 点
-  cdPerPoint: 0.08,     // 技能节点：每点冷却 -8%
-  powerPerPoint: 0.15,  // 技能节点：每点效果（伤害）+15%
-  rangePerPoint: 0.10,  // V1.73：带范围的技能——每点范围 / 半径 / 扇形距离 +10%
-  nonRangePerPoint: 0.10, // V1.73：无范围技能补偿——每点额外伤害 +10%
-  durationPerPoint: 0.10, // V1.85：带持续时间的技能——每点持续时间 +10%（含冻结 / 易伤时长）
-  nonDurationPerPoint: 0.10, // V1.85：无持续时间技能（火球 / 豪火球 / 雷暴 / 连锁闪电）补偿——每点额外伤害 +10%
+  cdPerPoint: 0.12,     // 技能节点：每点冷却 -12%（V1.91：-8% → -12%）
+  powerPerPoint: 0.25,  // 技能节点：每点效果（伤害）+25%（V1.91：+15% → +25%）
+  rangePerPoint: 0.18,  // V1.73：带范围的技能——每点范围 / 半径 / 扇形距离 +18%（V1.91：+10% → +18%）
+  nonRangePerPoint: 0.18, // V1.73：无范围技能补偿——每点额外伤害 +18%（V1.91：+10% → +18%）
+  durationPerPoint: 0.18, // V1.85：带持续时间的技能——每点持续时间 +18%（含冻结 / 易伤时长；V1.91：+10% → +18%）
+  nonDurationPerPoint: 0.18, // V1.85：无持续时间技能补偿——每点额外伤害 +18%（V1.91：+10% → +18%）
   chargeMax: 100,       // 技能能量上限：攒满才释放（V1.28 充能制）
   chargePerHit: 10,     // 宠物普攻每命中 1 个敌人积攒的能量（弹跳 / 贯穿的多目标会攒得更快）
 };
@@ -2073,10 +2076,10 @@ function petSkillHasArea(sk) {
 function petSkillHasDuration(sk) {
   return !!(sk && (sk.dur || sk.freezeTime));
 }
-// 局内「强化 +25%」卡（skillMods.power）：伤害 / 范围 / 持续时间一起放大
+// 局内「强化 +40%」卡（skillMods.power）：伤害 / 范围 / 持续时间一起放大（V1.91：+25% → +40%）
 function petSkillModProc(sk) {
   const mod = (pet && pet.skillMods && pet.skillMods[sk.id]) || {};
-  return 1 + 0.25 * (mod.power || 0);
+  return 1 + 0.40 * (mod.power || 0);
 }
 function petSkillAreaMul(sk, st) {
   return petSkillHasArea(sk) ? (1 + PET_DEV_CFG.rangePerPoint * ((st && st.lv) || 0)) * petSkillModProc(sk) : 1;
@@ -2084,15 +2087,16 @@ function petSkillAreaMul(sk, st) {
 function petSkillDurationMul(sk, st) {
   return petSkillHasDuration(sk) ? (1 + PET_DEV_CFG.durationPerPoint * ((st && st.lv) || 0)) * petSkillModProc(sk) : 1;
 }
-// V1.85：专精描述按技能实际能力动态生成（范围 / 持续 / 对应补偿）
+// V1.85：专精描述按技能实际能力动态生成（范围 / 持续 / 对应补偿）；V1.91 数值直接读 PET_DEV_CFG
 function petSkillNodeDetail(sk) {
-  const bits = ['冷却 -8%', '伤害 +15%'];
-  bits.push(petSkillHasArea(sk) ? '范围 +10%' : '无范围补偿：额外伤害 +10%');
-  bits.push(petSkillHasDuration(sk) ? '持续 +10%' : '无持续补偿：额外伤害 +10%');
+  const pct = v => Math.round(v * 100);
+  const bits = [`冷却 -${pct(PET_DEV_CFG.cdPerPoint)}%`, `伤害 +${pct(PET_DEV_CFG.powerPerPoint)}%`];
+  bits.push(petSkillHasArea(sk) ? `范围 +${pct(PET_DEV_CFG.rangePerPoint)}%` : `无范围补偿：额外伤害 +${pct(PET_DEV_CFG.nonRangePerPoint)}%`);
+  bits.push(petSkillHasDuration(sk) ? `持续 +${pct(PET_DEV_CFG.durationPerPoint)}%` : `无持续补偿：额外伤害 +${pct(PET_DEV_CFG.nonDurationPerPoint)}%`);
   return bits.join(' / ');
 }
 function petTree(id) {
-  const atk = { id: 'atk', name: '基础强化', reqLv: 1, max: PET_DEV_CFG.skillMax, desc: '普攻伤害 +6% / 攻速 +5%（每点）' };
+  const atk = { id: 'atk', name: '基础强化', reqLv: 1, max: PET_DEV_CFG.skillMax, desc: '普攻伤害 +10% / 攻速 +8%（每点；V1.91：+6% / +5% → +10% / +8%）' };
   const nodes = (PET_SKILLS[id] || []).map(sk => ({
     id: sk.id, name: sk.name, reqLv: sk.req, max: PET_DEV_CFG.skillMax, skill: sk,
     desc: `专精：每点 ${petSkillNodeDetail(sk)}（局外选定并在局内解锁「${sk.name}」后生效）`,
@@ -3642,15 +3646,16 @@ function addPetTalent(id, branchId) {
 // 局外加成汇总：等级 + 升星 + 天赋树（普攻强化 + 技能节点）+ 词条
 function petBonus(id) {
   const d = petDev(id);
+  // V1.91：后续升级数值大幅上调 —— 等级伤害 +2%→+3%/级、攻速 每 3 级 +3%→+5%；星级伤害 +6%→+10%/星；基础强化节点 +6%/+5% → +10%/+8%
   const b = {
-    dmgMul: (1 + 0.02 * (d.lv - 1)) * (1 + 0.06 * (d.star - 1)),
-    rateMul: 1 + 0.03 * Math.floor((d.lv - 1) / 3),
+    dmgMul: (1 + 0.03 * (d.lv - 1)) * (1 + 0.10 * (d.star - 1)),
+    rateMul: 1 + 0.05 * Math.floor((d.lv - 1) / 3),
     extraShots: 0, rangeMul: 1, hitHeal: 0, killShield: 0, burnMul: 1, burnTimeMul: 1, igniteSpread: false,
     skillCdMul: 1, stunMul: 1, slowTimeMul: 1, freezeTimeMul: 1,
     skills: {},                                          // 已解锁技能：id → { lv, cdMul, power }
   };
   const atk = d.talents.atk || 0;
-  if (atk > 0) { b.dmgMul *= 1 + 0.06 * atk; b.rateMul *= 1 + 0.05 * atk; }
+  if (atk > 0) { b.dmgMul *= 1 + 0.10 * atk; b.rateMul *= 1 + 0.08 * atk; }
   (PET_SKILLS[id] || []).forEach(sk => {
     const p = d.talents[sk.id] || 0;                     // 0 点 = 该技能没有专精加成（技能本体在局内三选一）
     b.skills[sk.id] = {
@@ -4681,9 +4686,11 @@ function buildUpgradePool() {
     const pd = PET_DEFS[pet.type];
     // V1.54：宠物技能改为「局外先选定 → 局内抽到解锁卡后生效」；只出已选定那一个技能的解锁卡
     if (pet.skillPick) {
-      pool.push({ id: 'pet-dmg', name: `${pd.name}伤害 +30%`, desc: `${pd.name}伤害提升（同类相加；需先解锁宠物技能）`, weight: W_NORM, apply() { pet.dmgAdd = (pet.dmgAdd || 0) + 0.3; pet.dmgMul = (pet.baseMul || 1) * (1 + pet.dmgAdd); } });
+      // V1.91：宠物局内伤害卡 +30% → +40%
+      pool.push({ id: 'pet-dmg', name: `${pd.name}伤害 +40%`, desc: `${pd.name}伤害提升（同类相加；需先解锁宠物技能）`, weight: W_NORM, apply() { pet.dmgAdd = (pet.dmgAdd || 0) + 0.4; pet.dmgMul = (pet.baseMul || 1) * (1 + pet.dmgAdd); } });
     }
-    pool.push({ id: 'pet-speed', name: `${pd.name}攻速 +10%`, desc: `${pd.name}攻击更快`, weight: W_NORM, apply() { pet.rateMul *= 1.1; } });
+    // V1.91：宠物攻速卡 +10% → +15%
+    pool.push({ id: 'pet-speed', name: `${pd.name}攻速 +15%`, desc: `${pd.name}攻击更快`, weight: W_NORM, apply() { pet.rateMul *= 1.15; } });
     const skills = PET_SKILLS[pet.type] || [];
     if (!pet.skillPick) {
       const chosen = skills.find(sk => sk.id === pet.skillChosen) || skills[0];
@@ -4703,14 +4710,16 @@ function buildUpgradePool() {
       if (sk) {
         const mods = pet.skillMods[sk.id] || (pet.skillMods[sk.id] = { cd: 0, power: 0 });
         if (poolGate(mods.cd < 3)) {
+          // V1.91：技能冷却卡 -20% → -25%
           pool.push({
-            id: `pet-skill-cd-${sk.id}`, name: `${sk.name}·冷却 -20%`, desc: `${sk.name}冷却更短（每级 -20%，最多 3 级）`, weight: W_NORM,
+            id: `pet-skill-cd-${sk.id}`, name: `${sk.name}·冷却 -25%`, desc: `${sk.name}冷却更短（每级 -25%，最多 3 级）`, weight: W_NORM,
             apply() { mods.cd++; },
           });
         }
         if (poolGate(mods.power < 3)) {
+          // V1.91：技能强化卡 +25% → +40%
           pool.push({
-            id: `pet-skill-pow-${sk.id}`, name: `${sk.name}·强化 +25%`, desc: `${sk.name}的伤害 / 范围 / 持续 +25%（每级，最多 3 级）`, weight: W_NORM,
+            id: `pet-skill-pow-${sk.id}`, name: `${sk.name}·强化 +40%`, desc: `${sk.name}的伤害 / 范围 / 持续 +40%（每级，最多 3 级）`, weight: W_NORM,
             apply() { mods.power++; },
           });
         }
@@ -9949,13 +9958,14 @@ function petPowerOf(sk, st) {
   const lv = (st && st.lv) || 0;
   // V1.73：无范围技能（连锁闪电）在专精点上没有范围收益，改为每点额外伤害 +10% 作为补偿
   // V1.85：无持续时间技能（火球 / 豪火球 / 雷暴 / 连锁闪电）同样每点额外伤害 +10% 补偿；两项都没有则都吃
+  // V1.91：补偿比例提到 +18%/点、强化卡 +40%/层（与 PET_DEV_CFG 同源）
   const comp = (petSkillHasArea(sk) ? 1 : 1 + PET_DEV_CFG.nonRangePerPoint * lv)
     * (petSkillHasDuration(sk) ? 1 : 1 + PET_DEV_CFG.nonDurationPerPoint * lv);
-  return st.power * comp * (1 + 0.25 * (mod.power || 0));
+  return st.power * comp * (1 + 0.40 * (mod.power || 0));
 }
 function petCdOf(sk, st) {
   const mod = (pet.skillMods && pet.skillMods[sk.id]) || {};
-  return sk.cd * st.cdMul * Math.pow(0.8, mod.cd || 0);
+  return sk.cd * st.cdMul * Math.pow(0.75, mod.cd || 0);   // V1.91：局内冷却卡 -20% → -25%（每层 ×0.75）
 }
 // 宠物 ≫ 元素线的协同（V1.32 · 需求 8）：宠物自带元素（`PET_DEFS[].elem`），所以它理应也吃得到
 // 「该元素线自己的增伤」。元素伤害乘区（`stats.elementalDamage`）本来就在乘，这里补的是元素线**独占**的那部分：
@@ -11048,8 +11058,8 @@ const WINTER_RADIUS = 90, WINTER_HP = 0.25;           // 凛冬：同上
 const BLEED_TIME = 3;                                   // 割裂持续（每次命中刷新）
 const SCYTHE_BLEED_CHANCE = [0.20, 0.35, 0.50, 0.70];   // 割裂 1~4 层：命中触发概率
 const SCYTHE_BLEED_PCT = [0.35, 0.70, 1.05, 1.40];      // 割裂每秒伤害 = 镰刀单次伤害 × 该比例（V1.91：0.5/1/1.5/2 → 全部 -30%）
-const SCYTHE_REAP_DMG = [0.20, 0.35, 0.50, 0.70];       // 噬魂 1~4 层：对被割裂目标的额外伤害
-const SCYTHE_REAP_LEECH = [0.03, 0.05, 0.07, 0.10];     // 噬魂：命中被割裂目标的吸血比例
+const SCYTHE_REAP_DMG = [0.18, 0.30, 0.42, 0.55];       // 噬魂 1~4 层：对被割裂目标的额外伤害（V1.91：20/35/50/70% → 18/30/42/55%）
+const SCYTHE_REAP_LEECH = [0.02, 0.04, 0.06, 0.08];     // 噬魂：命中被割裂目标的吸血比例（V1.91：3/5/7/10% → 2/4/6/8%）
 const EXECUTE_HP = 0.15;                                // 死神降临：处决线（生命低于上限的该比例）
 const EXECUTE_HEAVY_HP = 0.06;                          // 精英 / Boss 在处决线以下改吃「生命上限 6%」的伤害
 const EXECUTE_CD = 2;                                   // 同一敌人两次处决判定的最小间隔

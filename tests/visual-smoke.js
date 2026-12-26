@@ -5387,33 +5387,34 @@ async function visualChecks() {
     meta.petDev.dragon = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { atk: 0, breath: 3, cyclone: 0, awe: 0 }, skillPick: 'breath' };
     startGame(); state = 'playing';
     assert(pet && Math.abs(pet.skills.breath.lv - 3) < 1e-9
-      && Math.abs(petBonus('dragon').skills.breath.rangeMul - 1.3) < 1e-9
+      && Math.abs(petBonus('dragon').skills.breath.rangeMul - (1 + 3 * PET_DEV_CFG.rangePerPoint)) < 1e-9
       && Math.abs(petPowerOf(PET_SKILLS.dragon[0], pet.skills.breath) - pet.skills.breath.power) < 1e-9
-      && Math.abs(pet.skills.breath.power - 1.45) < 1e-9,
-      'V1.73 宠物专精：带范围的技能范围倍率 1 + 0.10×点数（3 点 → ×1.3），伤害仍为 ×1.45');
+      && Math.abs(pet.skills.breath.power - (1 + 3 * PET_DEV_CFG.powerPerPoint)) < 1e-9,
+      'V1.73 / V1.91 宠物专精：带范围的技能范围倍率 1 + 0.18×点数（3 点 → ×1.54），伤害 ×1.75（V1.91：+10%/+15% → +18%/+25% 每点）');
     enemies = []; enemyBullets = []; bullets = []; petFx = [];
     spawnEnemy('elite', squad.x + 200, squad.y, { affixes: [] });
     const v173bBreathOk = castPetSkill(PET_SKILLS.dragon[0], pet.skills.breath);
     const v173bCone = petFx.find(f => f.kind === 'cone');
     assert(v173bBreathOk && v173bCone
-      && Math.abs(v173bCone.r - PET_SKILLS.dragon[0].range * (pet.rangeMul || 1) * 1.3) < 1e-9,
-      'V1.73 宠物技能范围：喷火扇形距离随专精放大（240 × 1.3 = 312）');
+      && Math.abs(v173bCone.r - PET_SKILLS.dragon[0].range * (pet.rangeMul || 1) * (1 + 3 * PET_DEV_CFG.rangePerPoint)) < 1e-9,
+      'V1.73 / V1.91 宠物技能范围：喷火扇形距离随专精放大（320 × 1.54 = 492.8）');
     meta.equipped.pet = 'frost';
     meta.petDev.frost = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { nova: 2 }, skillPick: 'nova' };
     startGame(); state = 'playing';
     enemies = []; enemyBullets = []; bullets = []; petFx = [];
     spawnEnemy('elite', squad.x + 60, squad.y, { affixes: [] });
     const v173bNovaOk = castPetSkill(PET_SKILLS.frost[0], pet.skills.nova);
-    assert(v173bNovaOk && petFx.some(f => f.kind === 'nova' && Math.abs(f.r - PET_SKILLS.frost[0].r * 1.2) < 1e-9),
-      'V1.73 宠物技能范围：霜冻新星半径随专精放大（2 点 ×1.2）');
+    assert(v173bNovaOk && petFx.some(f => f.kind === 'nova' && Math.abs(f.r - PET_SKILLS.frost[0].r * (1 + 2 * PET_DEV_CFG.rangePerPoint)) < 1e-9),
+      'V1.73 / V1.91 宠物技能范围：霜冻新星半径随专精放大（2 点 ×1.36）');
     meta.equipped.pet = 'thunder';
     meta.petDev.thunder = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { chain: 3 }, skillPick: 'chain' };
     startGame(); state = 'playing';
     enemies = []; enemyBullets = []; bullets = [];
     const v173bChainSt = pet.skills.chain;
     assert(petSkillAreaMul(PET_SKILLS.thunder[0], v173bChainSt) === 1
-      && Math.abs(petPowerOf(PET_SKILLS.thunder[0], v173bChainSt) - v173bChainSt.power * 1.3 * 1.3) < 1e-9,
-      'V1.73/V1.85 无范围 / 无持续技能补偿：连锁闪电每点额外伤害 +10% ×2（3 点：1.45 × 1.3 × 1.3）');
+      && Math.abs(petPowerOf(PET_SKILLS.thunder[0], v173bChainSt)
+        - v173bChainSt.power * (1 + 3 * PET_DEV_CFG.nonRangePerPoint) * (1 + 3 * PET_DEV_CFG.nonDurationPerPoint)) < 1e-9,
+      'V1.73/V1.85/V1.91 无范围 / 无持续技能补偿：连锁闪电每点额外伤害 +18% ×2（3 点：1.75 × 1.54 × 1.54 = ×2.37）');
 
     // 10) 渲染：雷电虫新模型 / 弹幕者新弹幕 / 剑气溅射（无剑冢时也能画）
     visualSetup(); state = 'playing';
@@ -7831,8 +7832,8 @@ async function visualChecks() {
     const v185An = scytheAnchor();
     assert(v185FieldOk && !!v185Field && Math.abs(v185Field.x - v185An.x) < 1e-6 && Math.abs(v185Field.y - v185An.y) < 1e-6
       && Math.abs(v185Field.x - squad.x) > 20
-      && Math.abs(v185Field.maxLife - PET_SKILLS.thunder[1].dur * 1.3) < 1e-9,
-      'V1.85 雷电虫：雷电场跟随可见编队中心（与镰刀同锚点，不再落后于 squad）且持续 4s ×1.3 = 5.2s');
+      && Math.abs(v185Field.maxLife - PET_SKILLS.thunder[1].dur * (1 + 3 * PET_DEV_CFG.durationPerPoint)) < 1e-9,
+      'V1.85 / V1.91 雷电虫：雷电场跟随可见编队中心（与镰刀同锚点，不再落后于 squad）且持续 5.5s ×1.54 = 8.47s');
     petFx.push(
       { kind: 'storm', x: 800, y: 800, span: 200, r: 80, life: 1.2, maxLife: 1.5, next: 0, every: 0.13, left: 10, dmg: 10, stunChance: 0.35, stunTime: 0.6, color: '#9de0ff' },
       { kind: 'bolt', x: 820, y: 800, life: 0.15, maxLife: 0.2, color: '#9de0ff' },
@@ -7842,14 +7843,17 @@ async function visualChecks() {
     try { render(); } catch (err) { v185PetFxErr = String((err && err.message) || err); }
     assert(v185PetFxErr === '', 'V1.85 雷电虫表现：雷电场 / 雷暴区域 / 落雷 / 连锁电弧渲染不抛错');
     petFx = [];
-    // 6) 宠物升级路线：持续 / 范围各 +10% 每点；缺失项给额外伤害 +10% 补偿；强化卡同时作用范围与持续
-    assert(PET_DEV_CFG.durationPerPoint === 0.10 && PET_DEV_CFG.nonDurationPerPoint === 0.10
-      && PET_TREES.dragon.find(n => n.id === 'breath').desc.includes('范围 +10%')
-      && PET_TREES.dragon.find(n => n.id === 'breath').desc.includes('持续 +10%')
-      && PET_TREES.fairy.find(n => n.id === 'fireball').desc.includes('无持续补偿：额外伤害 +10%')
-      && PET_TREES.thunder.find(n => n.id === 'chain').desc.includes('无范围补偿：额外伤害 +10%')
-      && PET_TREES.thunder.find(n => n.id === 'chain').desc.includes('无持续补偿：额外伤害 +10%'),
-      'V1.85 宠物升级路线：范围 / 持续各 +10%/点；无范围或无持续分别给额外伤害 +10% 补偿（两项都无则都吃）');
+    // 6) 宠物升级路线：持续 / 范围各 +18% 每点；缺失项给额外伤害 +18% 补偿；强化卡同时作用范围与持续
+    assert(PET_DEV_CFG.durationPerPoint === 0.18 && PET_DEV_CFG.nonDurationPerPoint === 0.18
+      && PET_DEV_CFG.rangePerPoint === 0.18 && PET_DEV_CFG.powerPerPoint === 0.25 && PET_DEV_CFG.cdPerPoint === 0.12
+      && PET_TREES.dragon.find(n => n.id === 'breath').desc.includes('范围 +18%')
+      && PET_TREES.dragon.find(n => n.id === 'breath').desc.includes('持续 +18%')
+      && PET_TREES.dragon.find(n => n.id === 'breath').desc.includes('伤害 +25%')
+      && PET_TREES.dragon.find(n => n.id === 'breath').desc.includes('冷却 -12%')
+      && PET_TREES.fairy.find(n => n.id === 'fireball').desc.includes('无持续补偿：额外伤害 +18%')
+      && PET_TREES.thunder.find(n => n.id === 'chain').desc.includes('无范围补偿：额外伤害 +18%')
+      && PET_TREES.thunder.find(n => n.id === 'chain').desc.includes('无持续补偿：额外伤害 +18%'),
+      'V1.85 / V1.91 宠物升级路线：范围 / 持续 / 补偿各 +18%/点、伤害 +25%/点、冷却 -12%/点（V1.91 全面上调）');
     meta.equipped.pet = 'dragon';
     meta.petDev.dragon = { lv: 12, exp: 0, energy: 0, star: 1, affixes: [], talents: { breath: 3 }, skillPick: 'breath' };
     startGame(); state = 'playing';
@@ -7858,21 +7862,22 @@ async function visualChecks() {
     const v185BreathSt = pet.skills.breath;
     castPetSkill(PET_SKILLS.dragon[0], v185BreathSt);
     const v185Cone = petFx.find(f => f.kind === 'cone');
-    assert(!!v185Cone && Math.abs(v185Cone.maxLife - PET_SKILLS.dragon[0].dur * 1.3) < 1e-9
-      && Math.abs(v185Cone.r - PET_SKILLS.dragon[0].range * 1.3) < 1e-9,
-      'V1.85 宠物专精（喷火）：3 点持续 2.4 → 3.12s / 范围 240 → 312');
+    assert(!!v185Cone && Math.abs(v185Cone.maxLife - PET_SKILLS.dragon[0].dur * 1.54) < 1e-9
+      && Math.abs(v185Cone.r - PET_SKILLS.dragon[0].range * 1.54) < 1e-9,
+      'V1.85 / V1.91 宠物专精（喷火）：3 点持续 3.6 → 5.54s / 范围 320 → 492.8');
     pet.skillMods = { breath: { cd: 0, power: 1 } }; petFx = [];
     castPetSkill(PET_SKILLS.dragon[0], v185BreathSt);
     const v185Cone2 = petFx.find(f => f.kind === 'cone');
-    assert(!!v185Cone2 && Math.abs(v185Cone2.maxLife - PET_SKILLS.dragon[0].dur * 1.3 * 1.25) < 1e-9
-      && Math.abs(v185Cone2.r - PET_SKILLS.dragon[0].range * 1.3 * 1.25) < 1e-9,
-      'V1.85 宠物强化卡：伤害 / 范围 / 持续 +25% 同时作用于范围与持续（喷火 3.9s / 390px）');
-    const v185FireP = petPowerOf(PET_SKILLS.fairy[0], { lv: 3, power: 1.45 });
-    const v185StormP = petPowerOf(PET_SKILLS.thunder[2], { lv: 3, power: 1.45 });
-    const v185ChainP = petPowerOf(PET_SKILLS.thunder[0], { lv: 3, power: 1.45 });
-    assert(Math.abs(v185FireP - 1.45 * 1.3) < 1e-9 && Math.abs(v185StormP - 1.45 * 1.3) < 1e-9
-      && Math.abs(v185ChainP - 1.45 * 1.69) < 1e-9,
-      'V1.85 宠物无持续补偿：火球 / 豪火球 / 雷暴每点额外伤害 +10%；连锁闪电无范围无持续 → ×1.3×1.3');
+    assert(!!v185Cone2 && Math.abs(v185Cone2.maxLife - PET_SKILLS.dragon[0].dur * 1.54 * 1.4) < 1e-9
+      && Math.abs(v185Cone2.r - PET_SKILLS.dragon[0].range * 1.54 * 1.4) < 1e-9,
+      'V1.85 / V1.91 宠物强化卡：伤害 / 范围 / 持续 +40% 同时作用于范围与持续（喷火 7.76s / 690px）');
+    const v185FireP = petPowerOf(PET_SKILLS.fairy[0], { lv: 3, power: 1.75 });
+    const v185StormP = petPowerOf(PET_SKILLS.thunder[2], { lv: 3, power: 1.75 });
+    const v185ChainP = petPowerOf(PET_SKILLS.thunder[0], { lv: 3, power: 1.75 });
+    const v191Comp = 1 + 3 * PET_DEV_CFG.nonDurationPerPoint;   // 1.54
+    assert(Math.abs(v185FireP - 1.75 * v191Comp) < 1e-9 && Math.abs(v185StormP - 1.75 * v191Comp) < 1e-9
+      && Math.abs(v185ChainP - 1.75 * v191Comp * v191Comp) < 1e-9,
+      'V1.85 / V1.91 宠物无持续补偿：火球 / 豪火球 / 雷暴每点额外伤害 +18%（1.75 × 1.54）；连锁闪电无范围无持续 → ×1.54²');
     // 7) 玩家减速表现：霜寒不再画整圈霜环（冰蓝罩衣 + 脚下薄霜 + 下落冰晶 + 肩侧冰棱）
     squad.frostT = 3; squad.frostStacks = 2; squad.mimicStacks = 2; squad.mimicSlowT = 3;
     let v185SlowErr = '';
@@ -8483,6 +8488,68 @@ async function visualChecks() {
     let v191RenderErr = '';
     try { enemyBullets.forEach(b => { b.spin = 1.15; }); render(); } catch (err) { v191RenderErr = String((err && err.message) || err); }
     assert(v191RenderErr === '', 'V1.91 奥术回旋弧线弹渲染不抛错' + (v191RenderErr ? ' · ' + v191RenderErr : ''));
+
+    // 5) 噬魂略微削弱（伤害 +18/30/42/55%、吸血 2/4/6/8%）
+    v191Fresh();
+    assert(SCYTHE_REAP_DMG.join() === '0.18,0.3,0.42,0.55' && SCYTHE_REAP_LEECH.join() === '0.02,0.04,0.06,0.08',
+      'V1.91 噬魂略微削弱：伤害加成 20/35/50/70% → 18/30/42/55%，吸血 3/5/7/10% → 2/4/6/8%');
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    addSummon('scythe');
+    const v191Scy2 = getSummon('scythe'); v191Scy2.orbitAngle = 0;
+    pickCount['scythe-bleed'] = 4; pickCount['scythe-reap'] = 4;
+    squadHp = 50; squadMaxHp = 100;
+    spawnEnemy('grunt', 870, 800, { affixes: [] });
+    const v191ReapE = enemies[enemies.length - 1];
+    v191ReapE.devStatic = true; v191ReapE.devPeaceful = true; v191ReapE.hp = v191ReapE.maxHp = 1e6;
+    const v191RngR = rng.combat; rng.combat = () => 0;     // 必定触发割裂 → 同刀吃噬魂
+    gameTime = 300; updateScythe(v191Scy2, 0);
+    rng.combat = v191RngR;
+    const v191ReapDmg = SUMMON_DEFS.scythe.dmg * v191Scy2.dmgMul * powerBaseDamage(v191Scy2) + (stats.scytheFlat || 0);
+    assert(Math.abs((1e6 - v191ReapE.hp) - v191ReapDmg * 1.55) < 1e-6 && squadHp > 50,
+      'V1.91 噬魂实战：对已割裂目标伤害 ×1.55（旧 ×1.70），并按该次伤害的 8%（旧 10%）额外回血');
+
+    // 6) 宠物基础 + 后续养成 + 技能增强
+    v191Fresh();
+    assert(PET_DEFS.dragon.dmg === 6 && PET_DEFS.fairy.dmg === 5 && PET_DEFS.thunder.dmg === 5 && PET_DEFS.frost.dmg === 5,
+      'V1.91 宠物基础数值略微加强：普攻伤害 5/4/4/4 → 6/5/5/5（约 +20%~25%）');
+    meta.unlocked.pets = ['none', 'dragon', 'thunder', 'frost', 'fairy'];
+    meta.petDev.dragon = { lv: 20, exp: 0, energy: 0, star: 5, affixes: [], talents: { atk: 3 }, skillPick: 'breath' };
+    const v191Pb = petBonus('dragon');
+    const v191LvMul = 1 + 0.03 * 19, v191StarMul = 1 + 0.10 * 4, v191Atk = 1 + 0.10 * 3;
+    assert(Math.abs(v191Pb.dmgMul - v191LvMul * v191StarMul * v191Atk) < 1e-9
+      && Math.abs(v191Pb.rateMul - (1 + 0.05 * 6) * (1 + 0.08 * 3)) < 1e-9,
+      'V1.91 宠物后续养成（Lv20 / 5★ / 基础强化 3 点）：伤害 ×' + (v191LvMul * v191StarMul * v191Atk).toFixed(2)
+      + '（旧 ×' + ((1 + 0.02 * 19) * (1 + 0.06 * 4) * (1 + 0.06 * 3)).toFixed(2) + '）、攻速 ×' + ((1 + 0.05 * 6) * (1 + 0.08 * 3)).toFixed(2)
+      + '（旧 ×' + ((1 + 0.03 * 6) * (1 + 0.05 * 3)).toFixed(2) + '）');
+    assert(PET_SKILLS.dragon[0].dur === 3.6 && PET_SKILLS.dragon[0].range === 320
+      && PET_SKILLS.dragon[1].r === 180 && PET_SKILLS.dragon[1].dur === 3.6
+      && PET_SKILLS.dragon[2].r === 340 && PET_SKILLS.dragon[2].dur === 8
+      && PET_SKILLS.fairy[0].dmg === 18 && PET_SKILLS.fairy[0].aoe === 120
+      && PET_SKILLS.fairy[1].r === 125 && PET_SKILLS.fairy[1].dur === 8
+      && PET_SKILLS.fairy[2].r === 210 && PET_SKILLS.fairy[2].dmg === 30
+      && PET_SKILLS.thunder[0].dmg === 18 && PET_SKILLS.thunder[0].jumps === 5
+      && PET_SKILLS.thunder[1].r === 210 && PET_SKILLS.thunder[1].dur === 5.5
+      && PET_SKILLS.thunder[2].dmg === 20 && PET_SKILLS.thunder[2].r === 100 && PET_SKILLS.thunder[2].span === 420
+      && PET_SKILLS.frost[0].r === 240 && PET_SKILLS.frost[0].freezeTime === 2.0
+      && PET_SKILLS.frost[1].r === 200 && PET_SKILLS.frost[1].dur === 6.5
+      && PET_SKILLS.frost[2].r === 400 && PET_SKILLS.frost[2].freezeTime === 3.0 && PET_SKILLS.frost[2].dur === 8,
+      'V1.91 宠物技能增强：持续 / 范围大幅提升（喷火 3.6s·320 / 火龙卷 3.6s·r180 / 龙威 8s·r340 / 熔岩 8s·r125 / 雷电场 5.5s·r210 / 冰霜领域 6.5s·r200 / 绝对零度 8s·r400…），单体技能基础倍率上调（火球 13→18 / 连锁闪电 12→18·5 跳 / 雷暴 14→20）');
+    // 局内宠物卡：伤害 +40%、攻速 +15%、技能强化 +40%、冷却 -25%
+    meta.equipped.pet = 'dragon';
+    startGame(); state = 'playing';
+    enemies = []; petFx = []; pet.skillMods = {}; pet.skillPick = 'breath';
+    const v191Pool = buildUpgradePool();
+    const v191DmgCard = v191Pool.find(u => u.id === 'pet-dmg');
+    const v191SpdCard = v191Pool.find(u => u.id === 'pet-speed');
+    const v191PowCard = v191Pool.find(u => u.id === 'pet-skill-pow-breath');
+    const v191CdCard = v191Pool.find(u => u.id === 'pet-skill-cd-breath');
+    const v191Pd0 = pet.dmgMul, v191Rt0 = pet.rateMul;
+    v191DmgCard.apply(); v191SpdCard.apply(); v191PowCard.apply(); v191CdCard.apply();
+    assert(v191DmgCard.name.includes('+40%') && Math.abs(pet.dmgMul / v191Pd0 - 1.4) < 1e-9
+      && v191SpdCard.name.includes('+15%') && Math.abs(pet.rateMul / v191Rt0 - 1.15) < 1e-9
+      && v191PowCard.name.includes('+40%') && Math.abs(petSkillModProc(PET_SKILLS.dragon[0]) - 1.4) < 1e-9
+      && v191CdCard.name.includes('-25%') && Math.abs(petCdOf(PET_SKILLS.dragon[0], pet.skills.breath) - PET_SKILLS.dragon[0].cd * 0.75) < 1e-9,
+      'V1.91 宠物局内卡增强：伤害 +30%→+40%、攻速 +10%→+15%、技能强化 +25%→+40%（1 层 ×1.4）、冷却 -20%→-25%（1 层 ×0.75）');
 
     // 收尾：把调试面板关掉再回首页。
     //   上面那条「调试面板可展开」是 toggle 语义 —— 面板若是开着的，这里再 toggle 一次就变成「可关闭」，断言必挂。
