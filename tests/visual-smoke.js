@@ -8388,6 +8388,30 @@ async function visualChecks() {
     assert(Math.abs(v191Rot - SUMMON_DEFS.sword.orbitSpeed * 0.5) < 0.05,
       'V1.91 飞剑剑阵：绕角色匀速旋转（0.5s 转过 ' + v191Rot.toFixed(3) + ' rad ≈ 2.3 rad/s × 0.5）');
 
+    // 3b) 割裂削弱：每秒伤害 50 / 100 / 150 / 200% → 35 / 70 / 105 / 140%（全等级 -30%）
+    v191Fresh();
+    squad.x = 800; squad.y = 800; soldiers.forEach(s => { s.x = 800; s.y = 800; });
+    addSummon('scythe');
+    const v191Scy = getSummon('scythe'); v191Scy.orbitAngle = 0;
+    pickCount['scythe-bleed'] = 4;
+    spawnEnemy('grunt', 870, 800, { affixes: [] });
+    const v191BleedE = enemies[enemies.length - 1];
+    v191BleedE.devStatic = true; v191BleedE.devPeaceful = true; v191BleedE.hp = v191BleedE.maxHp = 1e6;
+    const v191RngB = rng.combat; rng.combat = () => 0;       // 必定触发割裂
+    gameTime = 100;
+    updateScythe(v191Scy, 0);
+    rng.combat = v191RngB;
+    const v191ScyDmg = SUMMON_DEFS.scythe.dmg * v191Scy.dmgMul * powerBaseDamage(v191Scy) + (stats.scytheFlat || 0);
+    assert(SCYTHE_BLEED_PCT.join() === '0.35,0.7,1.05,1.4' && SCYTHE_BLEED_CHANCE.join() === '0.2,0.35,0.5,0.7'
+      && BLEED_TIME === 3 && Math.abs(v191BleedE.bleedDps - v191ScyDmg * 1.40) < 1e-9 && v191BleedE.bleedT === 3,
+      'V1.91 割裂削弱：每秒伤害 50/100/150/200% → 35/70/105/140%（-30%）；满层命中挂 1.4× 镰刀单次伤害 / 3 秒（概率 20/35/50/70% 与时长不变）');
+    enemies = [];
+    spawnEnemy('boss', 870, 800, { bossKind: 'barrage', noDrop: true, bossAffixes: [] });
+    const v191BleedBoss = enemies[enemies.length - 1];
+    applyBleed(v191BleedBoss, 100, BLEED_TIME);
+    assert(Math.abs(v191BleedBoss.bleedDps - 50) < 1e-9 && v191BleedBoss.bleedT === BLEED_TIME,
+      'V1.91 割裂削弱：Boss 仍减半（100 → 50/s），不叠层、覆盖式刷新');
+
     // 4) 弹幕者增强：新招「奥术回旋」+ 技能循环 5 / 6 招 + 弹幕密度 / 弹速 / 冷却调整
     v191Fresh();
     spawnEnemy('boss', squad.x + 300, squad.y, { bossKind: 'barrage', noDrop: true, bossAffixes: [] });
